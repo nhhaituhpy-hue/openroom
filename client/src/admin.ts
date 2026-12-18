@@ -8,6 +8,7 @@ const esc = (s: string): string =>
 
 let adminToken = localStorage.getItem('openroom:admin-token') || '';
 let lastCfg: any = null;
+let lastStats: any = null;
 let lastRooms: RoomRecord[] = [];
 let setupStep = 1;
 
@@ -146,6 +147,8 @@ async function loginVerify(): Promise<void> {
   }
 }
 
+// ---- dashboard ------------------------------------------------------------
+
 interface RoomRecord {
   roomId: string;
   inviteCode: string;
@@ -153,16 +156,19 @@ interface RoomRecord {
   name: string;
   createdAt: number;
   inviteUrl?: string;
+  peers?: number;
 }
 
 async function loadDashboard(): Promise<void> {
   show('dash-view');
   try {
-    const [cfg, roomsRes] = await Promise.all([
+    const [cfg, stats, roomsRes] = await Promise.all([
       api<any>('/api/admin/config', { token: adminToken }),
+      api<any>('/api/admin/stats', { token: adminToken }),
       api<{ rooms?: RoomRecord[] }>('/api/rooms', { token: adminToken }),
     ]);
     lastCfg = cfg;
+    lastStats = stats;
     lastRooms = roomsRes.rooms ?? [];
     renderDashboard();
   } catch {
@@ -174,6 +180,13 @@ async function loadDashboard(): Promise<void> {
 
 function renderDashboard(): void {
   const cfg = lastCfg ?? {};
+  const st = lastStats ?? {};
+
+  $<HTMLElement>('#stat-rooms').textContent = String(st.totalRooms ?? '—');
+  $<HTMLElement>('#stat-live').textContent = String(st.liveRooms ?? '—');
+  $<HTMLElement>('#stat-peers').textContent = String(st.livePeers ?? '—');
+  $<HTMLElement>('#stat-email').textContent = cfg.resendConfigured ? '✓' : '—';
+
   $<HTMLDivElement>('#dash-config').innerHTML = `
     <div class="config-row"><span class="k">${t('admin.cfg.email')}</span><span>${esc(cfg.email ?? '')}</span></div>
     <div class="config-row"><span class="k">${t('admin.cfg.domains')}</span><span>${esc((cfg.allowedDomains ?? []).join(', '))}</span></div>
@@ -190,17 +203,23 @@ function renderRooms(rooms: RoomRecord[]): void {
     return;
   }
   el.innerHTML = rooms
-    .map(
-      (r) => `
+    .map((r) => {
+      const peers = r.peers ?? 0;
+      const status =
+        peers > 0
+          ? `<span class="live-badge">${t('admin.room.live', { n: String(peers) })}</span>`
+          : `<span class="idle-badge">${t('admin.room.empty')}</span>`;
+      return `
       <div class="room-row">
         <span class="r-name">${esc(r.name)}</span>
         <span class="r-code">${esc(r.inviteCode)}</span>
         <span class="r-host">${esc(r.hostEmail)}</span>
+        ${status}
         <span class="muted">${new Date(r.createdAt).toLocaleString()}</span>
         <button data-copy="${esc(r.inviteCode)}">${t('admin.copy')}</button>
         <button class="close" data-close="${esc(r.roomId)}">${t('admin.close')}</button>
-      </div>`,
-    )
+      </div>`;
+    })
     .join('');
   el.querySelectorAll('[data-copy]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -217,6 +236,67 @@ function renderRooms(rooms: RoomRecord[]): void {
   );
 }
 
+// ---- config editing -------------------------------------------------------
+
+function configEdit(): void {
+  const cfg = lastCfg ?? {};
+  $<HTMLInputElement>('#cfg-domains').value = (cfg.allowedDomains ?? []).join(', ');
+  $<HTMLInputElement>('#cfg-from').value = cfg.fromEmail ?? '';
+  $<HTMLInputElement>('#cfg-resend').value = '';
+  $<HTMLElement>('#config-edit-form').classList.remove('hidden');
+  $<HTMLButtonElement>('#config-edit').classList.add('hidden');
+  $<HTMLElement>('#config-status').textContent = '';
+}
+
+async function configSave(): Promise<void> {
+  const status = $<HTMLElement>('#config-status');
+  const domains = $<HTMLInputElement>('#cfg-domains').value
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  const fromEmail = $<HTMLInputElement>('#cfg-from').value.trim();
+  const resendApiKey = $<HTMLInputElement>('#cfg-resend').value.trim();
+  if (domains.length === 0) {
+    status.textContent = t('admin.err.missing.domains');
+    return;
+  }
+  try {
+    const r = await api<{ ok?: boolean; error?: string }>('/api/admin/config', {
+      method: 'PUT',
+      token: adminToken,
+      body: { allowedDomains: domains, fromEmail, resendApiKey: resendApiKey || undefined },
+    });
+    if (r.error) {
+      status.textContent = t('api.fallback', { code: r.error });
+      return;
+    }
+    status.textContent = t('admin.config.saved');
+    $<HTMLElement>('#config-edit-form').classList.add('hidden');
+    $<HTMLButtonElement>('#config-edit').classList.remove('hidden');
+    await loadDashboard();
+  } catch {
+    status.textContent = t('admin.config.failed');
+  }
+}
+
+function configCancel(): void {
+  $<HTMLElement>('#config-edit-form').classList.add('hidden');
+  $<HTMLButtonElement>('#config-edit').classList.remove('hidden');
+}
+
+async function testEmail(): Promise<void> {
+  const status = $<HTMLElement>('#test-email-status');
+  status.textContent = t('admin.test.sending');
+  try {
+    const r = await api<{ ok?: boolean; error?: string }>('/api/admin/test-email', { method: 'POST', token: adminToken });
+    status.textContent = r.error ? t('admin.test.failed') : t('admin.test.sent');
+  } catch {
+    status.textContent = t('admin.test.failed');
+  }
+}
+
+// ---- bindings -------------------------------------------------------------
+
 $<HTMLButtonElement>('#setup-submit').addEventListener('click', () => void setupSubmit());
 $<HTMLButtonElement>('#login-send').addEventListener('click', () => void loginSend());
 $<HTMLButtonElement>('#login-verify').addEventListener('click', () => void loginVerify());
@@ -224,6 +304,10 @@ $<HTMLInputElement>('#login-otp').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') void loginVerify();
 });
 $<HTMLButtonElement>('#dash-refresh').addEventListener('click', () => void loadDashboard());
+$<HTMLButtonElement>('#config-edit').addEventListener('click', configEdit);
+$<HTMLButtonElement>('#config-save').addEventListener('click', () => void configSave());
+$<HTMLButtonElement>('#config-cancel').addEventListener('click', configCancel);
+$<HTMLButtonElement>('#test-email').addEventListener('click', () => void testEmail());
 $<HTMLButtonElement>('#dash-logout').addEventListener('click', () => {
   adminToken = '';
   localStorage.removeItem('openroom:admin-token');

@@ -8,6 +8,7 @@ import {
   generateRoomId,
   requestOtp,
   revokeSession,
+  sendEmail,
   sendInviteEmail,
   validateSession,
   verifyOtp,
@@ -174,7 +175,11 @@ export async function handleApi(
     const rooms = Object.values(store.data.rooms)
       .filter((r) => s.role === 'admin' || r.hostEmail === s.email)
       .sort((a, b) => b.createdAt - a.createdAt)
-      .map((r) => ({ ...r, inviteUrl: `/?invite=${r.inviteCode}` }));
+      .map((r) => ({
+        ...r,
+        inviteUrl: `/?invite=${r.inviteCode}`,
+        peers: sfu.getRoom(r.roomId)?.peerCount ?? 0,
+      }));
     return sendJson(res, 200, { rooms });
   }
 
@@ -231,6 +236,62 @@ export async function handleApi(
       allowedDomains: store.data.admin.allowedDomains,
       fromEmail: store.data.admin.fromEmail,
       resendConfigured: !!(config.resendApiKey || store.data.admin.resendApiKey),
+    });
+  }
+
+  if (method === 'PUT' && path === '/api/admin/config') {
+    const s = validateSession(bearer(req));
+    if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    const b = await body(req);
+    if (b === null) return sendJson(res, 400, { error: 'invalid-json' });
+    const admin = store.data.admin;
+    if (b.allowedDomains !== undefined) {
+      const domains = (Array.isArray(b.allowedDomains) ? b.allowedDomains : [])
+        .map((d: unknown) => String(d).trim().toLowerCase())
+        .filter(Boolean);
+      if (domains.length === 0) return sendJson(res, 400, { error: 'missing-allowed-domains' });
+      admin.allowedDomains = domains;
+    }
+    if (b.fromEmail !== undefined) admin.fromEmail = String(b.fromEmail).trim() || config.fromEmail;
+    if (b.resendApiKey !== undefined) admin.resendApiKey = String(b.resendApiKey).trim();
+    store.save();
+    logger.info(`[admin] config updated by ${s.email}`);
+    return sendJson(res, 200, {
+      ok: true,
+      email: admin.email,
+      allowedDomains: admin.allowedDomains,
+      fromEmail: admin.fromEmail,
+      resendConfigured: !!(config.resendApiKey || admin.resendApiKey),
+    });
+  }
+
+  if (method === 'POST' && path === '/api/admin/test-email') {
+    const s = validateSession(bearer(req));
+    if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    const sent = await sendEmail(
+      [store.data.admin.email],
+      'OpenRoom email test',
+      '<p>Email đang hoạt động bình thường. / Email delivery is working.</p>',
+    );
+    if (!sent.ok) return sendJson(res, 502, { error: 'email-send-failed', detail: sent.error });
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (method === 'GET' && path === '/api/admin/stats') {
+    const s = validateSession(bearer(req));
+    if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    let liveRooms = 0;
+    let livePeers = 0;
+    for (const room of sfu.listRooms()) {
+      if (room.peerCount > 0) liveRooms++;
+      livePeers += room.peerCount;
+    }
+    return sendJson(res, 200, {
+      totalRooms: Object.keys(store.data.rooms).length,
+      liveRooms,
+      livePeers,
+      workers: sfu.workers.length,
+      maxPeersPerRoom: config.maxPeersPerRoom,
     });
   }
 

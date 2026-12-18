@@ -115,13 +115,40 @@
           <button id="dash-logout" class="ghost" data-i18n="admin.dash.logout"></button>
         </header>
         <main class="admin-main">
-          <section class="admin-section">
-            <h2 data-i18n="admin.dash.config"></h2>
-            <div id="dash-config" class="config-grid"></div>
+          <section class="stats-row">
+            <div class="stat-card"><div class="stat-num" id="stat-rooms">—</div><div class="stat-label" data-i18n="admin.stat.rooms"></div></div>
+            <div class="stat-card"><div class="stat-num" id="stat-live">—</div><div class="stat-label" data-i18n="admin.stat.live"></div></div>
+            <div class="stat-card"><div class="stat-num" id="stat-peers">—</div><div class="stat-label" data-i18n="admin.stat.peers"></div></div>
+            <div class="stat-card"><div class="stat-num" id="stat-email">—</div><div class="stat-label" data-i18n="admin.stat.email"></div></div>
           </section>
+
           <section class="admin-section">
-            <h2 data-i18n="admin.dash.rooms"></h2>
-            <button id="dash-refresh" class="ghost" data-i18n="admin.dash.refresh"></button>
+            <div class="section-head">
+              <h2 data-i18n="admin.dash.config"></h2>
+              <button id="config-edit" class="ghost" data-i18n="admin.config.edit"></button>
+            </div>
+            <div id="dash-config" class="config-grid"></div>
+            <div id="config-edit-form" class="hidden edit-form">
+              <label><span data-i18n="admin.domains.label"></span><input id="cfg-domains" type="text" /></label>
+              <label><span data-i18n="admin.from.label"></span><input id="cfg-from" type="text" /></label>
+              <label><span data-i18n="admin.resend.label"></span><input id="cfg-resend" type="password" data-i18n-placeholder="admin.resend.ph" /></label>
+              <div class="row">
+                <button id="config-save" class="primary" data-i18n="admin.config.save"></button>
+                <button id="config-cancel" class="ghost" data-i18n="admin.config.cancel"></button>
+                <span id="config-status" class="muted small"></span>
+              </div>
+            </div>
+            <div class="test-row">
+              <button id="test-email" class="ghost" data-i18n="admin.test.email"></button>
+              <span id="test-email-status" class="muted small"></span>
+            </div>
+          </section>
+
+          <section class="admin-section">
+            <div class="section-head">
+              <h2 data-i18n="admin.dash.rooms"></h2>
+              <button id="dash-refresh" class="ghost" data-i18n="admin.dash.refresh"></button>
+            </div>
             <div id="dash-rooms" class="rooms-table"></div>
           </section>
         </main>

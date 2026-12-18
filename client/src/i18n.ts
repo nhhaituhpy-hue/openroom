@@ -171,6 +171,23 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'invite.send.sent': 'Sent {n} invitation(s).',
     'invite.send.failed': 'Could not send — check the Resend configuration.',
     'invite.send.missing': 'Enter at least one email.',
+
+    // Admin dashboard
+    'admin.stat.rooms': 'Rooms',
+    'admin.stat.live': 'Live rooms',
+    'admin.stat.peers': 'Online now',
+    'admin.stat.email': 'Email (Resend)',
+    'admin.config.edit': 'Edit',
+    'admin.config.save': 'Save',
+    'admin.config.cancel': 'Cancel',
+    'admin.config.saved': 'Saved.',
+    'admin.config.failed': 'Save failed.',
+    'admin.test.email': 'Send test email',
+    'admin.test.sending': 'Sending…',
+    'admin.test.sent': 'Test email sent ✓',
+    'admin.test.failed': 'Test failed — check Resend.',
+    'admin.room.live': '● {n} online',
+    'admin.room.empty': 'idle',
   },
 
   vi: {
@@ -332,6 +349,23 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'invite.send.sent': 'Đã gửi {n} lời mời.',
     'invite.send.failed': 'Không gửi được — kiểm tra cấu hình Resend.',
     'invite.send.missing': 'Nhập ít nhất một email.',
+
+    // Admin dashboard
+    'admin.stat.rooms': 'Phòng',
+    'admin.stat.live': 'Phòng đang họp',
+    'admin.stat.peers': 'Đang trực tuyến',
+    'admin.stat.email': 'Email (Resend)',
+    'admin.config.edit': 'Chỉnh sửa',
+    'admin.config.save': 'Lưu',
+    'admin.config.cancel': 'Hủy',
+    'admin.config.saved': 'Đã lưu.',
+    'admin.config.failed': 'Lưu thất bại.',
+    'admin.test.email': 'Gửi email thử',
+    'admin.test.sending': 'Đang gửi…',
+    'admin.test.sent': 'Đã gửi email thử ✓',
+    'admin.test.failed': 'Gửi thử thất bại — kiểm tra Resend.',
+    'admin.room.live': '● {n} đang họp',
+    'admin.room.empty': 'trống',
   },
 };
 
