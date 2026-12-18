@@ -98,6 +98,14 @@ class App {
     if (name) $<HTMLInputElement>('#guest-name').value = name;
     const email = localStorage.getItem('openroom:email');
     if (email) $<HTMLInputElement>('#host-email').value = email;
+    if (params.get('tab') === 'host') this.showTab('host');
+    const hostToken = localStorage.getItem('openroom:host-token');
+    const hostEmail = localStorage.getItem('openroom:host-email');
+    if (hostToken && hostEmail) {
+      this.hostToken = hostToken;
+      this.hostEmail = hostEmail;
+      if (invite) void this.autoJoinHost(invite);
+    }
   }
 
   // ---- UI wiring ---------------------------------------------------------
@@ -198,9 +206,9 @@ class App {
       });
       if (r.error || !r.token) return this.showJoinError(this.humanizeApiError(r.error ?? 'unknown'));
       this.hostToken = r.token;
-      $<HTMLElement>('#host-step-otp').classList.add('hidden');
-      $<HTMLElement>('#host-step-room').classList.remove('hidden');
-      this.showJoinError('');
+      localStorage.setItem('openroom:host-token', r.token);
+      localStorage.setItem('openroom:host-email', this.hostEmail);
+      location.href = '/home';
     } catch {
       this.showJoinError(t('err.unreachable'));
     }
@@ -277,6 +285,29 @@ class App {
     }
     this.roomName = roomName;
     await this.connectAndJoin({ inviteCode: code, displayName: name, role: 'guest' });
+  }
+
+  private async autoJoinHost(inviteCode: string): Promise<void> {
+    this.inviteCode = inviteCode;
+    let roomId = '';
+    let roomName = '';
+    try {
+      const inv = await api<{ valid?: boolean; roomId?: string; name?: string }>(`/api/invites/${inviteCode}`);
+      if (inv.valid && inv.roomId) {
+        roomId = inv.roomId;
+        roomName = inv.name ?? '';
+      }
+    } catch {
+      /* fall through to host tab */
+    }
+    if (!roomId) {
+      this.showTab('host');
+      return;
+    }
+    this.hostRoomId = roomId;
+    this.roomName = roomName;
+    this.displayName = this.hostEmail.split('@')[0];
+    await this.hostJoinRoom();
   }
 
   private async hostJoinRoom(): Promise<void> {

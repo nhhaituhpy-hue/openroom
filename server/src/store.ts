@@ -47,6 +47,8 @@ export interface RoomRecord {
   hostEmail: string;
   name: string;
   createdAt: number;
+  scheduledAt?: number; // optional — for scheduled meetings (ms epoch)
+  description?: string;
 }
 
 export interface MeetingEvent {

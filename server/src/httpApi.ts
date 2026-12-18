@@ -200,6 +200,8 @@ export async function handleApi(
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
     const b = await body(req);
     const name = String(b?.name ?? '').trim().slice(0, 120) || 'Room';
+    const description = String(b?.description ?? '').trim().slice(0, 500);
+    const scheduledAt = typeof b?.scheduledAt === 'number' && b.scheduledAt > 0 ? b.scheduledAt : undefined;
     const inviteCode = generateInviteCode();
     const roomId = generateRoomId();
     store.data.rooms[inviteCode] = {
@@ -208,15 +210,19 @@ export async function handleApi(
       hostEmail: s.email,
       name,
       createdAt: Date.now(),
+      ...(scheduledAt !== undefined ? { scheduledAt } : {}),
+      ...(description ? { description } : {}),
     };
     store.save();
     createMeeting(roomId, inviteCode, name, s.email);
-    logger.info(`[room] ${s.email} created room ${roomId} (invite ${inviteCode})`);
+    logger.info(`[room] ${s.email} created room ${roomId} (invite ${inviteCode})${scheduledAt ? ` scheduledAt=${scheduledAt}` : ''}`);
     return sendJson(res, 200, {
       ok: true,
       roomId,
       inviteCode,
       name,
+      scheduledAt,
+      description,
       inviteUrl: `/?invite=${inviteCode}`,
     });
   }

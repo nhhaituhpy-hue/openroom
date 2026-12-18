@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="OpenRoom — self-hosted video meetings. Limit by yourself." />
+    <title>OpenRoom — Home</title>
+  </head>
+  <body>
+    <div id="home" class="home">
+      <header class="home-topbar">
+        <div class="brand"><span class="brand-mark" data-icon="video"></span>OpenRoom</div>
+        <div class="search-box">
+          <span class="ico muted" data-icon="search"></span>
+          <input id="search" type="text" data-i18n-placeholder="home.search.ph" autocomplete="off" />
+        </div>
+        <div class="spacer"></div>
+        <a id="admin-link" class="ghost hidden" href="/admin"><span class="ico" data-icon="settings"></span><span data-i18n="home.admin"></span></a>
+        <button class="lang-toggle" data-lang-toggle aria-label="Switch language"></button>
+        <div class="avatar" id="avatar"></div>
+        <button id="logout" class="ghost" data-i18n="home.logout"></button>
+      </header>
+
+      <main class="home-main">
+        <div class="home-hero">
+          <button id="new-meeting" class="primary big"><span class="ico" data-icon="video"></span><span data-i18n="home.new"></span></button>
+          <button id="schedule" class="ghost big"><span class="ico" data-icon="calendar"></span><span data-i18n="home.schedule"></span></button>
+          <div class="join-by-code">
+            <span class="ico muted" data-icon="log-in"></span>
+            <input id="join-code" type="text" data-i18n-placeholder="home.join.ph" autocomplete="off" />
+            <button id="join-btn" class="ghost" data-i18n="home.join.btn"></button>
+          </div>
+        </div>
+
+        <div id="home-error" class="error hidden"></div>
+        <div id="rooms-container"></div>
+      </main>
+
+      <dialog id="schedule-dialog">
+        <div class="dialog-head">
+          <h2 data-i18n="home.schedule.title"></h2>
+          <button id="sched-cancel" class="ghost icon-only" aria-label="Close">&#215;</button>
+        </div>
+        <label>
+          <span data-i18n="home.schedule.name"></span>
+          <input id="sched-name" type="text" maxlength="120" />
+        </label>
+        <div class="dialog-grid">
+          <label>
+            <span data-i18n="home.schedule.date"></span>
+            <input id="sched-date" type="date" />
+          </label>
+          <label>
+            <span data-i18n="home.schedule.time"></span>
+            <input id="sched-time" type="time" />
+          </label>
+        </div>
+        <label>
+          <span data-i18n="home.schedule.desc"></span>
+          <textarea id="sched-desc" rows="2" maxlength="500"></textarea>
+        </label>
+        <div class="dialog-actions">
+          <button id="sched-submit" class="primary" data-i18n="home.schedule.submit"></button>
+          <span id="sched-status" class="muted small"></span>
+        </div>
+      </dialog>
+    </div>
+
+    <script type="module" src="/src/home.ts"></script>
+  </body>
+</html>
