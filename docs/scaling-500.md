@@ -32,7 +32,7 @@ The consumer set is **diffed** on every recompute (throttled to 150 ms), so a sp
 
 ### Simulcast keeps thumbnail cost low
 
-Webcam producers publish 3 simulcast layers (≈100 / 300 / 900 kbps). The SFU sends the low layer to small tiles and can step up to the full layer for the dominant speaker. The current client always consumes the top layer; per-tile `setPreferredLayers` (wired in signaling, to be exposed in the UI) is the natural next optimization for mixed-size grids.
+Webcam producers publish 3 simulcast layers (≈100 / 300 / 900 kbps). The SFU sends the low layer to small tiles and can step up to the full layer for the dominant speaker. The current client consumes the **lowest spatial layer by default** (verified: remote tiles decode at ≈320p), which is bandwidth-optimal for thumbnails; per-tile `setPreferredLayers` (already wired in the signaling layer) is the next step to step up to full-res for the dominant speaker.
 
 ## Sizing for 500 in one room
 
