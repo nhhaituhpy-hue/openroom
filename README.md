@@ -8,6 +8,10 @@ OpenRoom is a self-hosted WebRTC classroom for workshops, lectures and meetings 
 
 Use the same link after lunch or the next morning. A break stops the meeting clock, recording and media connections. Everyone sees the return time in their own time zone. Only a host can resume, and devices stay off until each person turns them on.
 
+**Built with GPT assistance. Hosted by you.**
+
+OpenRoom is an independent open-source project. We use OpenAI’s GPT models to help write code, test changes and prepare guides in English and Vietnamese. You can host a class without an OpenAI account or API key.
+
 ![OpenRoom during a break: the host can resume, and the microphone and camera are off](assets/break.png)
 
 ## Try it on one computer

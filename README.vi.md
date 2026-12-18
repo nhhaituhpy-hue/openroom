@@ -8,6 +8,10 @@ OpenRoom là phần mềm họp và dạy học trực tuyến chạy trên máy
 
 Khi nghỉ trưa hoặc học tiếp vào hôm sau, cả lớp dùng lại liên kết cũ. Thao tác **Tạm nghỉ** dừng đồng hồ, ghi hình và kết nối âm thanh, hình ảnh. Giờ hẹn hiển thị theo múi giờ của từng người. Chỉ chủ phòng mới có thể tiếp tục buổi học. Mic và camera không tự bật lại.
 
+**GPT hỗ trợ viết mã. Bạn làm chủ lớp học.**
+
+OpenRoom là dự án mã nguồn mở độc lập. Chúng tôi dùng các mô hình GPT của OpenAI để viết mã, kiểm thử và soạn hướng dẫn song ngữ. Bạn có thể tự mở lớp mà không cần tài khoản hay khóa API của OpenAI.
+
 ## Dùng thử trên một máy tính
 
 Cần Git, Docker Engine 28 trở lên có Compose và trình duyệt Chrome hoặc Chromium. Bản thử dùng container Linux, không cần tên miền hay tài khoản gửi email.
