@@ -1,4 +1,6 @@
 import http from 'node:http';
+import {checkpoint, recover} from './sessions.js';
+import {store} from './store.js';
 import { SfuManager } from './sfu/SfuManager.js';
 import { createSignalingServer } from './signaling/signalingServer.js';
 import { handleApi } from './httpApi.js';
@@ -8,6 +10,17 @@ import { logger } from './logger.js';
 async function main(): Promise<void> {
   const sfu = new SfuManager();
   await sfu.init();
+  recover();
+  setInterval(() => {
+    try { checkpoint(); } catch (e) { logger.error('Clock checkpoint failed', e); }
+  }, 30_000).unref();
+  setInterval(() => {
+    try { store.prune(); } catch (e) { logger.error('Prune failed', e); }
+  }, 3600_000).unref();
+  for (const signal of ['SIGTERM','SIGINT']) process.once(signal, () => {
+    checkpoint(true);
+    process.exit(0);
+  });
 
   const httpServer = http.createServer(async (req, res) => {
     const url = req.url || '/';

@@ -280,7 +280,9 @@ function renderSessions(meetings: any[]): void {
         <span class="s-name">${esc(m.roomName)}</span>
         <span class="s-meta">${esc(m.hostEmail)}</span>
         <span class="s-meta">${fmtDateTime(m.createdAt)}</span>
-        <span class="s-meta">${t('admin.session.min', { n: String(m.durationMin ?? 0) })}</span>
+        <span class="s-meta">${m.durationMin==null?'—':t('admin.session.min', { n: String(m.durationMin) })}</span>
+        ${m.clock?.round ? `<span class="s-meta">${t('break.part',{n:String(m.clock.round)})}</span>` : ''}
+        ${m.clock?.pause ? `<span class="idle-badge">${t('break.waiting')}</span>` : ''}
         <span class="s-meta">${t('admin.session.peak')} ${m.peakPeers ?? 0}</span>
         <span class="s-meta">${t('admin.session.joins')} ${m.joins ?? 0}</span>
       </div>`,

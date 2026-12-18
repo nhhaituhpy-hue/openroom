@@ -44,7 +44,16 @@ export class SfuManager {
     logger.info(`created ${this.workers.length} mediasoup worker(s)`);
   }
 
+  private readonly creating = new Map<string, Promise<Room>>();
   async getOrCreateRoom(roomId: string): Promise<Room> {
+    const existing = this.rooms.get(roomId) ?? this.creating.get(roomId);
+    if (existing) return existing;
+    const pending = this.initRoom(roomId);
+    this.creating.set(roomId, pending);
+    try { return await pending; } finally { this.creating.delete(roomId); }
+  }
+
+  private async initRoom(roomId: string): Promise<Room> {
     let room = this.rooms.get(roomId);
     if (!room) {
       const worker = this.workers[this.nextWorkerIndex % this.workers.length];

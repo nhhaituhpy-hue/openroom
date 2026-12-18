@@ -122,6 +122,7 @@ export class Room extends EventEmitter {
     peer: Peer,
     direction: 'send' | 'recv',
   ): Promise<mediasoup.types.WebRtcTransport> {
+    const epoch = peer.mediaEpoch;
     const transport = await this.router.createWebRtcTransport({
       listenInfos: [
         { protocol: 'udp', ip: '0.0.0.0', announcedIp: config.announcedIp },
@@ -133,6 +134,10 @@ export class Room extends EventEmitter {
       initialAvailableOutgoingBitrate: 1_000_000,
     });
 
+    if (epoch !== peer.mediaEpoch || peer.closed || (direction === 'send' ? peer.sendTransport : peer.recvTransport)) {
+      transport.close();
+      throw new Error('transport no longer needed');
+    }
     if (direction === 'send') peer.sendTransport = transport;
     else peer.recvTransport = transport;
 
@@ -141,6 +146,7 @@ export class Room extends EventEmitter {
       if (peer.recvTransport === transport) peer.recvTransport = null;
     });
 
+    if (direction === 'recv') this.scheduleRecompute();
     return transport;
   }
 
@@ -173,6 +179,10 @@ export class Room extends EventEmitter {
     if (!transport) throw new Error('send transport not found');
 
     const producer = await transport.produce({ kind, rtpParameters, appData });
+    if (peer.closed || !peer.canSpeak || transport !== peer.sendTransport || transport.closed) {
+      producer.close();
+      throw new Error('send cancelled');
+    }
     peer.producers.set(producer.id, producer);
     this.producerPeer.set(producer.id, peer.id);
 
@@ -401,16 +411,23 @@ export class Room extends EventEmitter {
       }
     }
 
+    const receiver = peer.recvTransport;
     // Create missing consumers.
     for (const [producerId, producer] of desired) {
       const existing = [...peer.consumers.values()].find((c) => c.producerId === producerId);
       if (existing) continue;
       try {
-        const consumer = await peer.recvTransport.consume({
+        if (receiver.closed) return;
+        const consumer = await receiver.consume({
           producerId,
           rtpCapabilities: peer.rtpCapabilities,
           paused: false,
         });
+        if (receiver !== peer.recvTransport || receiver.closed || producer.closed ||
+            [...peer.consumers.values()].some(c => c.producerId === producerId)) {
+          consumer.close();
+          continue;
+        }
         peer.consumers.set(consumer.id, consumer);
 
         consumer.on('@close', () => {

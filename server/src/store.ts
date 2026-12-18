@@ -69,6 +69,13 @@ export interface MeetingRecord {
   joins: number;
   uniqueNames: string[];
   events: MeetingEvent[];
+  clock?: {
+    elapsed: number;
+    since: number | null;
+    round: number;
+    pause: { at: number; until: number | null } | null;
+    history: { start: number; end: number }[];
+  };
 }
 
 export interface RecordingRecord {
@@ -130,15 +137,30 @@ class Store {
         meetings: raw.meetings ?? {},
         recordings: raw.recordings ?? {},
       };
-    } catch {
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       return structuredClone(DEFAULT_STATE);
     }
   }
 
+  private pending?: NodeJS.Timeout;
+
+  // Only attendance is batched. Auth and break transitions commit before acknowledgement.
+  schedule(): void {
+    if (this.pending) return;
+    this.pending = setTimeout(() => {
+      this.pending = undefined;
+      try { this.save(); } catch (e) { console.error('Attendance save failed', e); }
+    }, 1000);
+    this.pending.unref();
+  }
+
   save(): void {
+    clearTimeout(this.pending);
+    this.pending = undefined;
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2));
+    fs.writeFileSync(tmp, JSON.stringify(this.state), { mode: 0o600, flush: true });
     fs.renameSync(tmp, this.file);
   }
 

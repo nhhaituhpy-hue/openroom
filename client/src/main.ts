@@ -6,6 +6,8 @@ import { icon } from './icons';
 import { toast, dismissToast, clearToasts } from './toast';
 import { fold, gridCapacity, gridRects, layerFor, spotlightPlan, toneOf, type Rect } from './stage';
 import './style.css';
+import './session.css';
+import {Intermission,type Clock} from './intermission';
 
 // ---- helpers -------------------------------------------------------------
 
@@ -65,6 +67,17 @@ const collator = new Intl.Collator('vi', { sensitivity: 'base', numeric: true })
 
 class App {
   private socket!: Socket;
+  private epoch = 0;
+  private joining = false;
+  private retry?: number;
+  private retryCount = 0;
+  private ticket?: Record<string,unknown>;
+  private consumers = new Map<string, {close():void}>();
+  private pendingConsumers = new Set<string>();
+  private rest = new Intermission(async (action,until) => {
+    if (!this.socket?.connected) throw new Error('offline');
+    return this.socket.timeout(8000).emitWithAck(`meeting:${action}`, {until});
+  });
   private device = new Device();
   private selfId = '';
   private displayName = '';
@@ -132,9 +145,10 @@ class App {
   private chatUnread = 0;
   private lastChat = { peerId: '', ts: 0 };
 
-  private recording = false;
+
   private recorder: MediaRecorder | null = null;
-  private recChunks: Blob[] = [];
+  private recRun?: { active:boolean; pending:number; failed:boolean; part:number; stream:MediaStream; name:string; room:string; token:string };
+  private unsaved?: { blob: Blob; name:string };
   private recCanvas: HTMLCanvasElement | null = null;
   private recInterval: number | null = null;
   private recAudioCtx: AudioContext | null = null;
@@ -150,8 +164,11 @@ class App {
       this.render();
     });
     this.bindUI();
+    window.addEventListener('beforeunload',e=>{
+      if (this.recRun || this.unsaved) {e.preventDefault();e.returnValue='';}
+    });
     const params = new URLSearchParams(location.search);
-    const invite = params.get('invite');
+    const invite = params.get('invite')?.toUpperCase();
     if (invite) $<HTMLInputElement>('#guest-code').value = invite;
     const name = localStorage.getItem('openroom:name');
     if (name) $<HTMLInputElement>('#guest-name').value = name;
@@ -163,7 +180,10 @@ class App {
     if (hostToken && hostEmail) {
       this.hostToken = hostToken;
       this.hostEmail = hostEmail;
-      if (invite) void this.autoJoinHost(invite);
+      if (invite && sessionStorage.getItem('openroom:guest')!==invite) void this.autoJoinHost(invite);
+    }
+    if (invite && name && sessionStorage.getItem('openroom:guest')===invite) {
+      void this.guestJoin();
     }
   }
 
@@ -282,7 +302,8 @@ class App {
   private togglePanel(id: string | null, forceOpen = false): void {
     for (const name of ['chat-panel', 'people-panel']) {
       const el = $<HTMLElement>(`#${name}`);
-      if (name === id) el.classList.toggle('hidden', forceOpen ? false : undefined);
+      if (name === id && forceOpen) el.classList.remove('hidden');
+      else if (name===id) el.classList.toggle('hidden');
       else el.classList.add('hidden');
     }
     const chatOpen = !$<HTMLElement>('#chat-panel').classList.contains('hidden');
@@ -351,7 +372,8 @@ class App {
       this.hostToken = r.token;
       localStorage.setItem('openroom:host-token', r.token);
       localStorage.setItem('openroom:host-email', this.hostEmail);
-      location.href = '/home';
+      sessionStorage.removeItem('openroom:guest');
+      location.href = this.inviteCode ? '/?invite='+encodeURIComponent(this.inviteCode) : '/home';
     } catch {
       this.showJoinError(t('err.unreachable'));
     }
@@ -468,58 +490,102 @@ class App {
     });
   }
 
-  private async connectAndJoin(payload: Record<string, unknown>): Promise<void> {
-    this.showJoinError(t('connecting'), false);
+  private async connectAndJoin(payload: Record<string, unknown>, retry = false): Promise<void> {
+    if (this.joining || this.socket?.connected) return;
+    this.joining = true;
+    const epoch = ++this.epoch;
+    const socket = this.socket = io(SIGNALING_URL, { transports: ['websocket','polling'], reconnection:false, timeout:8000 });
+    if (!retry) this.showJoinError(t('connecting'), false);
     try {
-      this.socket = io(SIGNALING_URL, { transports: ['websocket', 'polling'], reconnectionAttempts: 5 });
-
-      const ack = await new Promise<any>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(t('conn.timeout'))), 15000);
-        this.socket.once('connect_error', (err) => {
-          clearTimeout(timer);
-          reject(new Error(t('conn.unreachable', { msg: err.message })));
-        });
-        this.socket.emit('join', payload, (resp: any) => {
-          clearTimeout(timer);
-          resolve(resp);
-        });
-      });
-
-      if (ack?.error) throw new Error(this.humanizeError(ack.error));
-      if (!ack?.ok) throw new Error(t('err.unexpected'));
-
+      const ack = await socket.timeout(12500).emitWithAck('join',payload);
+      if (epoch!==this.epoch) return;
+      if (!ack?.ok) {
+        this.leave();
+        if (payload.role==='host') this.showTab('host');
+        this.showJoinError(this.humanizeError(ack?.error ?? 'unexpected'));
+        return;
+      }
+      this.ticket = payload;
+      this.routerCaps = ack.routerRtpCapabilities;
       this.selfId = ack.selfId;
-      this.selfRole = ack.role ?? 'guest';
-      this.selfCanSpeak = ack.canSpeak ?? false;
-      this.peers = new Map((ack.peers ?? []).map((p: PeerPublic) => [p.id, p]));
+      this.selfRole = ack.role;
+      this.selfCanSpeak = !!ack.canSpeak;
+      this.selfHandRaised = false;
+      this.peers = new Map((ack.peers ?? []).map((p: PeerPublic) => [p.id,p]));
       this.speakerIds = ack.speakers ?? [];
       this.dominantId = ack.dominant ?? null;
-
-      await this.device.load({ routerRtpCapabilities: ack.routerRtpCapabilities });
       this.bindSignaling();
       this.showMeeting();
-
-      $<HTMLSpanElement>('#room-label').textContent = this.roomName;
-      if (this.selfRole === 'host' && this.inviteCode) {
-        $<HTMLElement>('#invite-bar').classList.remove('hidden');
-        $<HTMLElement>('#invite-code-display').textContent = this.inviteCode;
+      const label=$<HTMLElement>('#room-label');
+      label.textContent = label.title = this.roomName;
+      const host = this.selfRole==='host';
+      $('#invite-bar').classList.toggle('hidden',!host);
+      $('#invite-code-display').textContent = host ? this.inviteCode : '';
+      if (this.inviteCode) {
+        history.replaceState(null,'','/?invite='+encodeURIComponent(this.inviteCode));
+        if (!host) sessionStorage.setItem('openroom:guest',this.inviteCode);
       }
-
-      await this.setupRecvTransport();
-      if (this.selfCanSpeak) {
-        await this.ensureSendTransport();
-        await this.startLocalMedia();
-      } else {
-        this.render();
-      }
+      this.rest.update(ack.clock,host);
+      this.render();
+      if (!this.rest.paused) await this.openMedia();
+      if (this.socket!==socket || !socket.connected) return;
+      this.retryCount=0;
+      dismissToast('conn');
+      if (retry) toast(t('break.joined'),{key:'joined',tone:'ok'});
     } catch (err) {
-      this.showJoinError((err as Error).message);
-      try {
-        this.socket?.close();
-      } catch {
-        /* noop */
-      }
+      if (epoch!==this.epoch) return;
+      socket.close();
+      if (this.ticket) this.reconnect();
+      else this.showJoinError(t('conn.unreachable',{msg:(err as Error).message}));
+    } finally { if (this.socket===socket) this.joining=false; }
+  }
+
+  private async openMedia(): Promise<void> {
+    const epoch=this.epoch;
+    const device=this.device=new Device();
+    await device.load({routerRtpCapabilities:this.routerCaps});
+    if (epoch!==this.epoch) return;
+    await this.setupRecvTransport();
+    if (epoch!==this.epoch) return;
+    if (this.selfCanSpeak) {
+      await this.ensureSendTransport();
+
     }
+    this.render();
+  }
+  private routerCaps: any;
+
+  private reconnect(): void {
+    if (!this.ticket || this.retry) return;
+    this.joining=false;
+    this.socket.removeAllListeners(); this.socket.close();
+    this.releaseMedia();
+    this.rest.offline();
+    toast(t('break.retry'),{key:'conn',tone:'warn',sticky:true});
+    const wait = Math.min(30000,1000 * 2 ** Math.min(5,this.retryCount++)) + Math.random()*900;
+    this.retry=window.setTimeout(()=>{
+      this.retry=undefined;
+      if (this.ticket) void this.connectAndJoin(this.ticket,true);
+    },wait);
+  }
+
+  private releaseMedia(): void {
+    this.epoch++;
+    if (this.recStatus==='recording') void this.stopRecording();
+    this.stopLocalMedia();
+    this.sendTransport?.close(); this.recvTransport?.close();
+    this.sendTransport=this.recvTransport=null;
+    this.consumers.clear(); this.pendingConsumers.clear();
+    for (const track of this.remoteAudioStream.getTracks()) this.remoteAudioStream.removeTrack(track);
+    $<HTMLAudioElement>('#remote-audio').srcObject=null;
+    this.remoteVideos.clear();this.remoteAudioTracks.clear();this.layerByConsumer.clear();
+    this.speakerIds=[]; this.dominantId=null;
+    this.models=[];
+    for (const tile of this.tiles.values()) this.dropTile(tile);
+    this.tiles.clear();this.moreTile?.remove();
+    this.mediaBusy=false;
+    dismissToast('media'); dismissToast('audio');
+    this.renderControls();
   }
 
   private humanizeError(code: string): string {
@@ -588,6 +654,7 @@ class App {
 
     // Raise-hand / speak permission.
     this.socket.on('hand-raised', (data: { peerId: string; displayName: string }) => {
+      if (this.rest.paused) return;
       if (this.selfRole !== 'host') return;
       // One toast for the whole queue: the newest request replaces the last.
       const waiting = [...this.peers.values()].filter((p) => p.handRaised && p.id !== data.peerId).length + 1;
@@ -613,7 +680,24 @@ class App {
 
     this.socket.on('disconnect', (reason: string) => {
       if (reason === 'io client disconnect') return; // we left on purpose
-      toast(t('conn.lost'), { key: 'conn', tone: 'error', sticky: true });
+      this.reconnect();
+    });
+    this.socket.on('meeting:ended', () => {
+      this.leave(); this.showJoinError(t('break.ended'));
+    });
+    this.socket.on('meeting:state', (clock:Clock) => {
+      const wasPaused = this.rest.paused;
+      this.rest.update(clock,this.selfRole==='host');
+      if (clock.pause) {
+        this.releaseMedia(); dismissToast('hand');
+        this.togglePanel(null);
+        if (this.selfRole==='host') $('#break-resume').focus({preventScroll:true});
+      } else if (wasPaused) {
+        toast(t('break.restart'),{key:'speak',tone:'ok'});
+        const epoch=this.epoch;
+        void this.openMedia().catch(()=>{ if (epoch===this.epoch) this.reconnect(); });
+      }
+      this.render();
     });
   }
 
@@ -623,9 +707,9 @@ class App {
     toast(t('toast.approved'), { key: 'speak', tone: 'ok' });
     try {
       await this.ensureSendTransport();
-      await this.startLocalMedia();
+      // Granting permission never starts capture for another participant.
     } catch (err) {
-      console.error('start media failed', err);
+      if (!this.rest.paused && this.socket.connected) this.reconnect();
     }
     this.render();
   }
@@ -638,6 +722,9 @@ class App {
   }
 
   private async onNewConsumer(data: any): Promise<void> {
+    if (!this.recvTransport || this.rest.paused) return;
+    const epoch=this.epoch;
+    this.pendingConsumers.add(data.consumerId);
     try {
       const consumer = await this.recvTransport.consume({
         id: data.consumerId,
@@ -645,6 +732,8 @@ class App {
         kind: data.kind,
         rtpParameters: data.rtpParameters,
       });
+      if (this.epoch!==epoch || !this.pendingConsumers.delete(data.consumerId)) { consumer.close(); return; }
+      this.consumers.set(data.consumerId,consumer);
       if (data.kind === 'audio') {
         this.remoteAudioTracks.set(data.consumerId, consumer.track);
         this.remoteAudioStream.addTrack(consumer.track);
@@ -666,11 +755,14 @@ class App {
         this.render();
       }
     } catch (err) {
-      console.error('consume failed', err);
+      this.pendingConsumers.delete(data.consumerId);
+      if (epoch===this.epoch) console.error('consume failed', err);
     }
   }
 
   private onConsumerClosed(consumerId: string): void {
+    this.pendingConsumers.delete(consumerId);
+    this.consumers.get(consumerId)?.close(); this.consumers.delete(consumerId);
     const audio = this.remoteAudioTracks.get(consumerId);
     if (audio) {
       this.remoteAudioStream.removeTrack(audio);
@@ -704,7 +796,9 @@ class App {
     return new Promise((resolve, reject) => {
       const payload: any = { direction };
       if (direction === 'recv') payload.rtpCapabilities = this.device.rtpCapabilities;
-      this.socket.emit('createTransport', payload, (resp: any) => {
+      const epoch=this.epoch;
+      this.socket.timeout(10000).emit('createTransport', payload, (err:Error|null,resp: any) => {
+        if (err || epoch!==this.epoch) return reject(err || new Error('cancelled'));
         if (resp?.error) return reject(new Error(resp.error));
         const options = {
           id: resp.id,
@@ -736,6 +830,9 @@ class App {
           });
         }
 
+        transport.on('connectionstatechange',state=>{
+          if (state==='failed' && epoch===this.epoch) this.reconnect();
+        });
         resolve(transport);
       });
     });
@@ -743,39 +840,8 @@ class App {
 
   // ---- local media -------------------------------------------------------
 
-  private async startLocalMedia(): Promise<void> {
-    try {
-      this.localStream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-      });
-    } catch {
-      try {
-        this.localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      } catch {
-        this.localStream = null;
-      }
-    }
-
-    if (!this.localStream) {
-      toast(t('toast.media'), { key: 'media', tone: 'warn', sticky: true });
-      this.render();
-      return;
-    }
-
-    const audioTrack = this.localStream.getAudioTracks()[0];
-    const videoTrack = this.localStream.getVideoTracks()[0];
-    try {
-      if (audioTrack) await this.produceMic(audioTrack);
-      if (videoTrack) await this.produceCam(videoTrack);
-    } catch (err) {
-      console.error('produce failed', err);
-    }
-    this.render();
-  }
-
   private async produceMic(track: MediaStreamTrack): Promise<void> {
-    if (!this.sendTransport) return;
+    if (!this.sendTransport || !this.selfCanSpeak) {track.stop();return;}
     this.micProducer = await this.sendTransport.produce({
       track,
       codecOptions: { opusStereo: true, opusDtx: true },
@@ -785,7 +851,7 @@ class App {
   }
 
   private async produceCam(track: MediaStreamTrack): Promise<void> {
-    if (!this.sendTransport) return;
+    if (!this.sendTransport || !this.selfCanSpeak) {track.stop();return;}
     this.webcamProducer = await this.sendTransport.produce({
       track,
       encodings: CAM_ENCODINGS,
@@ -843,14 +909,17 @@ class App {
 
   private async toggleMic(): Promise<void> {
     if (this.mediaBusy || !this.sendTransport) return;
+    const epoch=this.epoch;
     this.mediaBusy = true;
     try {
       if (!this.micProducer) {
         // No microphone yet (denied or missing at join): ask again.
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         const track = stream.getAudioTracks()[0];
+        if (epoch!==this.epoch || !this.selfCanSpeak) {track.stop();return;}
+        try {await this.produceMic(track);} catch(e){track.stop(); throw e;}
+        if (epoch!==this.epoch || !this.selfCanSpeak) {track.stop();return;}
         this.setLocalTrack('audio', track);
-        await this.produceMic(track);
         dismissToast('media');
       } else if (this.micMuted) {
         await this.micProducer.resume();
@@ -871,6 +940,7 @@ class App {
 
   private async toggleCam(): Promise<void> {
     if (this.mediaBusy || !this.sendTransport) return;
+    const epoch=this.epoch;
     this.mediaBusy = true;
     try {
       if (!this.webcamProducer) {
@@ -878,8 +948,10 @@ class App {
           video: { width: { ideal: 1280 }, height: { ideal: 720 } },
         });
         const track = stream.getVideoTracks()[0];
+        if (epoch!==this.epoch || !this.selfCanSpeak) {track.stop();return;}
+        try {await this.produceCam(track);} catch(e){track.stop(); throw e;}
+        if (epoch!==this.epoch || !this.selfCanSpeak) {track.stop();return;}
         this.setLocalTrack('video', track);
-        await this.produceCam(track);
         dismissToast('media');
       } else {
         const producer = this.webcamProducer;
@@ -898,6 +970,8 @@ class App {
   }
 
   private async toggleShare(): Promise<void> {
+    const epoch=this.epoch;
+    if (!this.sendTransport || this.rest.paused || !this.selfCanSpeak) return;
     if (this.sharing && this.screenProducer) {
       const producer = this.screenProducer;
       this.screenProducer = null;
@@ -907,9 +981,11 @@ class App {
       this.render();
       return;
     }
+    let share:MediaStream|undefined;
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      const stream = share = await navigator.mediaDevices.getDisplayMedia({ video: true });
       const track = stream.getVideoTracks()[0];
+      if (epoch!==this.epoch || !this.selfCanSpeak) {track.stop();return;}
       this.screenProducer = await this.sendTransport.produce({
         track,
         encodings: [{ maxBitrate: 3_000_000 }],
@@ -917,10 +993,10 @@ class App {
         appData: { mediaType: 'screen' },
       });
       this.sharing = true;
-      track.onended = () => void this.toggleShare();
+      track.onended = () => { if (epoch===this.epoch && this.sharing) void this.toggleShare(); };
       this.render();
     } catch {
-      /* user cancelled */
+      share?.getTracks().forEach(t=>t.stop());
     }
   }
 
@@ -951,7 +1027,7 @@ class App {
 
   private async toggleRecording(): Promise<void> {
     if (this.recStatus === 'recording') await this.stopRecording();
-    else await this.startRecording();
+    else if (!this.recRun && !this.unsaved && !this.rest.paused && this.socket.connected) await this.startRecording();
   }
 
   private async startRecording(): Promise<void> {
@@ -963,34 +1039,40 @@ class App {
       if (!ctx) throw new Error('no canvas 2d');
       this.recCanvas = canvas;
 
-      // Mixed audio: local mic + all remote audio tracks.
-      const audioTracks: MediaStreamTrack[] = [];
-      this.localStream?.getAudioTracks().forEach((t) => audioTracks.push(t));
-      this.remoteAudioStream.getAudioTracks().forEach((t) => audioTracks.push(t));
-      let combinedAudio: MediaStreamTrack | null = null;
-      if (audioTracks.length > 0) {
-        const ac = new AudioContext();
-        this.recAudioCtx = ac;
-        const dest = ac.createMediaStreamDestination();
-        for (const t of audioTracks) {
-          try {
-            ac.createMediaStreamSource(new MediaStream([t])).connect(dest);
-          } catch {
-            /* skip */
-          }
+      // The SFU changes audio tracks as people take turns speaking. Keep the
+      // destination stable for MediaRecorder; disconnect retired sources.
+      const ac=this.recAudioCtx=new AudioContext();
+      const mix=ac.createMediaStreamDestination();
+      // Without a connected input Chromium can wait forever for the first
+      // audio sample, producing an empty WebM in a silent classroom.
+      const silence=ac.createConstantSource();
+      silence.offset.value=0;
+      silence.connect(mix);
+      silence.start();
+      const sources=new Map<MediaStreamTrack, MediaStreamAudioSourceNode>();
+      const mixAudio=()=>{
+        const wanted=new Set([...(this.localStream?.getAudioTracks()??[]),...this.remoteAudioStream.getAudioTracks()]);
+        for (const [track,source] of sources) if (!wanted.has(track)) {source.disconnect();sources.delete(track);}
+        for (const track of wanted) if (!sources.has(track) && track.readyState==='live') {
+          const source=ac.createMediaStreamSource(new MediaStream([track]));
+          source.connect(mix); sources.set(track,source);
         }
-        combinedAudio = dest.stream.getAudioTracks()[0] ?? null;
-      }
+      };
 
       // Composite: draw every video tile into a grid.
       const draw = (): void => {
         if (!ctx || !this.recCanvas) return;
         ctx.fillStyle = '#0f1117';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
+        mixAudio();
         const tracks: MediaStreamTrack[] = [];
         const lt = this.localStream?.getVideoTracks()[0];
-        if (lt) tracks.push(lt);
+        if (lt && lt.readyState==='live') tracks.push(lt);
+        if (this.screenProducer?.track) tracks.push(this.screenProducer.track);
         for (const v of this.remoteVideos.values()) tracks.push(v.track);
+        for (const [key, video] of this.recVideos) if (!tracks.some(track=>track.id===key)) {
+          video.srcObject=null; this.recVideos.delete(key);
+        }
         const cols = Math.ceil(Math.sqrt(Math.max(tracks.length, 1)));
         const cellW = canvas.width / cols;
         const cellH = canvas.height / cols;
@@ -999,7 +1081,9 @@ class App {
           if (el && el.videoWidth > 0) {
             const x = (i % cols) * cellW;
             const y = Math.floor(i / cols) * cellH;
-            ctx.drawImage(el, x, y, cellW, cellH);
+            const scale=Math.min(cellW/el.videoWidth,cellH/el.videoHeight);
+            const w=el.videoWidth*scale, h=el.videoHeight*scale;
+            ctx.drawImage(el,x+(cellW-w)/2,y+(cellH-h)/2,w,h);
           }
         });
       };
@@ -1008,79 +1092,109 @@ class App {
       draw();
 
       const stream = canvas.captureStream(15);
-      if (combinedAudio) stream.addTrack(combinedAudio);
-      const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(
-        (m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m),
-      );
-      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-      this.recChunks = [];
-      rec.ondataavailable = (e) => {
-        if (e.data.size > 0) this.recChunks.push(e.data);
-      };
-      rec.onstop = () => void this.onRecordingStopped();
-      rec.start(1000);
-      this.recorder = rec;
+      stream.addTrack(mix.stream.getAudioTracks()[0]);
+      this.recRun={active:true,pending:0,failed:false,part:0,stream,
+        name:new Date().toISOString().slice(0,19).replace(/[:T]/g,'-'),
+        room:this.roomName||'Recording',token:this.hostToken};
+      this.beginPart();
       this.setRecStatus('recording');
-    } catch (err) {
-      console.error('record start failed', err);
-      this.setRecStatus('failed');
-    }
-  }
-
-  private async stopRecording(): Promise<void> {
-    if (this.recInterval) {
-      window.clearInterval(this.recInterval);
-      this.recInterval = null;
-    }
-    this.setRecStatus('saving');
-    if (this.recorder && this.recorder.state !== 'inactive') {
-      this.recorder.stop();
-    } else {
-      await this.onRecordingStopped();
-    }
-    this.recCanvas = null;
-    this.recVideos.forEach((v) => {
-      v.srcObject = null;
-    });
-    this.recVideos.clear();
-    if (this.recAudioCtx) {
-      void this.recAudioCtx.close().catch(() => {});
-      this.recAudioCtx = null;
-    }
-  }
-
-  private async onRecordingStopped(): Promise<void> {
-    if (this.recChunks.length === 0) {
-      this.setRecStatus('failed');
-      return;
-    }
-    const blob = new Blob(this.recChunks, { type: 'video/webm' });
-    this.recChunks = [];
-    const roomName = this.roomName || 'Recording';
-    const fileName = `recording-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.webm`;
-    try {
-      const resp = await fetch(
-        `/api/recordings?room=${encodeURIComponent(roomName)}&filename=${encodeURIComponent(fileName)}`,
-        { method: 'POST', headers: { authorization: `Bearer ${this.hostToken}` }, body: blob },
-      );
-      const data = await resp.json().catch(() => ({}));
-      this.setRecStatus(!resp.ok || data.error ? 'failed' : 'saved');
     } catch {
+      this.clearRecording();
+      this.recRun=undefined;
       this.setRecStatus('failed');
     }
+  }
+
+  // Each part needs its own WebM header; individual dataavailable blobs are
+  // not playable files. Start a new recorder on the same stream at rotation.
+  private beginPart(): void {
+    const run=this.recRun!;
+    const part=++run.part;
+    const name=`recording-${run.name}-${String(part).padStart(4,'0')}.webm`;
+    const mime=['video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));
+    if (!mime) throw new Error('WebM unavailable');
+    const rec=new MediaRecorder(run.stream,{mimeType:mime,videoBitsPerSecond:1200000});
+    const chunks:Blob[]=[];
+    const started=performance.now();
+    const partMs=import.meta.env.DEV ? Number(import.meta.env.VITE_REVIEW_PART_MS)||120000 : 120000;
+    let size=0;
+    rec.ondataavailable=e=>{
+      if (e.data.size) {chunks.push(e.data);size+=e.data.size;}
+      if (rec.state==='recording' && (size>=12*1024*1024 || performance.now()-started>=partMs)) rec.stop();
+    };
+    rec.onerror=()=>{run.failed=true;run.active=false;};
+    rec.onstop=async()=>{
+      this.recorder=null;
+      if (!size || run.pending) { run.active=false;run.failed=true; }
+      if (run.active) {
+        try {this.beginPart();} catch {run.active=false;run.failed=true;}
+      }
+      if (!run.active) {this.clearRecording();this.setRecStatus('saving');}
+      if (size) {
+        run.pending++;
+        const blob=new Blob(chunks,{type:'video/webm'});
+        chunks.length=0;
+        const controller=new AbortController();
+        const timer=window.setTimeout(()=>controller.abort(),60000);
+        try {
+          const resp=await fetch(`/api/recordings?room=${encodeURIComponent(run.room)}&filename=${name}`,{
+            method:'POST',headers:{authorization:`Bearer ${run.token}`},body:blob,signal:controller.signal});
+          const result=await resp.json();
+          if (!resp.ok || !result.ok || result.size!==size) throw new Error('unconfirmed');
+        } catch {
+          run.failed=true;run.active=false;
+          this.offerFile(blob,name);
+          if (this.recorder) void this.stopRecording();
+        } finally {window.clearTimeout(timer);run.pending--;}
+      }
+      if (!run.active && !run.pending && !this.recorder) {
+        this.clearRecording();this.recRun=undefined;
+        this.setRecStatus(run.failed?'failed':'saved');
+        if (run.failed) toast(t('record.failed'),{tone:'error',sticky:true,key:'rec-fail'});
+        else toast(t('record.saved'),{tone:'ok',key:'rec-ok'});
+      }
+    };
+    rec.start(1000);
+    this.recorder=rec;
+  }
+
+  private offerFile(blob:Blob,name:string):void {
+    this.unsaved={blob,name};
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
+    a.textContent=t('record.local')+' · '+name;
+    a.onclick=()=>{
+      setTimeout(()=>URL.revokeObjectURL(a.href),30000);a.remove();
+      if (!$('#local-parts').childElementCount) this.unsaved=undefined;
+    };
+    $('#local-parts').appendChild(a);
+  }
+
+  private clearRecording():void {
+    if(this.recInterval) window.clearInterval(this.recInterval);
+    this.recInterval=null;this.recCanvas=null;
+    this.recVideos.forEach(v=>v.srcObject=null);this.recVideos.clear();
+    this.recRun?.stream.getTracks().forEach(track=>track.stop());
+    if(this.recAudioCtx) void this.recAudioCtx.close().catch(()=>{});
+    this.recAudioCtx=null;
+  }
+
+  private async stopRecording():Promise<void> {
+    if (!this.recRun) return;
+    this.recRun.active=false;
+    this.setRecStatus('saving');
+    if (this.recorder?.state==='recording') this.recorder.stop();
+    this.clearRecording();
   }
 
   private leave(): void {
-    if (this.recStatus === 'recording') {
-      if (this.recInterval) window.clearInterval(this.recInterval);
-      this.recInterval = null;
-      this.recorder?.stop();
-    }
-    this.socket?.emit('leave');
-    this.socket?.close();
-    this.stopLocalMedia();
-    this.remoteVideos.clear();
-    this.remoteAudioTracks.clear();
+    this.ticket=undefined; this.joining=false;
+    clearTimeout(this.retry); this.retry=undefined; this.retryCount=0;
+    sessionStorage.removeItem('openroom:guest');
+    this.socket?.removeAllListeners(); this.socket?.close();
+    this.releaseMedia(); this.rest.update(undefined,false);
+    this.rosterQuery='';this.rosterExpanded=false;
+    $<HTMLInputElement>('#people-search').value='';
+    $<HTMLInputElement>('#chat-input').value='';
     this.peers = new Map();
     this.selfCanSpeak = false;
     this.selfHandRaised = false;
@@ -1103,6 +1217,7 @@ class App {
     const input = $<HTMLInputElement>('#chat-input');
     const text = input.value.trim();
     if (!text) return;
+    if (!this.socket.connected) return;
     this.socket.emit('chat', { text });
     input.value = '';
   }
@@ -1124,6 +1239,7 @@ class App {
         : `<div class="chat-head"><span class="chat-name">${esc(mine ? t('you') : msg.displayName)}</span><time>${time}</time></div>`) +
       `<div class="chat-text">${esc(msg.text)}</div>`;
     log.appendChild(line);
+    while (log.childElementCount>300) log.firstElementChild?.remove();
 
     const open = !$<HTMLElement>('#chat-panel').classList.contains('hidden');
     if (mine || nearBottom) log.scrollTop = log.scrollHeight;
@@ -1135,7 +1251,7 @@ class App {
 
   private render(): void {
     if ($<HTMLElement>('#meeting-screen').classList.contains('hidden')) return;
-    this.renderStage();
+    if (!this.rest.paused && this.socket?.connected) this.renderStage();
     this.renderPeople();
     this.renderBadges();
     this.renderControls();
@@ -1186,6 +1302,8 @@ class App {
     const recKey = this.recStatus === 'recording' ? 'stop' : this.recStatus === 'idle' ? 'start' : this.recStatus;
     recBtn.innerHTML = `${icon(recIcons[this.recStatus], 16)}<span class="btn-label">${t(`record.${recKey}`)}</span>`;
     recBtn.title = t(`record.${recKey}`);
+    recBtn.disabled=this.recStatus==='saving';
+    recBtn.setAttribute('aria-label',recBtn.title);
   }
 
   private renderBadges(): void {
@@ -1591,7 +1709,7 @@ class App {
       row.remove();
       rows.delete(id);
     }
-    const isHost = this.selfRole === 'host';
+    const isHost = this.selfRole === 'host' && !this.rest.paused;
     peers.forEach((p, i) => {
       let row = rows.get(p.id);
       if (!row) {

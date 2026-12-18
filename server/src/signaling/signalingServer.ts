@@ -8,7 +8,7 @@ import { config } from '../config.js';
 import { logger } from '../logger.js';
 import { store } from '../store.js';
 import { validateSession } from '../auth.js';
-import { logMeetingEvent, touchMeetingPeak } from '../sessions.js';
+import { logMeetingEvent, touchMeetingPeak, status, pause, resume, stop } from '../sessions.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
 const ROOM_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -74,7 +74,13 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     room.on('chat', (message: ChatMessage) => {
       io.to(room.id).emit('chat', message);
     });
-    room.on('closed', () => boundRooms.delete(room.id));
+    room.on('closed', () => {
+      boundRooms.delete(room.id);
+      if (store.data.meetings[room.id]?.closedAt || !Object.values(store.data.rooms).some(r => r.roomId === room.id)) {
+        io.to(room.id).emit('meeting:ended');
+        io.in(room.id).disconnectSockets(true);
+      }
+    });
   }
 
   io.on('connection', (socket) => {
@@ -87,7 +93,12 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (roomId) io.to(roomId).emit('peerUpdated', changed.publicInfo());
     };
 
+    let peerToken = '';
+    let joining = false;
+    const onBreak = () => !!(roomId && store.data.meetings[roomId]?.clock?.pause);
     socket.on('join', async (data: any, ack: Ack) => {
+      if (peer || joining) return ackErr(ack,'already-joined');
+      joining = true;
       try {
         const displayName = String(data?.displayName ?? '')
           .trim()
@@ -107,6 +118,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           if (!rec) return ackErr(ack, 'room-not-found');
           if (session.role !== 'admin' && rec.hostEmail !== session.email)
             return ackErr(ack, 'forbidden');
+          peerToken = data.token;
           targetRoomId = rawRoomId;
           email = session.email;
         } else {
@@ -117,6 +129,10 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         }
 
         const room = await sfu.getOrCreateRoom(targetRoomId!);
+        if (!socket.connected || !store.data.meetings[targetRoomId!] || store.data.meetings[targetRoomId!].closedAt) {
+          if (!room.peerCount) room.close();
+          return ackErr(ack, 'room-not-found');
+        }
         if (room.peerCount >= config.maxPeersPerRoom) return ackErr(ack, 'room-full');
 
         bindRoom(room);
@@ -124,8 +140,10 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         peer = new Peer(socket.id, displayName, role, email);
         roomId = targetRoomId;
         room.addPeer(peer);
-        await socket.join(targetRoomId!);
-        logMeetingEvent(targetRoomId!, 'joined', displayName);
+        socket.join(targetRoomId!);
+        const firstHost = role === 'host' && !status(targetRoomId!).since;
+        logMeetingEvent(targetRoomId!, 'joined', displayName, role);
+        if (firstHost) socket.to(targetRoomId!).emit('meeting:state',status(targetRoomId!));
         touchMeetingPeak(targetRoomId!, room.peerCount);
 
         ack?.({
@@ -135,6 +153,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           canSpeak: peer.canSpeak,
           peers: room.listPeers().map((p) => p.publicInfo()),
           ...room.speakerState,
+          clock: status(targetRoomId!),
           routerRtpCapabilities: room.router.rtpCapabilities,
           forwardPolicy: config.forwardPolicy,
           activeSpeakerVideoCount: config.activeSpeakerVideoCount,
@@ -146,12 +165,37 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         );
       } catch (err) {
         logger.error('join failed:', (err as Error).message);
+        if (roomId && peer) {
+          sfu.getRoom(roomId)?.removePeer(peer.id);
+          void socket.leave(roomId);
+          roomId = null;
+          peer = null;
+        }
         ackErr(ack, 'internal-error');
-      }
+      } finally { joining = false; }
     });
+
+    for (const action of ['pause','resume'] as const) {
+      socket.on(`meeting:${action}`, (data: any, ack: Ack) => {
+        if (!roomId || peer?.role !== 'host' || !validateSession(peerToken)) return ackErr(ack,'forbidden');
+        const room = sfu.getRoom(roomId);
+        if (!room || room.getPeer(peer.id) !== peer) return ackErr(ack,'not-joined');
+        try {
+          if (action === 'pause') pause(roomId,data?.until ?? null);
+          else resume(roomId);
+        } catch (err) {
+          return ackErr(ack, (err as NodeJS.ErrnoException).code ? 'save-failed' : 'invalid-break');
+        }
+        if (action === 'pause') for (const p of room.listPeers()) p.releaseMedia();
+        const clock = status(roomId);
+        io.to(roomId).emit('meeting:state',clock);
+        ack?.({ok:true,clock});
+      });
+    }
 
     socket.on('createTransport', async (data: any, ack: Ack) => {
       if (!peer || !roomId) return ackErr(ack, 'not-joined');
+      if (onBreak()) return ackErr(ack, 'on-break');
       const direction = data?.direction;
       if (direction !== 'send' && direction !== 'recv') return ackErr(ack, 'invalid-direction');
       const room = sfu.getRoom(roomId);
@@ -188,6 +232,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
     socket.on('produce', async (data: any, ack: Ack) => {
       if (!peer || !roomId) return ackErr(ack, 'not-joined');
+      if (onBreak()) return ackErr(ack, 'on-break');
       // Guests may only produce after being approved to speak.
       if (peer.role === 'guest' && !peer.canSpeak) return ackErr(ack, 'not-authorized');
       const room = sfu.getRoom(roomId);
@@ -302,7 +347,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (peer.role !== 'host') return; // only hosts/admin can approve
       const room = sfu.getRoom(roomId);
       const target = room?.getPeer(String(data?.peerId ?? ''));
-      if (!target || target.role !== 'guest') return;
+      if (!target || target.role !== 'guest' || target.canSpeak || onBreak()) return;
       target.canSpeak = true;
       target.handRaised = false;
       target.handRaisedAt = 0;
@@ -349,6 +394,11 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (roomId && peer) {
         const room = sfu.getRoom(roomId);
         room?.removePeer(peer.id);
+        void socket.leave(roomId);
+        if (peer.role === 'host' && room && !room.listPeers().some(p => p.role === 'host')) {
+          try { stop(roomId); io.to(roomId).emit('meeting:state',status(roomId)); }
+          catch (e) { logger.error('Clock stop failed', e); }
+        }
         io.to(roomId).emit('peerLeft', peer.id);
         logMeetingEvent(roomId, 'left', peer.displayName);
         logger.info(`[room:${roomId}] ${peer.role} ${peer.id} left`);

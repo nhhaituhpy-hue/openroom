@@ -82,6 +82,12 @@ export class Peer {
   public close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.releaseMedia();
+  }
+
+  public mediaEpoch = 0;
+  public releaseMedia(): void {
+    this.mediaEpoch++;
     for (const p of this.producers.values()) {
       try {
         p.close();

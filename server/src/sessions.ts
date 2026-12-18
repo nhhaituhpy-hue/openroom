@@ -1,14 +1,86 @@
 import { store } from './store.js';
 
-/**
- * Meeting-session tracking. A record is created when a host creates a room and
- * updated as peers join/leave. This powers the admin analytics, session
- * history and attendance views.
- *
- * Note: events are persisted on every join/leave (a small atomic JSON write).
- * At classroom scale this is cheap; if you run thousands of concurrent joins
- * you may want to batch/throttle the save.
- */
+// One persistent room, multiple active intervals. Old rows keep their original events.
+function clock(id: string) {
+  const m = store.data.meetings[id];
+  if (!m) throw new Error('Unknown meeting');
+  return m.clock ??= { elapsed: 0, since: null, round: 0, pause: null, history: [] };
+}
+
+export function status(id: string, now = Date.now()) {
+  const c = clock(id);
+  const running = c.since === null ? 0 : Math.max(0, now - c.since);
+  return { elapsed: c.elapsed + running, since: c.since, round: c.round, pause: c.pause, now };
+}
+
+function commit(id: string, update: (c: ReturnType<typeof clock>) => void): void {
+  const c = clock(id);
+  const before = structuredClone(c);
+  update(c);
+  if (c.round !== before.round && c.since !== null) {
+    c.history.push({start:c.since,end:c.since});
+    if (c.history.length > 100) c.history.shift();
+  }
+  try { store.save(); }
+  catch (e) { store.data.meetings[id].clock = before; throw e; }
+}
+
+export function start(id: string): void {
+  const c = clock(id);
+  if (c.pause || c.since !== null) return;
+  commit(id, state => {
+    const now = Date.now();
+    const last = state.history.at(-1);
+    // A brief loss of connectivity freezes time without opening another sitting.
+    if (!last || now - last.end > 5 * 60_000) state.round++;
+    state.since = now;
+  });
+}
+
+function settle(c: ReturnType<typeof clock>, now: number): void {
+  if (c.since === null) return;
+  c.elapsed += Math.max(0, now - c.since);
+  c.since = null;
+  const entry = c.history.at(-1);
+  if (entry) entry.end = now;
+}
+
+export function stop(id: string): void {
+  if (clock(id).since !== null) commit(id, c => settle(c, Date.now()));
+}
+
+export function pause(id: string, until: number | null): void {
+  const now = Date.now();
+  if (clock(id).since === null || (until !== null && (!Number.isSafeInteger(until) || until <= now))) throw new Error('Invalid break');
+  commit(id, c => { settle(c, now); c.pause = { at: now, until }; });
+}
+
+export function resume(id: string): void {
+  if (!clock(id).pause) throw new Error('Not paused');
+  commit(id, c => { c.pause = null; c.since = Date.now(); c.round++; });
+}
+
+// Move the running anchor forward, never count time after the last known checkpoint.
+export function checkpoint(shutdown = false): void {
+  const now = Date.now();
+  let changed = false;
+  for (const m of Object.values(store.data.meetings)) {
+    const c = m.clock;
+    if (!c || c.since === null) continue;
+    settle(c, now);
+    if (!shutdown) c.since = now;
+    changed = true;
+  }
+  if (changed || shutdown) store.save();
+}
+
+export function recover(): void {
+  let changed = false;
+  for (const m of Object.values(store.data.meetings)) {
+    if (m.clock && m.clock.since !== null) { m.clock.since = null; changed = true; }
+  }
+  if (changed) store.save();
+}
 
 export function createMeeting(
   roomId: string,
@@ -31,30 +103,33 @@ export function createMeeting(
   store.save();
 }
 
-export function logMeetingEvent(roomId: string, type: 'joined' | 'left' | 'closed', displayName: string): void {
+export function logMeetingEvent(roomId: string, type: 'joined' | 'left' | 'closed', displayName: string, role: string = 'host'): void {
   const m = store.data.meetings[roomId];
   if (!m) return;
   m.events.push({ ts: Date.now(), type, displayName });
   if (m.events.length > 200) m.events.splice(0, m.events.length - 200);
   if (type === 'joined') {
+    if (role === 'host') start(roomId);
     m.joins++;
     if (!m.uniqueNames.includes(displayName) && m.uniqueNames.length < 1000) m.uniqueNames.push(displayName);
   }
   if (type === 'closed') m.closedAt = Date.now();
-  store.save();
+  store.schedule();
 }
 
 export function touchMeetingPeak(roomId: string, peerCount: number): void {
   const m = store.data.meetings[roomId];
   if (m && peerCount > m.peakPeers) {
     m.peakPeers = peerCount;
-    store.save();
+    store.schedule();
   }
 }
 
 export function closeMeeting(roomId: string): void {
   const m = store.data.meetings[roomId];
   if (m && m.closedAt === null) {
+    stop(roomId);
+    clock(roomId).pause = null;
     m.closedAt = Date.now();
     m.events.push({ ts: Date.now(), type: 'closed', displayName: '' });
     if (m.events.length > 200) m.events.splice(0, m.events.length - 200);

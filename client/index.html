@@ -114,6 +114,7 @@
           <button id="invite-copy" class="ghost compact icon-only" data-icon="copy" data-i18n-title="room.copy"></button>
         </div>
         <div class="spacer"></div>
+        <span id="elapsed" data-i18n-title="break.duration"></span>
         <button id="toggle-layout" class="ghost compact" aria-pressed="false" data-i18n-title="layout.spotlight"><span class="ico" data-icon="spotlight"></span><span class="btn-label" data-i18n="layout.spotlight"></span></button>
         <button id="toggle-chat" class="ghost compact" aria-pressed="false" data-i18n-title="toggle.chat"><span class="ico" data-icon="message-square"></span><span class="btn-label" data-i18n="toggle.chat"></span><span id="chat-unread" class="notify-badge" hidden></span></button>
         <button id="toggle-people" class="ghost compact" aria-pressed="false" data-i18n-title="toggle.people"><span class="ico" data-icon="users"></span><span class="btn-label" data-i18n="toggle.people"></span><span id="people-count" class="count-badge"></span><span id="hands-badge" class="notify-badge" hidden></span></button>
@@ -125,6 +126,36 @@
         <div id="video-grid" class="video-grid"></div>
       </main>
 
+      <section id="break-view" hidden aria-labelledby="break-title">
+        <div class="intermission">
+          <svg class="break-visual" aria-hidden="true" viewBox="0 0 320 180" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="182" cy="86" r="77" fill="#f7dfaa" stroke="none"/>
+            <path d="M75 94h173l31 43-164 14-40-39z" fill="#889560"/><path d="M76 95l41 39 155-13 7 16-164 14-39-39z" fill="#fff9e8"/><path d="M116 135v16m7-10 147-13" stroke-width="1.4"/>
+            <path d="M199 134v28l12-10 12 8v-28" fill="#c65c21"/>
+            <ellipse cx="164" cy="105" rx="57" ry="12" fill="#f5cf93"/><path d="M208 65c43-13 37 28-2 26" stroke-width="12"/><path d="M208 65c43-13 37 28-2 26" stroke="#fff8e5" stroke-width="6"/>
+            <path d="M119 58c3 38 13 48 44 48s43-14 46-48" fill="#fff8e5"/><ellipse cx="164" cy="58" rx="45" ry="10" fill="#fcf1d9"/><ellipse cx="164" cy="60" rx="35" ry="6" fill="#91441e"/>
+            <path d="M147 40c-9-9 9-13 0-22m19 19c-9-12 9-15 0-30m18 34c-9-9 9-13 0-22" stroke="#b4500b"/>
+            <path d="M53 67h16m-8-8v16m198-38h12m-6-6v12M85 38h7m-3-4v8" stroke="#b4500b"/>
+          </svg>
+          <div class="break-info">
+            <div class="break-kicker"><span data-icon="pause"></span><span data-i18n="break.waiting"></span></div>
+            <h1 id="break-title"></h1><div id="return-at"></div>
+            <p id="break-guidance"></p>
+            <button class="primary" id="break-resume"><span data-icon="play"></span><span data-i18n="break.resume"></span></button>
+            <p id="break-error" role="status"></p>
+          </div>
+          <div class="break-receipt"><span id="break-summary"></span><span><i data-icon="mic-off"></i><b data-i18n="break.mic"></b></span><span><i data-icon="video-off"></i><b data-i18n="break.video"></b></span></div>
+        </div>
+      </section>
+      <dialog id="break-dialog" aria-labelledby="break-heading">
+        <div class="dialog-head"><h1 id="break-heading" data-i18n="break.start"></h1><button class="ghost icon-only" id="break-x" data-icon="x" data-i18n-title="panel.close"></button></div>
+        <p data-i18n="break.copy"></p>
+        <div class="break-options"><button data-minutes="15" data-i18n="break.short" autofocus></button><button data-minutes="90" data-i18n="break.lunch"></button><button data-minutes="tomorrow" data-i18n="break.tomorrow"></button><button data-minutes="manual" data-i18n="break.manual"></button></div>
+        <label><span data-i18n="break.until"></span><input type="datetime-local" id="break-until" /></label>
+        <output id="break-preview" for="break-until"></output>
+        <p id="break-validation" role="alert"></p>
+        <div class="dialog-actions"><button class="ghost" id="break-cancel" data-i18n="break.cancel"></button><button id="break-confirm" class="primary" data-i18n="break.save"></button></div>
+      </dialog>
       <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
       <div id="listen-banner" class="stage-note hidden" role="status"></div>
 
@@ -134,6 +165,7 @@
         <button id="cam-btn" class="ctrl" data-i18n-title="cam.title"></button>
         <button id="share-btn" class="ctrl" data-icon="monitor" data-i18n-title="share.title"></button>
         <button id="record-btn" class="ctrl record hidden"></button>
+        <button id="break-open" class="ctrl hidden" data-i18n-title="break.open"><span class="ico" data-icon="pause"></span><span class="btn-label" data-i18n="break.open"></span></button>
         <button id="leave-btn" class="ctrl danger" data-icon="phone-off" data-i18n-title="leave.title"></button>
       </footer>
 
@@ -158,6 +190,7 @@
       </div>
     </div>
 
+    <div id="local-parts" role="alert"></div>
     <audio id="remote-audio" autoplay playsinline></audio>
 
     <script type="module" src="/src/main.ts"></script>

@@ -1,11 +1,12 @@
 import fs from 'node:fs';
+import {pipeline} from 'node:stream/promises';
 import nodePath from 'node:path';
 import type http from 'node:http';
 import type { SfuManager } from './sfu/SfuManager.js';
 import { config } from './config.js';
 import { logger } from './logger.js';
 import { store } from './store.js';
-import { closeMeeting, createMeeting } from './sessions.js';
+import { closeMeeting, createMeeting, status } from './sessions.js';
 import { buildOAuthUrl, exchangeCodeForToken, uploadToDrive, uploadWithRefreshToken } from './drive.js';
 import {
   generateInviteCode,
@@ -75,14 +76,14 @@ function redirectTo(res: http.ServerResponse, loc: string): true {
 const pendingDriveOauth = new Map<string, { redirectUri: string; at: number }>();
 
 /** Stream a raw request body (e.g. a recording upload) to disk. */
-function streamReqToFile(req: http.IncomingMessage, filePath: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const ws = fs.createWriteStream(filePath);
-    req.pipe(ws);
-    ws.on('finish', () => resolve());
-    ws.on('error', (e) => reject(e));
-    req.on('error', (e) => reject(e));
-  });
+async function streamReqToFile(req: http.IncomingMessage, filePath: string): Promise<void> {
+  const temp = `${filePath}.partial`;
+  try {
+    await pipeline(req,fs.createWriteStream(temp,{flags:'wx',mode:0o600}));
+    await fs.promises.rename(temp,filePath);
+  } catch (e) {
+    await fs.promises.rm(temp,{force:true}); throw e;
+  }
 }
 
 /** Best-effort export of a saved recording to Google Drive (if configured). */
@@ -235,6 +236,7 @@ export async function handleApi(
       .sort((a, b) => b.createdAt - a.createdAt)
       .map((r) => ({
         ...r,
+        clock: store.data.meetings[r.roomId] ? status(r.roomId) : null,
         inviteUrl: `/?invite=${r.inviteCode}`,
         peers: sfu.getRoom(r.roomId)?.peerCount ?? 0,
       }));
@@ -415,10 +417,10 @@ export async function handleApi(
     const meetings = Object.values(store.data.meetings)
       .sort((a, b) => b.createdAt - a.createdAt)
       .map((m) => ({
-        ...m,
-        durationMin: m.closedAt
-          ? Math.round((m.closedAt - m.createdAt) / 60000)
-          : Math.round((Date.now() - m.createdAt) / 60000),
+        roomId: m.roomId, roomName: m.roomName, hostEmail: m.hostEmail, createdAt: m.createdAt,
+        closedAt: m.closedAt, joins: m.joins, peakPeers: m.peakPeers,
+        clock: m.clock ? status(m.roomId) : null,
+        durationMin: m.clock ? Math.round(status(m.roomId).elapsed / 60000) : null,
       }));
     return sendJson(res, 200, { meetings });
   }
@@ -432,8 +434,7 @@ export async function handleApi(
     let totalMinutes = 0;
     for (const m of meetings) {
       totalJoins += m.joins;
-      const end = m.closedAt ?? Date.now();
-      totalMinutes += Math.max(0, Math.round((end - m.createdAt) / 60000));
+      if (m.clock) totalMinutes += Math.round(status(m.roomId).elapsed / 60000);
     }
     const daily = [];
     const today = new Date();
@@ -461,6 +462,8 @@ export async function handleApi(
     const dir = config.recordingsDir;
     fs.mkdirSync(dir, { recursive: true });
     const filePath = nodePath.join(dir, `${id}.webm`);
+    const disk=await fs.promises.statfs(dir);
+    if (disk.bavail * disk.bsize < 512 * 1024 * 1024) return sendJson(res,507,{error:'disk-low'});
     await streamReqToFile(req, filePath);
     const size = fs.statSync(filePath).size;
     store.data.recordings[id] = { id, roomName, fileName, size, uploadedAt: Date.now() };

@@ -1,0 +1,77 @@
+/* Warm notebook. Short entrances inspired by transitions.dev modal and Arc motion tokens. */
+:root { --room-ease:cubic-bezier(.22,1,.36,1) }
+#elapsed { flex:none; display:flex; gap:7px; align-items:center; color:var(--ink-2); font:600 13px var(--font-mono); font-variant-numeric:tabular-nums; }
+#elapsed::before { content:''; width:7px;height:7px; border-radius:50%;background:var(--warn); }
+#elapsed.live-clock::before { background:var(--ok);box-shadow:0 0 0 4px var(--ok-soft) }
+#break-open { width:auto; border-radius:var(--r-pill); padding:0 17px; }
+.meeting-screen .topbar > :not(.brand,.spacer) { flex:none; white-space:nowrap; }
+#break-view { flex:1; min-height:0; overflow:auto; display:grid; padding:20px; }
+.resting :is(.stage,.stage-note,.controls .ctrl:not(#leave-btn)), .meeting-screen:has(.resting) #toggle-layout { display:none; }
+.resting .controls { box-shadow:none;background:none;border:none;padding:0; }
+.resting #leave-btn { margin:0; }
+.intermission { margin:auto; width:min(100%,720px); display:grid; grid-template-columns:38% 1fr; align-items:center; background:var(--surface); border:1px solid var(--line); border-radius:24px; box-shadow:var(--shadow-2); overflow:hidden; }
+.break-visual { width:100%; color:#56371e; }
+.break-info { padding:36px 32px 32px 8px; }
+.break-kicker,.break-receipt,.break-receipt span,.break-receipt i,.break-kicker span,#break-resume span {display:flex;align-items:center;gap:8px;}
+.break-kicker {color:var(--accent-ink);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;}
+.break-kicker svg {width:15px;}
+#break-title,#break-heading {font:600 32px/1.2 var(--font-display);letter-spacing:-.02em;margin:12px 0 6px;text-wrap:balance;}
+#return-at {font-size:18px;font-weight:600;color:var(--accent-ink);font-variant-numeric:tabular-nums;}
+#break-guidance,#break-dialog p {font-size:14px;line-height:1.6;color:var(--ink-2);margin:14px 0 0;}
+#break-resume {margin-top:22px;min-height:46px;}
+.break-receipt {grid-column:1/-1;border-top:1px dashed var(--line-strong);padding:16px 28px;flex-wrap:wrap;gap:10px 22px;font-size:13px;color:var(--ink-2);background:#faf2de;}
+.break-receipt b {font-weight:500;}
+.break-receipt svg {width:16px;height:16px;}
+#break-summary {margin-right:auto;font-weight:600;font-variant-numeric:tabular-nums;}
+#break-heading {font-size:25px;margin:0;}
+#break-dialog {max-height:90dvh; margin:auto;}
+#break-dialog label {display:grid;gap:8px;font-size:13px;font-weight:600;}
+#break-dialog input {width:100%;min-width:0;font:inherit;border:1px solid var(--field-line);padding:10px 12px;min-height:46px;background:#fffdf7;border-radius:12px;color:var(--ink);}
+.break-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:20px 0;}
+.break-options button {min-height:44px; font:600 14px var(--font-sans);color:var(--ink-2);background:transparent;border-radius:12px;border:1px solid var(--line-strong);transition:background .15s;}
+.break-options button:hover {background:var(--surface-2);}
+.break-options button[aria-pressed=true] {color:var(--accent-ink);background:var(--accent-soft);border-color:var(--accent);}
+#break-dialog :focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+#break-dialog #break-validation,#break-error {color:var(--danger);font-size:13px;}
+#break-dialog #break-validation:empty,#break-error:empty {display:none;}
+#break-dialog .dialog-actions {margin-top:22px;justify-content:flex-end;}
+dialog::backdrop {overflow:hidden;overscroll-behavior:contain;}
+.pause-tag {display:inline-flex;color:var(--accent-ink);font-size:12px;font-weight:600;background:var(--accent-soft);border-radius:20px;padding:4px 10px;white-space:nowrap;}
+@media (prefers-reduced-motion:no-preference) {
+  #break-dialog[open] {animation:room-enter .25s var(--room-ease);}
+  .intermission, .side-panel:not(.hidden) {animation:room-enter .2s var(--room-ease);}
+  @keyframes room-enter {from {opacity:0;transform:translateY(6px) scale(.98)}}
+}
+@media(max-width:1120px) { .meeting-screen .brand-name,.meeting-screen .invite-bar>span,.meeting-screen .topbar .btn-label {display:none;} }
+@media(max-width:900px) { #elapsed,.meeting-screen .lang-toggle,.meeting-screen .invite-bar b { display:none; } .controls .btn-label {display:none;} .controls :is(#break-open,#record-btn) {width:46px;padding:0;} }
+@media(max-width:720px) {
+ .meeting-screen .topbar {padding-inline:10px; gap:5px;}
+ .meeting-screen .room-label:not(:empty) {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;line-height:1.25;overflow-wrap:anywhere;font-size:14px;}
+ .meeting-screen #toggle-people {padding:0 9px;gap:5px;}
+ .controls {padding:6px;gap:5px;margin-inline:4px;}
+ .controls .ctrl,.controls :is(#break-open,#record-btn) {width:44px;height:44px;}
+ .controls .raise {width:auto;}
+ .controls .danger {width:48px;margin-left:2px;}
+ .meeting-body.has-panel .controls {visibility:hidden;}
+ .tile.small .tile-label {white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;}
+ .tile.small .tile-name {gap:3px;line-height:1.15;font-size:11px;}
+}
+@media(max-width:720px),(min-width:721px) and (max-width:1010px) {
+ #break-view {padding:14px;}
+ .intermission {max-width:460px;grid-template-columns:1fr;text-align:center;}
+ .break-visual {width:min(210px,30vh);margin:18px auto 0;}
+ .break-info {padding:12px 17px 20px;}
+ .break-kicker,.break-receipt {justify-content:center;}
+ #break-summary {margin:0;flex-basis:100%;justify-content:center;}
+ .break-receipt {padding:12px 10px;gap:6px 12px;font-size:12px;}
+ #break-title {font-size:26px;}
+ #return-at {font-size:16px;}
+}
+@media(max-height:500px) {.break-visual{display:none;}.intermission{grid-template-columns:1fr;}.break-info{padding:14px 20px;}}
+
+#local-parts:not(:empty){position:fixed;z-index:101;inset:0 0 auto;padding:14px;background:var(--danger-soft);display:grid;gap:8px;text-align:center;overflow-wrap:anywhere;}
+#local-parts a {color:var(--danger);font-weight:600;}
+
+#break-preview {display:block; margin-top:6px;color:var(--accent-ink);font-size:13px;font-weight:600;}
+#break-dialog input:focus-visible {box-shadow:none;}
+#break-dialog button:disabled {cursor:wait;}

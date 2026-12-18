@@ -2,6 +2,8 @@ import { api } from './api';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import './style.css';
+import './session.css';
+import {dateText, type Clock} from './intermission';
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
 const esc = (s: string): string =>
@@ -20,9 +22,10 @@ interface Room {
   description?: string;
   inviteUrl: string;
   peers: number;
+  clock?:Clock;
 }
 
-type Status = 'live' | 'upcoming' | 'past';
+type Status = 'paused' | 'live' | 'upcoming' | 'past';
 
 const token = localStorage.getItem(TOKEN_KEY) ?? '';
 const email = localStorage.getItem(EMAIL_KEY) ?? '';
@@ -62,6 +65,7 @@ function startOfDay(d: Date): number {
 }
 
 function statusOf(r: Room, now: number): Status {
+  if (r.clock?.pause) return 'paused';
   if (r.peers > 0) return 'live';
   if (r.scheduledAt && r.scheduledAt > now) return 'upcoming';
   return 'past';
@@ -100,13 +104,13 @@ function displayName(): string {
 }
 
 function agendaItem(r: Room, status: Status): string {
-  const when = r.scheduledAt
+  const when = r.clock?.pause ? (r.clock.pause.until ? dateText(r.clock.pause.until) : t('break.manual')) : r.scheduledAt
     ? `${dayLabel(r.scheduledAt)} · ${clock(r.scheduledAt)}`
     : t('home.instant');
   // One filled button per screen region: only a live room or today's meeting gets it.
-  const soon = status === 'live' || (status === 'upcoming' && dayDiff(r.scheduledAt as number) === 0);
+  const soon = status==='paused' || status === 'live' || (status === 'upcoming' && dayDiff(r.scheduledAt as number) === 0);
   const joinClass = soon ? 'primary' : status === 'upcoming' ? 'tonal' : 'ghost';
-  const joinLabel = status === 'past' ? t('home.open') : t('home.join');
+  const joinLabel = status==='paused' ? t('break.enter') : status === 'past' ? t('home.open') : t('home.join');
   const joinIcon = status === 'past' ? 'video' : 'log-in';
   const name = esc(r.name);
   return `
@@ -115,6 +119,7 @@ function agendaItem(r: Room, status: Status): string {
       <div class="room-body">
         <div class="room-title-line">
           <h3 class="room-title" title="${name}">${name}</h3>
+          ${status==='paused' ? `<span class="pause-tag">${t('break.round',{n:String(r.clock?.round)})}</span>` : ''}
           ${status === 'live' ? `<span class="live-badge" title="${t('home.live.people', { n: String(r.peers) })}"><span class="dot"></span>${t('home.live.badge')}${icon('users', 13)}${r.peers}</span>` : ''}
         </div>
         <div class="room-meta">
@@ -131,7 +136,7 @@ function agendaItem(r: Room, status: Status): string {
     </article>`;
 }
 
-function renderIntro(live: number, upcoming: number): void {
+function renderIntro(live: number, upcoming: number, paused:number): void {
   const now = new Date();
   const h = now.getHours();
   const part = h < 11 ? 'morning' : h < 13 ? 'noon' : h < 18 ? 'afternoon' : 'evening';
@@ -144,6 +149,7 @@ function renderIntro(live: number, upcoming: number): void {
   $('#greeting').textContent = t(`home.greet.${part}`, { name: displayName() });
   const bits: string[] = [];
   if (live) bits.push(t('home.summary.live', { n: String(live) }));
+  if (paused) bits.push(`${t('break.waiting')}: ${paused}`);
   if (upcoming) bits.push(t('home.summary.upcoming', { n: String(upcoming) }));
   $('#summary-line').textContent = !loaded ? '' : bits.length ? bits.join(' · ') : t('home.summary.none');
 }
@@ -151,12 +157,12 @@ function renderIntro(live: number, upcoming: number): void {
 function render(): void {
   const container = $('#rooms-container');
   const now = Date.now();
-  const counts = { live: 0, upcoming: 0 };
+  const counts = { live: 0, upcoming: 0, paused: 0 };
   for (const r of allRooms) {
     const s = statusOf(r, now);
     if (s !== 'past') counts[s]++;
   }
-  renderIntro(counts.live, counts.upcoming);
+  renderIntro(counts.live, counts.upcoming, counts.paused);
   if (!loaded) return;
 
   const q = query.trim().toLowerCase();
@@ -180,6 +186,7 @@ function render(): void {
 
   let html =
     section(t('home.live'), live, 'live') +
+    section(t('break.waiting'),by('paused'),'paused') +
     section(t('home.upcoming'), upcoming, 'upcoming') +
     section(t('home.past'), past, 'past');
 
