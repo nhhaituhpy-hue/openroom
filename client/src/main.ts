@@ -2,6 +2,7 @@ import { Device } from 'mediasoup-client';
 import { io, type Socket } from 'socket.io-client';
 import { api } from './api';
 import { t, initI18n } from './i18n';
+import { icon } from './icons';
 import './style.css';
 
 // ---- helpers -------------------------------------------------------------
@@ -889,13 +890,15 @@ class App {
       $<HTMLButtonElement>(id).classList.toggle('hidden', isListener);
     }
     if (isListener && this.selfHandRaised) {
-      raiseBtn.textContent = t('raise.waiting');
+      raiseBtn.innerHTML = `${icon('hand', 16)}<span>${t('raise.waiting')}</span>`;
       raiseBtn.disabled = true;
     } else {
-      raiseBtn.textContent = t('raise.hand');
+      raiseBtn.innerHTML = `${icon('hand', 16)}<span>${t('raise.hand')}</span>`;
       raiseBtn.disabled = false;
     }
 
+    $<HTMLButtonElement>('#mic-btn').innerHTML = icon(this.micMuted ? 'mic-off' : 'mic');
+    $<HTMLButtonElement>('#cam-btn').innerHTML = icon(this.camOff ? 'video-off' : 'video');
     $<HTMLButtonElement>('#mic-btn').classList.toggle('off', this.micMuted);
     $<HTMLButtonElement>('#cam-btn').classList.toggle('off', this.camOff);
     $<HTMLButtonElement>('#share-btn').classList.toggle('off', this.sharing);
@@ -990,10 +993,10 @@ class App {
     let actions = '';
     if (p) {
       badges = `<span class="role-badge ${p.role === 'host' ? 'host' : ''}">${p.role === 'host' ? t('role.host') : t('role.guest')}</span>`;
-      if (p.handRaised) badges += `<span class="hand-badge">${t('hand.waiting')}</span>`;
-      if (p.hasAudio) badges += `<span class="muted">🎙️</span>`;
-      if (p.hasVideo) badges += `<span class="muted">📷</span>`;
-      if (p.hasScreen) badges += `<span class="muted">🖥️</span>`;
+      if (p.handRaised) badges += `<span class="hand-badge">${icon('hand', 12)} ${t('hand.waiting')}</span>`;
+      if (p.hasAudio) badges += `<span class="muted ico">${icon('mic', 14)}</span>`;
+      if (p.hasVideo) badges += `<span class="muted ico">${icon('video', 14)}</span>`;
+      if (p.hasScreen) badges += `<span class="muted ico">${icon('monitor', 14)}</span>`;
 
       if (this.selfRole === 'host' && p.role === 'guest') {
         if (!p.canSpeak) {

@@ -940,6 +940,44 @@ button.ctrl.record.on {
   align-self: center;
 }
 
+.ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ico svg {
+  display: block;
+}
+
+.mode-tab,
+button.ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+button.ctrl.raise,
+button.ctrl.record {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.inline-ico {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hand-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 @media (max-width: 720px) {
   .video-grid {
     grid-template-columns: 1fr;

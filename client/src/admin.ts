@@ -1,5 +1,6 @@
 import { api } from './api';
 import { t, initI18n } from './i18n';
+import { icon } from './icons';
 import './style.css';
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
@@ -206,7 +207,7 @@ function renderDashboard(): void {
     <div class="config-row"><span class="k">${t('admin.cfg.email')}</span><span>${esc(cfg.email ?? '')}</span></div>
     <div class="config-row"><span class="k">${t('admin.cfg.domains')}</span><span>${esc((cfg.allowedDomains ?? []).join(', '))}</span></div>
     <div class="config-row"><span class="k">${t('admin.cfg.from')}</span><span>${esc(cfg.fromEmail ?? '')}</span></div>
-    <div class="config-row"><span class="k">${t('admin.cfg.resend')}</span><span>${cfg.resendConfigured ? t('admin.cfg.resend.on') : t('admin.cfg.resend.off')}</span></div>
+    <div class="config-row"><span class="k">${t('admin.cfg.resend')}</span><span class="inline-ico">${icon(cfg.resendConfigured ? 'check' : 'alert-triangle', 14)}<span>${cfg.resendConfigured ? t('admin.cfg.resend.on') : t('admin.cfg.resend.off')}</span></span></div>
     <div class="config-row"><span class="k">Google Drive</span><span>${cfg.driveMode === 'oauth' ? t('admin.drive.on.oauth') : cfg.driveMode === 'service-account' ? t('admin.drive.on.sa') : t('admin.drive.off')}</span></div>
   `;
   renderRooms(lastRooms);

@@ -2,14 +2,16 @@
 // international audience; Vietnamese is built in and auto-detected. The user
 // can switch at any time (persisted in localStorage).
 
+import { icon } from './icons';
+
 export type Lang = 'en' | 'vi';
 
 const MESSAGES: Record<Lang, Record<string, string>> = {
   en: {
     // Join screen
     tagline: 'Self-hosted meeting rooms · Limit by yourself',
-    'tab.guest': '🎓 Join with invite code',
-    'tab.host': '👨‍🏫 Host (Teacher)',
+    'tab.guest': 'Join with invite code',
+    'tab.host': 'Host (Teacher)',
     'guest.code.label': 'Invite code',
     'guest.code.ph': 'e.g. U2UXCB5X',
     'guest.name.label': 'Your name',
@@ -23,7 +25,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'host.otp.ph': '6 digits',
     'host.verify': 'Verify',
     'host.resend': 'Resend code',
-    'host.loggedIn': '✅ Logged in.',
+    'host.loggedIn': 'Logged in.',
     'host.createRoom': 'Create a new room',
     'room.inviteCode': 'Invite code:',
     'room.inviteUrl': 'Invite link:',
@@ -33,11 +35,11 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     // Meeting screen
     'invite.code': 'Invite code:',
     'people.count': 'people',
-    'toggle.chat': '💬 Chat',
-    'toggle.people': '👥 People',
+    'toggle.chat': 'Chat',
+    'toggle.people': 'People',
     'listen.banner': 'You’re in listen-only mode. Click “Raise hand” to turn on your mic & camera.',
-    'raise.hand': '✋ Raise hand',
-    'raise.waiting': '✋ Waiting for approval…',
+    'raise.hand': 'Raise hand',
+    'raise.waiting': 'Waiting for approval…',
     'mic.title': 'Toggle microphone',
     'cam.title': 'Toggle camera',
     'share.title': 'Share screen',
@@ -53,7 +55,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'role.guest': 'Guest',
     'role.host.self': 'Host (you)',
     'role.guest.self': 'Guest (you)',
-    'hand.waiting': '✋ waiting',
+    'hand.waiting': 'waiting',
     approve: 'Approve',
     revoke: 'Mute',
     'system.raise': 'requests to speak',
@@ -125,8 +127,8 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'admin.cfg.domains': 'Allowed domains',
     'admin.cfg.from': 'From email',
     'admin.cfg.resend': 'Resend',
-    'admin.cfg.resend.on': '✅ Configured',
-    'admin.cfg.resend.off': '⚠️ Not configured (OTP email will fail)',
+    'admin.cfg.resend.on': 'Configured',
+    'admin.cfg.resend.off': 'Not configured (OTP email will fail)',
     'admin.empty': 'No rooms yet.',
     'admin.copy': 'Copy code',
     'admin.close': 'Close',
@@ -211,7 +213,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'admin.drive.label': 'Google Drive folder ID',
     'admin.drive.sa.label': 'Service account JSON',
     'admin.drive.hint': '(optional — exports recordings to Drive)',
-    'admin.drive.on': '✅ Drive connected',
+    'admin.drive.on': 'Drive connected',
     'admin.drive.off': 'Drive not configured',
     'admin.drive.oauth.title': 'Connect Google Drive (recommended)',
     'admin.drive.clientId.label': 'OAuth Client ID',
@@ -219,8 +221,8 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'admin.drive.connect': 'Connect Google Drive',
     'admin.drive.disconnect': 'Disconnect',
     'admin.drive.missing': 'Enter Client ID and Client Secret first.',
-    'admin.drive.on.oauth': '✅ Connected (Google login)',
-    'admin.drive.on.sa': '✅ Connected (service account)',
+    'admin.drive.on.oauth': 'Connected (Google login)',
+    'admin.drive.on.sa': 'Connected (service account)',
     'admin.drive.redirect.note': 'Redirect URI to register:',
     'admin.drive.guide.title': 'How to connect Google Drive (no Google expertise needed)',
     'admin.drive.guide.1': 'Open console.cloud.google.com and sign in with the Google account where recordings should be saved.',
@@ -240,8 +242,8 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
 
   vi: {
     tagline: 'Phòng họp tự host · Giới hạn — do bạn đặt',
-    'tab.guest': '🎓 Tham gia bằng mã mời',
-    'tab.host': '👨‍🏫 Host (Giáo viên)',
+    'tab.guest': 'Tham gia bằng mã mời',
+    'tab.host': 'Host (Giáo viên)',
     'guest.code.label': 'Mã mời',
     'guest.code.ph': 'VD: U2UXCB5X',
     'guest.name.label': 'Tên của bạn',
@@ -255,7 +257,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'host.otp.ph': '6 chữ số',
     'host.verify': 'Xác nhận',
     'host.resend': 'Gửi lại mã',
-    'host.loggedIn': '✅ Đăng nhập thành công.',
+    'host.loggedIn': 'Đăng nhập thành công.',
     'host.createRoom': 'Tạo phòng học mới',
     'room.inviteCode': 'Mã mời:',
     'room.inviteUrl': 'Link mời:',
@@ -264,11 +266,11 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
 
     'invite.code': 'Mã mời:',
     'people.count': 'người',
-    'toggle.chat': '💬 Chat',
-    'toggle.people': '👥 Mọi người',
+    'toggle.chat': 'Chat',
+    'toggle.people': 'Mọi người',
     'listen.banner': 'Bạn đang ở chế độ xem (nghe). Bấm “Xin phát biểu” để bật mic/camera.',
-    'raise.hand': '✋ Xin phát biểu',
-    'raise.waiting': '✋ Đang chờ duyệt…',
+    'raise.hand': 'Xin phát biểu',
+    'raise.waiting': 'Đang chờ duyệt…',
     'mic.title': 'Bật/tắt mic',
     'cam.title': 'Bật/tắt camera',
     'share.title': 'Chia sẻ màn hình',
@@ -283,7 +285,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'role.guest': 'Khách',
     'role.host.self': 'Host (bạn)',
     'role.guest.self': 'Khách (bạn)',
-    'hand.waiting': '✋ chờ duyệt',
+    'hand.waiting': 'chờ duyệt',
     approve: 'Duyệt phát biểu',
     revoke: 'Thu mic',
     'system.raise': 'xin phát biểu',
@@ -351,8 +353,8 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'admin.cfg.domains': 'Domain cho phép',
     'admin.cfg.from': 'From email',
     'admin.cfg.resend': 'Resend',
-    'admin.cfg.resend.on': '✅ Đã cấu hình',
-    'admin.cfg.resend.off': '⚠️ Chưa cấu hình (OTP sẽ không gửi được)',
+    'admin.cfg.resend.on': 'Đã cấu hình',
+    'admin.cfg.resend.off': 'Chưa cấu hình (OTP sẽ không gửi được)',
     'admin.empty': 'Chưa có phòng nào.',
     'admin.copy': 'Copy mã',
     'admin.close': 'Đóng',
@@ -437,7 +439,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'admin.drive.label': 'ID thư mục Google Drive',
     'admin.drive.sa.label': 'Service account JSON',
     'admin.drive.hint': '(tùy chọn — xuất bản ghi lên Drive)',
-    'admin.drive.on': '✅ Đã kết nối Drive',
+    'admin.drive.on': 'Đã kết nối Drive',
     'admin.drive.off': 'Chưa cấu hình Drive',
     'admin.drive.oauth.title': 'Kết nối Google Drive (khuyến nghị)',
     'admin.drive.clientId.label': 'OAuth Client ID',
@@ -445,8 +447,8 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'admin.drive.connect': 'Kết nối Google Drive',
     'admin.drive.disconnect': 'Ngắt kết nối',
     'admin.drive.missing': 'Nhập Client ID và Client Secret trước.',
-    'admin.drive.on.oauth': '✅ Đã kết nối (đăng nhập Google)',
-    'admin.drive.on.sa': '✅ Đã kết nối (service account)',
+    'admin.drive.on.oauth': 'Đã kết nối (đăng nhập Google)',
+    'admin.drive.on.sa': 'Đã kết nối (service account)',
     'admin.drive.redirect.note': 'Redirect URI cần đăng ký:',
     'admin.drive.guide.title': 'Hướng dẫn kết nối Google Drive (không cần rành Google)',
     'admin.drive.guide.1': 'Mở console.cloud.google.com và đăng nhập bằng chính tài khoản Google sẽ lưu bản ghi.',
@@ -485,6 +487,9 @@ export function lang(): Lang {
 }
 
 function applyStatic(): void {
+  document.querySelectorAll('[data-icon]').forEach((el) => {
+    el.innerHTML = icon(el.getAttribute('data-icon')!);
+  });
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     el.textContent = t(el.getAttribute('data-i18n')!);
   });
