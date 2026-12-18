@@ -12,9 +12,12 @@ import type { ChatMessage } from '../types.js';
  * Instead of meshing every video to every peer (O(N^2), impossible at 500),
  * the SFU selectively forwards:
  *   - audio  : the top-N loudest speakers (default 3)
- *   - video  : the top-M loudest speakers (default 6), plus any screen share
- * Every participant always sees their own local preview client-side, so the
- * speaker-forwarding model is transparent to the person who is not speaking.
+ *   - video  : a "stage" of up to M cameras (default 6), plus any screen share
+ * The stage is sticky: a camera stays forwarded while its owner is quiet and is
+ * only replaced when someone off stage starts speaking and every slot is taken
+ * (the longest-silent guest goes; a host's camera is never replaced). Free slots
+ * are filled with any camera that is on, so a silent room still sees faces.
+ * Every participant always sees their own local preview client-side.
  *
  * Set FORWARD_POLICY=all to disable this and forward everyone to everyone
  * (only safe for small rooms, roughly <= 12 participants).
@@ -31,9 +34,15 @@ export class Room extends EventEmitter {
   private readonly speakerHold = new Map<string, number>(); // peerId -> activeUntil(ms)
   private dominantSpeakerId: string | null = null;
   private lastSpeakerIds: string[] = [];
+  // peerIds whose camera is forwarded, in stable slot order.
+  private stage: string[] = [];
+  // Next camera in line. People on stage do not receive their own camera, so
+  // they get this one instead and see as many faces as everyone else.
+  private stageBench: Peer | null = null;
 
   private closed = false;
   private recomputeTimer: ReturnType<typeof setTimeout> | null = null;
+  private recheckTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(id: string) {
     super();
@@ -42,6 +51,11 @@ export class Room extends EventEmitter {
 
   get peerCount(): number {
     return this.peers.size;
+  }
+
+  /** Current speaking set and dominant speaker, for peers that join mid-meeting. */
+  get speakerState(): { speakers: string[]; dominant: string | null } {
+    return { speakers: this.lastSpeakerIds, dominant: this.dominantSpeakerId };
   }
 
   async init(worker: mediasoup.types.Worker): Promise<void> {
@@ -53,6 +67,8 @@ export class Room extends EventEmitter {
       interval: 400,
     });
     this.audioLevelObserver.on('volumes', (volumes) => this.onVolumes(volumes));
+    // Everyone went quiet: no more 'volumes' events will arrive to clear the speakers.
+    this.audioLevelObserver.on('silence', () => this.scheduleRecompute());
 
     this.activeSpeakerObserver = await this.router.createActiveSpeakerObserver({ interval: 800 });
     this.activeSpeakerObserver.on('dominantspeaker', ({ producer }) =>
@@ -65,8 +81,9 @@ export class Room extends EventEmitter {
   addPeer(peer: Peer): void {
     if (this.closed) return;
     this.peers.set(peer.id, peer);
+    // The signaling layer announces the join as a single `peerJoined`; the full
+    // roster is only rebroadcast when someone's state changes.
     this.emit('peer:joined', peer);
-    this.emit('peers:updated');
   }
 
   getPeer(peerId: string): Peer | undefined {
@@ -89,7 +106,6 @@ export class Room extends EventEmitter {
     if (this.dominantSpeakerId === peerId) this.dominantSpeakerId = null;
     peer.close();
     this.emit('peer:left', peer);
-    this.emit('peers:updated');
     this.scheduleRecompute();
 
     if (this.peers.size === 0) {
@@ -165,6 +181,10 @@ export class Room extends EventEmitter {
       this.activeSpeakerObserver.addProducer({ producerId: producer.id }).catch(() => {});
     }
 
+    // Muting changes who counts as speaking and who needs the audio forwarded.
+    producer.observer.on('pause', () => this.scheduleRecompute());
+    producer.observer.on('resume', () => this.scheduleRecompute());
+
     producer.on('@close', () => {
       peer.producers.delete(producer.id);
       this.producerPeer.delete(producer.id);
@@ -173,11 +193,11 @@ export class Room extends EventEmitter {
         this.activeSpeakerObserver.removeProducer({ producerId: producer.id }).catch(() => {});
       }
       this.emit('producer:closed', peer, producer.id);
-      this.emit('peers:updated');
+      this.emit('peer:updated', peer);
       this.scheduleRecompute();
     });
 
-    this.emit('peers:updated');
+    this.emit('peer:updated', peer);
     this.scheduleRecompute();
     return producer;
   }
@@ -199,6 +219,7 @@ export class Room extends EventEmitter {
       peer.lastVolumeAt = now;
       if (volume >= config.audioLevelThreshold) {
         this.speakerHold.set(peerId, now + config.speakerHoldMs);
+        peer.lastSpokeAt = now;
       }
     }
     this.scheduleRecompute();
@@ -226,6 +247,59 @@ export class Room extends EventEmitter {
     return speaking;
   }
 
+  /**
+   * Pick whose camera is forwarded. Slots are kept stable so tiles do not
+   * shuffle on every syllable: see the class comment for the rules.
+   */
+  private updateStage(speakers: Peer[]): Peer[] {
+    const max = config.activeSpeakerVideoCount;
+    const hasCamera = (p: Peer | undefined): p is Peer =>
+      !!p && !!p.videoProducer && !p.videoProducer.closed;
+
+    this.stage = this.stage.filter((id) => hasCamera(this.peers.get(id)));
+    const onStage = new Set(this.stage);
+    const speaking = new Set(speakers.map((p) => p.id));
+
+    // 1. Someone off stage is speaking: give them a slot.
+    for (const sp of speakers) {
+      if (!hasCamera(sp) || onStage.has(sp.id)) continue;
+      if (this.stage.length < max) {
+        this.stage.push(sp.id);
+        onStage.add(sp.id);
+        continue;
+      }
+      let victim = -1;
+      let best = Infinity;
+      this.stage.forEach((id, i) => {
+        const p = this.peers.get(id)!;
+        // The teacher stays visible however long they listen.
+        if (speaking.has(id) || p.role === 'host') return;
+        if (p.lastSpokeAt < best) {
+          best = p.lastSpokeAt;
+          victim = i;
+        }
+      });
+      if (victim === -1) break; // every slot is a host or someone who is talking
+      onStage.delete(this.stage[victim]);
+      this.stage[victim] = sp.id;
+      onStage.add(sp.id);
+    }
+
+    // 2. Fill free slots: hosts, then recent speakers, then join order.
+    const rest = [...this.peers.values()]
+      .filter((p) => hasCamera(p) && !onStage.has(p.id))
+      .sort(
+        (a, b) =>
+          Number(b.role === 'host') - Number(a.role === 'host') ||
+          b.lastSpokeAt - a.lastSpokeAt ||
+          a.joinedAt - b.joinedAt,
+      );
+    while (this.stage.length < max && rest.length) this.stage.push(rest.shift()!.id);
+    this.stageBench = rest[0] ?? null;
+
+    return this.stage.map((id) => this.peers.get(id)!);
+  }
+
   // --- Forwarding --------------------------------------------------------
 
   private scheduleRecompute(): void {
@@ -250,18 +324,32 @@ export class Room extends EventEmitter {
     const videoList =
       config.forwardPolicy === 'all'
         ? [...this.peers.values()].filter((p) => p.videoProducer && !p.videoProducer.closed)
-        : speakers.slice(0, config.activeSpeakerVideoCount);
+        : this.updateStage(speakers);
 
     const screenList = [...this.peers.values()].filter((p) => p.screenProducer);
 
-    const speakerIds = speakers.slice(0, config.activeSpeakerVideoCount).map((p) => p.id);
+    // Who is speaking right now, as a set: sorted so that a change in loudness
+    // order alone does not rebroadcast to the whole room.
+    const speakerIds = speakers
+      .slice(0, config.activeSpeakerVideoCount)
+      .map((p) => p.id)
+      .sort();
     if (speakerIds.join(',') !== this.lastSpeakerIds.join(',')) {
       this.lastSpeakerIds = speakerIds;
       this.emit('speakers', speakerIds);
     }
+    // A speaker drops out when their hold expires, which no event announces.
+    if (speakers.length && !this.recheckTimer) {
+      this.recheckTimer = setTimeout(() => {
+        this.recheckTimer = null;
+        this.scheduleRecompute();
+      }, config.speakerHoldMs + 100);
+      this.recheckTimer.unref?.();
+    }
 
+    const bench = config.forwardPolicy === 'all' ? null : this.stageBench;
     for (const peer of this.peers.values()) {
-      void this.applyForwardingForPeer(peer, audioList, videoList, screenList);
+      void this.applyForwardingForPeer(peer, audioList, videoList, screenList, bench);
     }
   }
 
@@ -270,6 +358,7 @@ export class Room extends EventEmitter {
     audioList: Peer[],
     videoList: Peer[],
     screenList: Peer[],
+    bench: Peer | null,
   ): Promise<void> {
     if (!peer.recvTransport || !peer.rtpCapabilities || peer.closed) return;
 
@@ -280,9 +369,17 @@ export class Room extends EventEmitter {
       const p = sp.audioProducer;
       if (p && !p.closed && !p.paused) desired.set(p.id, p);
     }
+    let onStage = false;
     for (const vp of videoList) {
-      if (vp.id === peer.id) continue;
+      if (vp.id === peer.id) {
+        onStage = true;
+        continue;
+      }
       const p = vp.videoProducer;
+      if (p && !p.closed) desired.set(p.id, p);
+    }
+    if (onStage && bench) {
+      const p = bench.videoProducer;
       if (p && !p.closed) desired.set(p.id, p);
     }
     for (const sp of screenList) {
@@ -390,6 +487,7 @@ export class Room extends EventEmitter {
     if (this.closed) return;
     this.closed = true;
     if (this.recomputeTimer) clearTimeout(this.recomputeTimer);
+    if (this.recheckTimer) clearTimeout(this.recheckTimer);
     for (const peer of this.peers.values()) peer.close();
     this.peers.clear();
     try {

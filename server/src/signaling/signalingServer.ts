@@ -60,8 +60,10 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     room.on('producer:closed', (peer: Peer, producerId: string) => {
       io.to(room.id).emit('producerClosed', { peerId: peer.id, producerId });
     });
-    room.on('peers:updated', () => {
-      io.to(room.id).emit('peersUpdated', room.listPeers().map((p) => p.publicInfo()));
+    // One peer's state changed (mic, camera, hand, permission). Send just that
+    // peer: rebroadcasting the whole roster costs O(N^2) bytes in a 500-person room.
+    room.on('peer:updated', (peer: Peer) => {
+      if (!peer.closed) io.to(room.id).emit('peerUpdated', peer.publicInfo());
     });
     room.on('speakers', (peerIds: string[]) => {
       io.to(room.id).emit('speakers', { peerIds });
@@ -81,10 +83,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
     const ackErr = (ack: Ack, error: string): void => ack?.({ error });
 
-    const broadcastPeers = (): void => {
-      if (!roomId) return;
-      const room = sfu.getRoom(roomId);
-      if (room) io.to(roomId).emit('peersUpdated', room.listPeers().map((p) => p.publicInfo()));
+    const announce = (changed: Peer): void => {
+      if (roomId) io.to(roomId).emit('peerUpdated', changed.publicInfo());
     };
 
     socket.on('join', async (data: any, ack: Ack) => {
@@ -134,6 +134,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           role,
           canSpeak: peer.canSpeak,
           peers: room.listPeers().map((p) => p.publicInfo()),
+          ...room.speakerState,
           routerRtpCapabilities: room.router.rtpCapabilities,
           forwardPolicy: config.forwardPolicy,
           activeSpeakerVideoCount: config.activeSpeakerVideoCount,
@@ -211,16 +212,26 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (!peer) return ackErr(ack, 'not-joined');
       const producer = peer.producers.get(data?.producerId);
       if (!producer) return ackErr(ack, 'producer-not-found');
-      await producer.pause();
+      try {
+        await producer.pause();
+      } catch {
+        return ackErr(ack, 'producer-closed');
+      }
       ack?.({ ok: true });
+      announce(peer); // mic/camera state shows on tiles and in the roster
     });
 
     socket.on('resumeProducer', async (data: any, ack: Ack) => {
       if (!peer) return ackErr(ack, 'not-joined');
       const producer = peer.producers.get(data?.producerId);
       if (!producer) return ackErr(ack, 'producer-not-found');
-      await producer.resume();
+      try {
+        await producer.resume();
+      } catch {
+        return ackErr(ack, 'producer-closed');
+      }
       ack?.({ ok: true });
+      announce(peer);
     });
 
     socket.on('closeProducer', (data: any) => {
@@ -232,17 +243,29 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     socket.on('setPreferredLayers', async (data: any) => {
       if (!peer) return;
       const consumer = peer.consumers.get(data?.consumerId);
-      if (!consumer) return;
-      await consumer.setPreferredLayers({
-        spatialLayer: data?.spatialLayer,
-        temporalLayer: data?.temporalLayer,
-      });
+      if (!consumer || consumer.kind !== 'video') return;
+      const spatialLayer = Number(data?.spatialLayer);
+      const temporalLayer = Number(data?.temporalLayer);
+      if (!Number.isInteger(spatialLayer) || spatialLayer < 0 || spatialLayer > 2) return;
+      try {
+        await consumer.setPreferredLayers({
+          spatialLayer,
+          ...(Number.isInteger(temporalLayer) && temporalLayer >= 0 ? { temporalLayer } : {}),
+        });
+      } catch {
+        /* consumer closed while the request was in flight */
+      }
     });
 
     socket.on('requestConsumerKeyframe', async (data: any) => {
       if (!peer) return;
       const consumer = peer.consumers.get(data?.consumerId);
-      if (consumer) await consumer.requestKeyFrame();
+      if (!consumer) return;
+      try {
+        await consumer.requestKeyFrame();
+      } catch {
+        /* consumer closed while the request was in flight */
+      }
     });
 
     // --- Raise hand / speak permission ----------------------------------
@@ -250,9 +273,28 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (!peer || !roomId) return;
       if (peer.role !== 'guest' || peer.canSpeak || peer.handRaised) return;
       peer.handRaised = true;
-      io.to(roomId).emit('hand-raised', { peerId: peer.id, displayName: peer.displayName });
-      broadcastPeers();
+      peer.handRaisedAt = Date.now();
+      // Only hosts act on a request; everyone else learns the state from peerUpdated.
+      for (const other of sfu.getRoom(roomId)?.listPeers() ?? []) {
+        if (other.role === 'host') {
+          io.to(other.id).emit('hand-raised', { peerId: peer.id, displayName: peer.displayName });
+        }
+      }
+      announce(peer);
       logger.info(`[room:${roomId}] ${peer.displayName} raised hand`);
+    });
+
+    // A guest takes their own hand down; a host can dismiss anyone's request.
+    socket.on('lower-hand', (data: any) => {
+      if (!peer || !roomId) return;
+      const targetId = String(data?.peerId ?? '');
+      const own = !targetId || targetId === peer.id;
+      const target = own ? peer : peer.role === 'host' ? sfu.getRoom(roomId)?.getPeer(targetId) : undefined;
+      if (!target || !target.handRaised) return;
+      target.handRaised = false;
+      target.handRaisedAt = 0;
+      if (!own) io.to(target.id).emit('hand-lowered', {});
+      announce(target);
     });
 
     socket.on('approve-speak', (data: any) => {
@@ -263,8 +305,9 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (!target || target.role !== 'guest') return;
       target.canSpeak = true;
       target.handRaised = false;
+      target.handRaisedAt = 0;
       io.to(target.id).emit('speak-approved', {});
-      broadcastPeers();
+      announce(target);
       logger.info(`[room:${roomId}] ${peer.displayName} approved ${target.displayName} to speak`);
     });
 
@@ -276,6 +319,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (!target) return;
       target.canSpeak = false;
       target.handRaised = false;
+      target.handRaisedAt = 0;
       for (const p of [...target.producers.values()]) {
         try {
           p.close();
@@ -284,7 +328,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         }
       }
       io.to(target.id).emit('speak-revoked', {});
-      broadcastPeers();
+      announce(target);
       logger.info(`[room:${roomId}] ${peer.displayName} revoked ${target.displayName}'s mic`);
     });
 

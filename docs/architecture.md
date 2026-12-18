@@ -83,8 +83,8 @@ socket.io events. Request/response pairs use socket.io acknowledgement callbacks
 | S→C | `consumerClosed` / `consumerPaused` / `consumerResumed` | `{ consumerId }` |
 | S→C | `producerClosed` | `{ peerId, producerId }` |
 | S→C | `peerJoined` / `peerLeft` | `PeerPublic` / `peerId` |
-| S→C | `peersUpdated` | `PeerPublic[]` |
-| S→C | `speakers` | `{ peerIds: string[] }` (ordered, top-N) |
+| S→C | `peerUpdated` | `PeerPublic` — one peer's mic/camera/hand/permission changed |
+| S→C | `speakers` | `{ peerIds: string[] }` — who is speaking now (unordered set, top-N) |
 | S→C | `dominantSpeaker` | `{ peerId: string\|null }` |
 | S→C | `chat` | `{ peerId, displayName, text, ts }` |
 
@@ -98,3 +98,22 @@ socket.io events. Request/response pairs use socket.io acknowledgement callbacks
 
 - `GET /health` → `{ ok, workers, rooms, maxPeersPerRoom, forwardPolicy }`
 - `GET /debug` → per-room dump: each peer's transport DTLS/ICE state, producers (with RTP byte counts), and consumers. Useful for diagnosing "no media" issues (e.g. a peer stuck in `dtls: new`).
+
+## Stage and roster at scale
+
+- **Who gets a tile.** Only people who may speak (hosts and approved guests) and
+  shared screens. Listeners appear in the roster, so a 500-person class still
+  renders a handful of tiles.
+- **Which cameras are forwarded.** `Room.updateStage` keeps up to
+  `ACTIVE_SPEAKER_VIDEO_COUNT` cameras on a sticky "stage": a camera stays while
+  its owner is quiet, a new speaker replaces the longest-silent guest, a host is
+  never replaced, and free slots are filled with any camera that is on. People on
+  stage also receive the next camera in line, since they do not receive their own.
+- **Roster traffic.** Joins, leaves and state changes are sent as one small
+  event each (`peerJoined`, `peerLeft`, `peerUpdated`). The full roster is sent
+  once, in the `join` ack, together with the current `speakers` and `dominant`.
+- **Layers.** The client asks for a simulcast layer that fits each tile
+  (`setPreferredLayers`), so thumbnails stay cheap and the main tile is sharp.
+
+`loadtest/classroom-sim.mjs` fills a room with socket-only listeners and
+headless-browser guests with a drawn camera, for reviewing the UI with a full room.

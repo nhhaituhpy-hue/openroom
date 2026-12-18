@@ -13,6 +13,7 @@ const room = new Room('test');
 await room.init(worker);
 
 const fakeProducer = (kind) => ({
+  observer: { on() {} },
   kind,
   appData: { mediaType: kind === 'audio' ? 'mic' : 'webcam' },
   closed: false,
@@ -67,6 +68,58 @@ p1.lastVolumeAt = 0;
 p2.lastVolumeAt = 0;
 const speakers2 = room.getSpeakers().map((p) => p.id);
 assert(speakers2.length === 0, 'speakers cleared after hold expiry + stale levels');
+
+// --- Stage (which cameras are forwarded) ----------------------------------
+// Everyone below has a camera on; nobody is speaking yet.
+const stageRoom = new Room('stage');
+await stageRoom.init(worker);
+const mk = (id, role = 'guest') => {
+  const p = new Peer(id, id, role);
+  const cam = fakeProducer('video');
+  p.producers.set(cam.id, cam);
+  const mic = fakeProducer('audio');
+  p.producers.set(mic.id, mic);
+  stageRoom.addPeer(p);
+  return p;
+};
+const teacher = mk('teacher', 'host');
+const students = Array.from({ length: 8 }, (_, i) => mk(`s${i}`));
+const max = config.activeSpeakerVideoCount;
+
+let stage = stageRoom.updateStage([]).map((p) => p.id);
+assert(stage.length === max, `silent room still fills ${max} camera slots`);
+assert(stage[0] === 'teacher', 'host gets the first free slot');
+
+const before = [...stage];
+stage = stageRoom.updateStage([]).map((p) => p.id);
+assert(stage.join() === before.join(), 'stage is stable while nothing changes');
+assert(stageRoom.stageBench && !stage.includes(stageRoom.stageBench.id), 'next camera in line is kept for people who are on stage');
+
+// A student who is off stage starts speaking: they replace the longest-silent guest.
+const offStage = students.find((p) => !stage.includes(p.id));
+stageRoom.peers.get(stage[1]).lastSpokeAt = 5; // spoke long ago
+stageRoom.peers.get(stage[2]).lastSpokeAt = 1; // spoke even longer ago -> victim
+for (const id of stage.slice(3)) stageRoom.peers.get(id).lastSpokeAt = 50;
+const victimId = stage[2];
+stage = stageRoom.updateStage([offStage]).map((p) => p.id);
+assert(stage.includes(offStage.id), 'new speaker gets on stage');
+assert(!stage.includes(victimId), 'longest-silent guest gives up the slot');
+assert(stage.includes('teacher'), 'silent host keeps the slot');
+
+// Every guest on stage is talking and one more starts: the host is still not replaced.
+const talking = stage.filter((id) => id !== 'teacher').map((id) => stageRoom.peers.get(id));
+const another = students.find((p) => !stage.includes(p.id));
+stage = stageRoom.updateStage([...talking, another]).map((p) => p.id);
+assert(stage.includes('teacher'), 'host is never replaced, even when every guest is talking');
+assert(!stage.includes(another.id), 'no slot is taken from someone who is talking');
+assert(stage.indexOf(offStage.id) === 2, 'replacement keeps the slot position');
+assert(stage.length === max, 'stage never exceeds the cap');
+
+// Camera off -> slot is freed and refilled.
+const leaving = stage[1];
+for (const prod of stageRoom.peers.get(leaving).producers.values()) if (prod.kind === 'video') prod.closed = true;
+stage = stageRoom.updateStage([]).map((p) => p.id);
+assert(!stage.includes(leaving) && stage.length === max, 'camera off frees the slot and it is refilled');
 
 console.log('\nALL SPEAKER-LOGIC TESTS PASSED');
 worker.close();

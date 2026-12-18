@@ -1,8 +1,10 @@
 import { Device } from 'mediasoup-client';
 import { io, type Socket } from 'socket.io-client';
 import { api } from './api';
-import { t, initI18n } from './i18n';
+import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
+import { toast, dismissToast, clearToasts } from './toast';
+import { fold, gridCapacity, gridRects, layerFor, spotlightPlan, toneOf, type Rect } from './stage';
 import './style.css';
 
 // ---- helpers -------------------------------------------------------------
@@ -20,6 +22,8 @@ interface PeerPublic {
   role: 'host' | 'guest';
   canSpeak: boolean;
   handRaised: boolean;
+  handRaisedAt: number;
+  joinedAt: number;
   hasAudio: boolean;
   hasVideo: boolean;
   hasScreen: boolean;
@@ -32,6 +36,30 @@ interface RemoteVideo {
   track: MediaStreamTrack;
   paused: boolean;
 }
+
+/** One rectangle on the stage: a person (camera or avatar) or a shared screen. */
+interface TileModel {
+  key: string;
+  kind: 'self' | 'peer' | 'screen';
+  peerId: string;
+  name: string;
+  label: string;
+  track: MediaStreamTrack | null;
+  /** Remote camera consumer, used to ask the SFU for a layer that fits the tile. */
+  consumerId: string | null;
+  micOff: boolean;
+  speaking: boolean;
+}
+
+type RosterKind = 'queue' | 'presenter' | 'listener';
+
+const CAM_ENCODINGS = [
+  { maxBitrate: 100_000, scalabilityMode: 'S1T3' },
+  { maxBitrate: 300_000, scalabilityMode: 'S1T3' },
+  { maxBitrate: 900_000, scalabilityMode: 'S1T3' },
+];
+const LISTENER_PAGE = 50;
+const collator = new Intl.Collator('vi', { sensitivity: 'base', numeric: true });
 
 // ---- app -----------------------------------------------------------------
 
@@ -68,13 +96,41 @@ class App {
   private readonly remoteAudioStream = new MediaStream();
 
   private peers = new Map<string, PeerPublic>();
-  private speakerOrder: string[] = [];
+  private speakerIds: string[] = [];
   private dominantId: string | null = null;
   private localStream: MediaStream | null = null;
 
   private micMuted = false;
   private camOff = false;
   private sharing = false;
+  private mediaBusy = false;
+
+  // Stage layout.
+  private layoutMode: 'grid' | 'spotlight' =
+    localStorage.getItem('openroom:layout') === 'spotlight' ||
+    (!localStorage.getItem('openroom:layout') && window.innerWidth < 600)
+      ? 'spotlight'
+      : 'grid';
+  private pinnedKey: string | null = null;
+  private autoMainKey: string | null = null;
+  private screenInGrid = false;
+  private hadScreen = false;
+  private spotlightActive = false;
+  private models: TileModel[] = [];
+  private readonly tiles = new Map<string, HTMLElement>();
+  private moreTile: HTMLButtonElement | null = null;
+  private readonly layerByConsumer = new Map<string, number>();
+
+  // Roster + chat.
+  private rosterQuery = '';
+  private rosterExpanded = false;
+  private readonly rosterRows: Record<RosterKind, Map<string, HTMLElement>> = {
+    queue: new Map(),
+    presenter: new Map(),
+    listener: new Map(),
+  };
+  private chatUnread = 0;
+  private lastChat = { peerId: '', ts: 0 };
 
   private recording = false;
   private recorder: MediaRecorder | null = null;
@@ -89,7 +145,10 @@ class App {
   constructor() {
     initI18n();
     // Re-render dynamic labels (people list, controls) when the language changes.
-    document.addEventListener('openroom:lang', () => this.render());
+    document.addEventListener('openroom:lang', () => {
+      this.resetRoster();
+      this.render();
+    });
     this.bindUI();
     const params = new URLSearchParams(location.search);
     const invite = params.get('invite');
@@ -139,7 +198,50 @@ class App {
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
     $<HTMLButtonElement>('#leave-btn').addEventListener('click', () => this.leave());
-    $<HTMLButtonElement>('#invite-copy').addEventListener('click', () => this.copyInvite('#invite-code-display'));
+    $<HTMLButtonElement>('#invite-copy').addEventListener('click', () => {
+      this.copyInvite('#invite-code-display');
+      toast(t('toast.copied'), { key: 'copied', tone: 'ok', ms: 3000 });
+    });
+    $<HTMLButtonElement>('#toggle-layout').addEventListener('click', () => this.toggleLayout());
+
+    // Stage: one delegated listener, tiles are created and removed freely.
+    const grid = $<HTMLDivElement>('#video-grid');
+    grid.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      if (target.closest('.tile-more')) return this.togglePanel('people-panel', true);
+      const pin = target.closest<HTMLElement>('[data-pin]');
+      if (!pin) return;
+      const key = pin.closest<HTMLElement>('.tile')?.dataset.key ?? null;
+      this.pinnedKey = this.pinnedKey === key ? null : key;
+      if (this.pinnedKey) this.screenInGrid = false;
+      this.renderStage();
+    });
+    new ResizeObserver(() => this.layoutStage()).observe(grid);
+
+    // Roster: search, paging and host actions, all delegated.
+    const search = $<HTMLInputElement>('#people-search');
+    search.addEventListener('input', () => {
+      this.rosterQuery = search.value;
+      this.renderPeople();
+    });
+    $<HTMLDivElement>('#people-list').addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+      if (!btn) return;
+      const id = btn.closest<HTMLElement>('[data-id]')?.dataset.id ?? '';
+      const act = btn.dataset.act;
+      if (act === 'approve') this.approveSpeak(id);
+      else if (act === 'revoke') this.revokeSpeak(id);
+      else if (act === 'dismiss') this.socket.emit('lower-hand', { peerId: id });
+      else if (act === 'all') {
+        this.rosterExpanded = true;
+        this.renderPeople();
+      } else if (act === 'clear') {
+        search.value = '';
+        this.rosterQuery = '';
+        this.renderPeople();
+        search.focus();
+      }
+    });
 
     $<HTMLButtonElement>('#toggle-chat').addEventListener('click', () => this.togglePanel('chat-panel'));
     $<HTMLButtonElement>('#toggle-people').addEventListener('click', () => this.togglePanel('people-panel'));
@@ -150,15 +252,37 @@ class App {
     chatInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') this.sendChat();
     });
+  }
 
-    $<HTMLAudioElement>('#remote-audio').srcObject = this.remoteAudioStream;
+  /**
+   * Remote audio plays through one element. The stream is attached only once
+   * it has a track: an element whose stream is empty never finishes loading,
+   * which keeps the browser tab spinning for the whole meeting.
+   */
+  private playRemoteAudio(): void {
+    const audio = $<HTMLAudioElement>('#remote-audio');
+    if (audio.srcObject !== this.remoteAudioStream) audio.srcObject = this.remoteAudioStream;
+    audio.play().then(
+      () => dismissToast('audio'),
+      (err: Error) => {
+        // Joined without a click on this page (bookmark, reload): the browser
+        // blocks sound until the person interacts.
+        if (err.name !== 'NotAllowedError') return;
+        toast(t('toast.audio'), {
+          key: 'audio',
+          tone: 'warn',
+          sticky: true,
+          action: { label: t('toast.audio.on'), run: () => this.playRemoteAudio() },
+        });
+      },
+    );
   }
 
   // One side panel at a time; the stage reserves room for it so nothing is covered.
-  private togglePanel(id: string | null): void {
+  private togglePanel(id: string | null, forceOpen = false): void {
     for (const name of ['chat-panel', 'people-panel']) {
       const el = $<HTMLElement>(`#${name}`);
-      if (name === id) el.classList.toggle('hidden');
+      if (name === id) el.classList.toggle('hidden', forceOpen ? false : undefined);
       else el.classList.add('hidden');
     }
     const chatOpen = !$<HTMLElement>('#chat-panel').classList.contains('hidden');
@@ -166,7 +290,14 @@ class App {
     $<HTMLElement>('#meeting-body').classList.toggle('has-panel', chatOpen || peopleOpen);
     $<HTMLButtonElement>('#toggle-chat').setAttribute('aria-pressed', String(chatOpen));
     $<HTMLButtonElement>('#toggle-people').setAttribute('aria-pressed', String(peopleOpen));
-    if (chatOpen) $<HTMLInputElement>('#chat-input').focus();
+    if (chatOpen) {
+      this.chatUnread = 0;
+      const log = $<HTMLDivElement>('#chat-log');
+      log.scrollTop = log.scrollHeight;
+      $<HTMLInputElement>('#chat-input').focus();
+    }
+    if (peopleOpen) this.renderPeople();
+    this.renderBadges();
   }
 
   private showTab(mode: 'guest' | 'host'): void {
@@ -318,14 +449,20 @@ class App {
     }
     this.hostRoomId = roomId;
     this.roomName = roomName;
-    this.displayName = this.hostEmail.split('@')[0];
+    this.displayName = this.hostName();
     await this.hostJoinRoom();
+  }
+
+  /** The host has no profile yet, so the mailbox name stands in, capitalised. */
+  private hostName(): string {
+    const local = this.hostEmail.split('@')[0];
+    return local.charAt(0).toUpperCase() + local.slice(1);
   }
 
   private async hostJoinRoom(): Promise<void> {
     await this.connectAndJoin({
       roomId: this.hostRoomId,
-      displayName: this.displayName || this.hostEmail.split('@')[0],
+      displayName: this.displayName || this.hostName(),
       role: 'host',
       token: this.hostToken,
     });
@@ -355,6 +492,8 @@ class App {
       this.selfRole = ack.role ?? 'guest';
       this.selfCanSpeak = ack.canSpeak ?? false;
       this.peers = new Map((ack.peers ?? []).map((p: PeerPublic) => [p.id, p]));
+      this.speakerIds = ack.speakers ?? [];
+      this.dominantId = ack.dominant ?? null;
 
       await this.device.load({ routerRtpCapabilities: ack.routerRtpCapabilities });
       this.bindSignaling();
@@ -373,7 +512,6 @@ class App {
       } else {
         this.render();
       }
-      $<HTMLAudioElement>('#remote-audio').play().catch(() => {});
     } catch (err) {
       this.showJoinError((err as Error).message);
       try {
@@ -423,12 +561,15 @@ class App {
       this.peers.delete(peerId);
       this.render();
     });
-    this.socket.on('peersUpdated', (peers: PeerPublic[]) => {
-      this.peers = new Map(peers.map((p) => [p.id, p]));
+    this.socket.on('peerUpdated', (p: PeerPublic) => {
+      if (!this.peers.has(p.id)) return; // update for someone who already left
+      this.peers.set(p.id, p);
+      // The server owns the hand state (a host can dismiss the request).
+      if (p.id === this.selfId) this.selfHandRaised = p.handRaised;
       this.render();
     });
     this.socket.on('speakers', (data: { peerIds: string[] }) => {
-      this.speakerOrder = data.peerIds;
+      this.speakerIds = data.peerIds;
       this.render();
     });
     this.socket.on('dominantSpeaker', (data: { peerId: string | null }) => {
@@ -447,27 +588,39 @@ class App {
 
     // Raise-hand / speak permission.
     this.socket.on('hand-raised', (data: { peerId: string; displayName: string }) => {
-      if (this.selfRole === 'host') {
-        this.addChatMessage({
-          peerId: 'system',
-          displayName: t('system'),
-          text: `${data.displayName} ${t('system.raise')}`,
-          ts: Date.now(),
+      if (this.selfRole !== 'host') return;
+      // One toast for the whole queue: the newest request replaces the last.
+      const waiting = [...this.peers.values()].filter((p) => p.handRaised && p.id !== data.peerId).length + 1;
+      if (waiting > 1) {
+        toast(t('toast.hands', { n: String(waiting) }), {
+          key: 'hand',
+          action: { label: t('toast.view'), run: () => this.togglePanel('people-panel', true) },
+        });
+      } else {
+        toast(t('toast.hand', { name: data.displayName }), {
+          key: 'hand',
+          action: { label: t('approve'), run: () => this.approveSpeak(data.peerId) },
         });
       }
+    });
+    this.socket.on('hand-lowered', () => {
+      this.selfHandRaised = false;
+      toast(t('toast.lowered'), { key: 'speak', tone: 'warn' });
       this.render();
     });
     this.socket.on('speak-approved', () => void this.onSpeakApproved());
     this.socket.on('speak-revoked', () => void this.onSpeakRevoked());
 
-    this.socket.on('disconnect', () => {
-      this.showJoinError(t('conn.lost'), true);
+    this.socket.on('disconnect', (reason: string) => {
+      if (reason === 'io client disconnect') return; // we left on purpose
+      toast(t('conn.lost'), { key: 'conn', tone: 'error', sticky: true });
     });
   }
 
   private async onSpeakApproved(): Promise<void> {
     this.selfCanSpeak = true;
     this.selfHandRaised = false;
+    toast(t('toast.approved'), { key: 'speak', tone: 'ok' });
     try {
       await this.ensureSendTransport();
       await this.startLocalMedia();
@@ -480,6 +633,7 @@ class App {
   private onSpeakRevoked(): void {
     this.selfCanSpeak = false;
     this.stopLocalMedia();
+    toast(t('toast.revoked'), { key: 'speak', tone: 'warn' });
     this.render();
   }
 
@@ -494,6 +648,7 @@ class App {
       if (data.kind === 'audio') {
         this.remoteAudioTracks.set(data.consumerId, consumer.track);
         this.remoteAudioStream.addTrack(consumer.track);
+        this.playRemoteAudio();
       } else {
         this.remoteVideos.set(data.consumerId, {
           consumerId: data.consumerId,
@@ -521,6 +676,7 @@ class App {
       this.remoteAudioStream.removeTrack(audio);
       this.remoteAudioTracks.delete(consumerId);
     }
+    this.layerByConsumer.delete(consumerId);
     if (this.remoteVideos.delete(consumerId)) this.render();
   }
 
@@ -602,35 +758,51 @@ class App {
     }
 
     if (!this.localStream) {
+      toast(t('toast.media'), { key: 'media', tone: 'warn', sticky: true });
       this.render();
       return;
     }
 
     const audioTrack = this.localStream.getAudioTracks()[0];
     const videoTrack = this.localStream.getVideoTracks()[0];
-
-    if (audioTrack && this.sendTransport) {
-      this.micProducer = await this.sendTransport.produce({
-        track: audioTrack,
-        codecOptions: { opusStereo: true, opusDtx: true },
-        appData: { mediaType: 'mic' },
-      });
+    try {
+      if (audioTrack) await this.produceMic(audioTrack);
+      if (videoTrack) await this.produceCam(videoTrack);
+    } catch (err) {
+      console.error('produce failed', err);
     }
-
-    if (videoTrack && this.sendTransport) {
-      this.webcamProducer = await this.sendTransport.produce({
-        track: videoTrack,
-        encodings: [
-          { maxBitrate: 100_000, scalabilityMode: 'S1T3' },
-          { maxBitrate: 300_000, scalabilityMode: 'S1T3' },
-          { maxBitrate: 900_000, scalabilityMode: 'S1T3' },
-        ],
-        codecOptions: { videoGoogleStartBitrate: 1000 },
-        appData: { mediaType: 'webcam' },
-      });
-    }
-
     this.render();
+  }
+
+  private async produceMic(track: MediaStreamTrack): Promise<void> {
+    if (!this.sendTransport) return;
+    this.micProducer = await this.sendTransport.produce({
+      track,
+      codecOptions: { opusStereo: true, opusDtx: true },
+      appData: { mediaType: 'mic' },
+    });
+    this.micMuted = false;
+  }
+
+  private async produceCam(track: MediaStreamTrack): Promise<void> {
+    if (!this.sendTransport) return;
+    this.webcamProducer = await this.sendTransport.produce({
+      track,
+      encodings: CAM_ENCODINGS,
+      codecOptions: { videoGoogleStartBitrate: 1000 },
+      appData: { mediaType: 'webcam' },
+    });
+    this.camOff = false;
+  }
+
+  /** Swap one kind of track in the local stream, stopping the old one. */
+  private setLocalTrack(kind: 'audio' | 'video', track: MediaStreamTrack): void {
+    const keep = (this.localStream?.getTracks() ?? []).filter((x) => {
+      if (x.kind !== kind) return true;
+      x.stop();
+      return false;
+    });
+    this.localStream = new MediaStream([...keep, track]);
   }
 
   private stopLocalMedia(): void {
@@ -654,14 +826,15 @@ class App {
   // ---- controls ----------------------------------------------------------
 
   private raiseHand(): void {
-    if (this.selfHandRaised) return;
-    this.socket.emit('raise-hand');
-    this.selfHandRaised = true;
+    if (this.selfHandRaised) this.socket.emit('lower-hand', {});
+    else this.socket.emit('raise-hand');
+    this.selfHandRaised = !this.selfHandRaised;
     this.render();
   }
 
   private approveSpeak(peerId: string): void {
     this.socket.emit('approve-speak', { peerId });
+    dismissToast('hand');
   }
 
   private revokeSpeak(peerId: string): void {
@@ -669,47 +842,59 @@ class App {
   }
 
   private async toggleMic(): Promise<void> {
-    if (!this.micProducer) return;
-    this.micMuted = !this.micMuted;
-    if (this.micMuted) {
-      await this.micProducer.pause();
-      this.socket.emit('pauseProducer', { producerId: this.micProducer.id });
-    } else {
-      await this.micProducer.resume();
-      this.socket.emit('resumeProducer', { producerId: this.micProducer.id });
+    if (this.mediaBusy || !this.sendTransport) return;
+    this.mediaBusy = true;
+    try {
+      if (!this.micProducer) {
+        // No microphone yet (denied or missing at join): ask again.
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const track = stream.getAudioTracks()[0];
+        this.setLocalTrack('audio', track);
+        await this.produceMic(track);
+        dismissToast('media');
+      } else if (this.micMuted) {
+        await this.micProducer.resume();
+        this.socket.emit('resumeProducer', { producerId: this.micProducer.id });
+        this.micMuted = false;
+      } else {
+        await this.micProducer.pause();
+        this.socket.emit('pauseProducer', { producerId: this.micProducer.id });
+        this.micMuted = true;
+      }
+    } catch {
+      toast(t('toast.media'), { key: 'media', tone: 'warn' });
+    } finally {
+      this.mediaBusy = false;
+      this.render();
     }
-    this.render();
   }
 
   private async toggleCam(): Promise<void> {
-    if (this.camOff) {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      const track = stream.getVideoTracks()[0];
-      this.webcamProducer = await this.sendTransport.produce({
-        track,
-        encodings: [
-          { maxBitrate: 100_000, scalabilityMode: 'S1T3' },
-          { maxBitrate: 300_000, scalabilityMode: 'S1T3' },
-          { maxBitrate: 900_000, scalabilityMode: 'S1T3' },
-        ],
-        codecOptions: { videoGoogleStartBitrate: 1000 },
-        appData: { mediaType: 'webcam' },
-      });
-      if (this.localStream) {
-        this.localStream.getVideoTracks().forEach((t) => t.stop());
-        const audio = this.localStream.getAudioTracks();
-        this.localStream = new MediaStream([...audio, track]);
+    if (this.mediaBusy || !this.sendTransport) return;
+    this.mediaBusy = true;
+    try {
+      if (!this.webcamProducer) {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        });
+        const track = stream.getVideoTracks()[0];
+        this.setLocalTrack('video', track);
+        await this.produceCam(track);
+        dismissToast('media');
+      } else {
+        const producer = this.webcamProducer;
+        this.webcamProducer = null;
+        producer.close();
+        this.socket.emit('closeProducer', { producerId: producer.id });
+        this.localStream?.getVideoTracks().forEach((x) => x.stop());
+        this.camOff = true;
       }
-      this.camOff = false;
-    } else if (this.webcamProducer) {
-      const producer = this.webcamProducer;
-      this.webcamProducer = null;
-      producer.close();
-      this.socket.emit('closeProducer', { producerId: producer.id });
-      this.localStream?.getVideoTracks().forEach((t) => t.stop());
-      this.camOff = true;
+    } catch {
+      toast(t('toast.media'), { key: 'media', tone: 'warn' });
+    } finally {
+      this.mediaBusy = false;
+      this.render();
     }
-    this.render();
   }
 
   private async toggleShare(): Promise<void> {
@@ -899,6 +1084,18 @@ class App {
     this.peers = new Map();
     this.selfCanSpeak = false;
     this.selfHandRaised = false;
+    this.speakerIds = [];
+    this.dominantId = null;
+    this.pinnedKey = this.autoMainKey = null;
+    this.layerByConsumer.clear();
+    for (const el of this.tiles.values()) this.dropTile(el);
+    this.tiles.clear();
+    this.resetRoster();
+    $<HTMLDivElement>('#chat-log').replaceChildren();
+    this.chatUnread = 0;
+    this.lastChat = { peerId: '', ts: 0 };
+    clearToasts();
+    this.togglePanel(null);
     this.showJoinScreen();
   }
 
@@ -912,35 +1109,62 @@ class App {
 
   private addChatMessage(msg: { peerId: string; displayName: string; text: string; ts: number }): void {
     const log = $<HTMLDivElement>('#chat-log');
+    const mine = msg.peerId === this.selfId;
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    // Consecutive messages from one person within two minutes share a header.
+    const grouped = msg.peerId === this.lastChat.peerId && msg.ts - this.lastChat.ts < 120_000;
+    this.lastChat = { peerId: msg.peerId, ts: msg.ts };
+
     const line = document.createElement('div');
-    line.className = 'chat-line' + (msg.peerId === this.selfId ? ' me' : '') + (msg.peerId === 'system' ? ' system' : '');
-    line.innerHTML = `<span class="chat-name">${esc(msg.displayName)}</span><span class="chat-text">${esc(msg.text)}</span>`;
+    line.className = 'chat-line' + (mine ? ' me' : '') + (grouped ? ' grouped' : '');
+    const time = new Date(msg.ts).toLocaleTimeString(lang() === 'vi' ? 'vi-VN' : 'en-US', { hour: '2-digit', minute: '2-digit' });
+    line.innerHTML =
+      (grouped
+        ? ''
+        : `<div class="chat-head"><span class="chat-name">${esc(mine ? t('you') : msg.displayName)}</span><time>${time}</time></div>`) +
+      `<div class="chat-text">${esc(msg.text)}</div>`;
     log.appendChild(line);
-    log.scrollTop = log.scrollHeight;
+
+    const open = !$<HTMLElement>('#chat-panel').classList.contains('hidden');
+    if (mine || nearBottom) log.scrollTop = log.scrollHeight;
+    if (!open && !mine) this.chatUnread++;
+    this.renderBadges();
   }
 
   // ---- rendering ---------------------------------------------------------
 
   private render(): void {
-    this.renderGrid();
+    if ($<HTMLElement>('#meeting-screen').classList.contains('hidden')) return;
+    this.renderStage();
     this.renderPeople();
-    $<HTMLSpanElement>('#peer-count').textContent = String(this.peers.size);
-    $<HTMLSpanElement>('#people-count').textContent = String(this.peers.size);
+    this.renderBadges();
+    this.renderControls();
+  }
 
+  private renderControls(): void {
     const isListener = this.selfRole === 'guest' && !this.selfCanSpeak;
     const raiseBtn = $<HTMLButtonElement>('#raise-hand-btn');
     raiseBtn.classList.toggle('hidden', !isListener);
-    $<HTMLElement>('#listen-banner').classList.toggle('hidden', !isListener);
+    raiseBtn.classList.toggle('waiting', this.selfHandRaised);
+    raiseBtn.innerHTML = `${icon('hand', 18)}<span>${t(this.selfHandRaised ? 'raise.lower' : 'raise.hand')}</span>`;
     for (const id of ['#mic-btn', '#cam-btn', '#share-btn']) {
       $<HTMLButtonElement>(id).classList.toggle('hidden', isListener);
     }
+
+    // The note above the dock always says what the person can do next.
+    const note = $<HTMLElement>('#listen-banner');
+    let text = '';
     if (isListener && this.selfHandRaised) {
-      raiseBtn.innerHTML = `${icon('hand', 16)}<span>${t('raise.waiting')}</span>`;
-      raiseBtn.disabled = true;
-    } else {
-      raiseBtn.innerHTML = `${icon('hand', 16)}<span>${t('raise.hand')}</span>`;
-      raiseBtn.disabled = false;
+      const mine = this.peers.get(this.selfId)?.handRaisedAt || Date.now();
+      const ahead = [...this.peers.values()].filter((p) => p.handRaised && p.id !== this.selfId && p.handRaisedAt <= mine);
+      text = t('listen.queue', { n: String(ahead.length + 1) });
+    } else if (isListener) {
+      text = t('listen.banner');
+    } else if (this.selfRole === 'host' && this.inviteCode && this.peers.size <= 1) {
+      text = t('stage.alone.host', { code: this.inviteCode });
     }
+    if (note.textContent !== text) note.textContent = text;
+    note.classList.toggle('hidden', !text);
 
     // Show what is actually being sent: no producer means the device is off.
     const micOff = this.micMuted || !this.micProducer;
@@ -949,7 +1173,10 @@ class App {
     $<HTMLButtonElement>('#cam-btn').innerHTML = icon(camOff ? 'video-off' : 'video');
     $<HTMLButtonElement>('#mic-btn').classList.toggle('off', micOff);
     $<HTMLButtonElement>('#cam-btn').classList.toggle('off', camOff);
+    $<HTMLButtonElement>('#mic-btn').setAttribute('aria-pressed', String(!micOff));
+    $<HTMLButtonElement>('#cam-btn').setAttribute('aria-pressed', String(!camOff));
     $<HTMLButtonElement>('#share-btn').classList.toggle('on', this.sharing);
+    $<HTMLButtonElement>('#share-btn').setAttribute('aria-pressed', String(this.sharing));
 
     const recBtn = $<HTMLButtonElement>('#record-btn');
     recBtn.classList.toggle('hidden', this.selfRole !== 'host');
@@ -961,130 +1188,460 @@ class App {
     recBtn.title = t(`record.${recKey}`);
   }
 
-  private renderGrid(): void {
-    const grid = $<HTMLDivElement>('#video-grid');
-    const frag = document.createDocumentFragment();
+  private renderBadges(): void {
+    $<HTMLSpanElement>('#people-count').textContent = String(this.peers.size);
 
-    if (this.localStream) {
-      frag.appendChild(this.buildVideoTile('local', t('you'), this.localStream, false, this.selfId === this.dominantId));
-    }
+    const hands = this.selfRole === 'host' ? [...this.peers.values()].filter((p) => p.handRaised).length : 0;
+    const handsBadge = $<HTMLElement>('#hands-badge');
+    handsBadge.hidden = hands === 0;
+    handsBadge.innerHTML = `${icon('hand', 12)}${hands}`;
 
-    for (const v of this.remoteVideos.values()) {
-      if (v.appData.mediaType !== 'screen') continue;
-      frag.appendChild(this.buildVideoTile(v.consumerId, this.peerName(v.peerId), new MediaStream([v.track]), v.paused, false, true));
-    }
+    const unread = $<HTMLElement>('#chat-unread');
+    unread.hidden = this.chatUnread === 0;
+    unread.textContent = this.chatUnread > 9 ? '9+' : String(this.chatUnread);
 
-    const webcams = [...this.remoteVideos.values()].filter((v) => v.appData.mediaType !== 'screen');
-    const rank = new Map(this.speakerOrder.map((id, i) => [id, i]));
-    webcams.sort((a, b) => (rank.get(a.peerId) ?? 999) - (rank.get(b.peerId) ?? 999));
-    for (const v of webcams) {
-      const dominant = v.peerId === this.dominantId;
-      frag.appendChild(this.buildVideoTile(v.consumerId, this.peerName(v.peerId), new MediaStream([v.track]), v.paused, dominant));
-    }
-
-    // Nobody has a camera or screen on: show who is here instead of a blank stage.
-    if (!frag.childElementCount) {
-      const empty = document.createElement('div');
-      empty.className = 'stage-empty';
-      const hint =
-        this.selfRole === 'host' && this.inviteCode
-          ? t('stage.empty.host', { code: this.inviteCode })
-          : t('stage.empty.guest');
-      empty.innerHTML =
-        `<div class="tile-avatar">${this.avatar(this.displayName || t('you'))}</div>` +
-        `<p class="stage-empty-title">${esc(this.roomName || t('stage.empty.title'))}</p>` +
-        `<p class="muted">${esc(hint)}</p>`;
-      frag.appendChild(empty);
-    }
-
-    grid.replaceChildren(frag);
+    $<HTMLElement>('#chat-empty').classList.toggle('hidden', $<HTMLDivElement>('#chat-log').childElementCount > 0);
   }
 
-  private buildVideoTile(
-    id: string,
-    label: string,
-    stream: MediaStream,
-    paused: boolean,
-    dominant: boolean,
-    isScreen = false,
-  ): HTMLDivElement {
-    const tile = document.createElement('div');
-    tile.className = 'tile' + (dominant ? ' dominant' : '') + (isScreen ? ' screen' : '') + (paused ? ' paused' : '');
-    tile.dataset.id = id;
+  // ---- stage -------------------------------------------------------------
 
-    if (paused) {
-      tile.innerHTML = `<div class="tile-avatar">${this.avatar(label)}</div>`;
-    } else {
-      const video = document.createElement('video');
-      video.autoplay = true;
-      video.playsInline = true;
-      video.muted = id === 'local';
-      video.srcObject = stream;
-      tile.appendChild(video);
+  /**
+   * Who gets a tile: every shared screen, then everyone who is allowed to speak
+   * (camera if the SFU forwards it, initials otherwise). Listeners only appear
+   * in the roster, so a 500-person class still has a handful of tiles.
+   */
+  private tileModels(): TileModel[] {
+    const screens: TileModel[] = [];
+    const cams = new Map<string, RemoteVideo>();
+    for (const v of this.remoteVideos.values()) {
+      if (v.appData.mediaType === 'screen') {
+        const name = this.peerName(v.peerId);
+        screens.push({
+          key: `s:${v.consumerId}`,
+          kind: 'screen',
+          peerId: v.peerId,
+          name,
+          label: t('tile.screen', { name }),
+          track: v.track,
+          consumerId: null,
+          micOff: false,
+          speaking: false,
+        });
+      } else if (!v.paused) {
+        cams.set(v.peerId, v);
+      }
     }
 
-    const name = document.createElement('div');
-    name.className = 'tile-name';
-    name.textContent = label;
-    tile.appendChild(name);
-    return tile;
+    const speaking = new Set(this.speakerIds);
+    const people: TileModel[] = [];
+    for (const p of this.peers.values()) {
+      if (!p.canSpeak) continue;
+      if (p.id === this.selfId) {
+        const own = this.webcamProducer ? this.localStream?.getVideoTracks()[0] : undefined;
+        people.push({
+          key: 'self',
+          kind: 'self',
+          peerId: p.id,
+          name: p.displayName,
+          label: `${p.displayName} (${t('you')})`,
+          track: own && own.readyState === 'live' ? own : null,
+          consumerId: null,
+          micOff: this.micMuted || !this.micProducer,
+          speaking: speaking.has(p.id),
+        });
+      } else {
+        const cam = cams.get(p.id);
+        people.push({
+          key: `p:${p.id}`,
+          kind: 'peer',
+          peerId: p.id,
+          name: p.displayName,
+          label: p.displayName,
+          track: cam?.track ?? null,
+          consumerId: cam?.consumerId ?? null,
+          micOff: !p.hasAudio,
+          speaking: speaking.has(p.id),
+        });
+      }
+    }
+    const joined = (m: TileModel): number => this.peers.get(m.peerId)?.joinedAt ?? 0;
+    people.sort((a, b) => Number(!!b.track) - Number(!!a.track) || joined(a) - joined(b));
+    return [...screens, ...people];
+  }
+
+  private renderStage(): void {
+    const grid = $<HTMLDivElement>('#video-grid');
+    const models = this.tileModels();
+    this.models = models;
+
+    // A new screen share takes the stage even if the viewer had chosen the grid.
+    const hasScreen = models.some((m) => m.kind === 'screen');
+    if (hasScreen && !this.hadScreen) this.screenInGrid = false;
+    this.hadScreen = hasScreen;
+
+    const wanted = new Set(models.map((m) => m.key));
+    for (const [key, el] of this.tiles) {
+      if (wanted.has(key)) continue;
+      this.dropTile(el);
+      this.tiles.delete(key);
+    }
+    for (const m of models) {
+      let el = this.tiles.get(m.key);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'tile is-new';
+        el.dataset.key = m.key;
+        el.innerHTML =
+          `<div class="tile-name"><span class="tile-mic">${icon('mic-off', 14)}</span><span class="tile-label"></span><span class="tile-role">${t('role.host')}</span></div>` +
+          `<button type="button" class="tile-pin" data-pin>${icon('pin', 16)}</button>`;
+        this.tiles.set(m.key, el);
+        grid.appendChild(el);
+      }
+      this.syncTile(el, m);
+    }
+
+    // Nobody may speak yet: a guest is waiting for the host.
+    let empty = grid.querySelector<HTMLElement>('.stage-empty');
+    if (!models.length) {
+      if (!empty) {
+        empty = document.createElement('div');
+        empty.className = 'stage-empty';
+        grid.appendChild(empty);
+      }
+      empty.innerHTML =
+        `<div class="empty-icon">${icon('users', 30)}</div>` +
+        `<p class="stage-empty-title">${esc(this.roomName || 'OpenRoom')}</p>` +
+        `<p class="muted">${t('stage.waiting')}</p>`;
+    } else {
+      empty?.remove();
+    }
+
+    this.layoutStage();
+  }
+
+  private syncTile(el: HTMLElement, m: TileModel): void {
+    el.classList.toggle('screen', m.kind === 'screen');
+    el.classList.toggle('speaking', m.speaking);
+    el.classList.toggle('mic-off', m.micOff && m.kind !== 'screen');
+    el.classList.toggle('is-host', m.kind !== 'screen' && this.peers.get(m.peerId)?.role === 'host');
+    const label = el.querySelector<HTMLElement>('.tile-label')!;
+    if (label.textContent !== m.label) {
+      label.textContent = m.label;
+      label.title = m.label;
+    }
+
+    const trackId = m.track?.id ?? '';
+    if (el.dataset.track !== trackId) {
+      el.dataset.track = trackId;
+      let video = el.querySelector('video');
+      if (m.track) {
+        if (!video) {
+          video = document.createElement('video');
+          video.autoplay = true;
+          video.playsInline = true;
+          video.muted = true; // audio is played by the shared <audio> element
+          if (m.kind === 'self') video.className = 'mirror';
+          // A shared window can change size mid-call; the stage follows it.
+          if (m.kind === 'screen') video.addEventListener('resize', () => this.layoutStage());
+          el.prepend(video);
+        }
+        video.srcObject = new MediaStream([m.track]);
+        void video.play().catch(() => {});
+        el.querySelector('.tile-avatar')?.remove();
+      } else if (video) {
+        video.srcObject = null;
+        video.remove();
+      }
+    }
+    if (!m.track && !el.querySelector('.tile-avatar')) {
+      const avatar = document.createElement('div');
+      avatar.className = `tile-avatar tone-${toneOf(m.name)}`;
+      avatar.textContent = this.avatar(m.name);
+      el.prepend(avatar);
+    }
+  }
+
+  private dropTile(el: HTMLElement): void {
+    const video = el.querySelector('video');
+    if (video) video.srcObject = null;
+    el.remove();
+  }
+
+  /** Position every tile. Runs on each render and whenever the stage resizes. */
+  private layoutStage(): void {
+    const grid = $<HTMLDivElement>('#video-grid');
+    const W = grid.clientWidth;
+    const H = grid.clientHeight;
+    const models = this.models;
+    const toggle = $<HTMLButtonElement>('#toggle-layout');
+    if (!W || !H) return;
+    const gap = W < 600 ? 8 : 12;
+
+    const keys = new Set(models.map((m) => m.key));
+    if (this.pinnedKey && !keys.has(this.pinnedKey)) this.pinnedKey = null;
+    const screenKey = models.find((m) => m.kind === 'screen')?.key ?? null;
+    const spotlight =
+      models.length > 1 &&
+      (this.layoutMode === 'spotlight' || !!this.pinnedKey || (!!screenKey && !this.screenInGrid));
+    this.spotlightActive = spotlight;
+    toggle.setAttribute('aria-pressed', String(spotlight));
+    toggle.disabled = models.length < 2;
+    grid.classList.toggle('solo', models.length < 2);
+
+    const placed = new Map<string, Rect>();
+    let mainKey: string | null = null;
+    let hidden = 0;
+    let moreRect: Rect | null = null;
+
+    // When there are more tiles than slots, the last slot becomes "+N" and the
+    // slot before it goes to whoever is speaking among the hidden ones.
+    const clip = (list: TileModel[], cap: number): TileModel[] => {
+      if (list.length <= cap) return list;
+      const shown = list.slice(0, cap - 1);
+      const hot = list.slice(cap - 1).find((m) => m.speaking);
+      if (hot && shown.length) shown[shown.length - 1] = hot;
+      hidden = list.length - shown.length;
+      return shown;
+    };
+
+    if (spotlight) {
+      mainKey = this.pinnedKey ?? screenKey;
+      if (!mainKey) {
+        // Follow the dominant speaker, but stay put between speakers.
+        const dominant = models.find((m) => m.kind === 'peer' && m.peerId === this.dominantId);
+        if (dominant) this.autoMainKey = dominant.key;
+        if (!this.autoMainKey || !keys.has(this.autoMainKey)) {
+          this.autoMainKey = (models.find((m) => m.kind === 'peer') ?? models[0]).key;
+        }
+        mainKey = this.autoMainKey;
+      }
+      const main = models.find((m) => m.key === mainKey)!;
+      // A shared screen keeps its own shape; until the first frame arrives assume 16:9.
+      const video = main.kind === 'screen' ? this.tiles.get(main.key)?.querySelector('video') : null;
+      const aspect = main.kind === 'screen' ? (video?.videoWidth ? video.videoWidth / video.videoHeight : 16 / 9) : undefined;
+      const plan = spotlightPlan(W, H, gap, models.length > 1, aspect);
+      const shown = clip(
+        models.filter((m) => m !== main),
+        plan.slots.length,
+      );
+      placed.set(main.key, plan.main);
+      shown.forEach((m, i) => placed.set(m.key, plan.slots[i]));
+      if (hidden) moreRect = plan.slots[shown.length] ?? null;
+    } else {
+      const shown = clip(models, gridCapacity(W));
+      const rects = gridRects(shown.length + (hidden ? 1 : 0), W, H, gap);
+      shown.forEach((m, i) => placed.set(m.key, rects[i]));
+      if (hidden) moreRect = rects[shown.length] ?? null;
+    }
+
+    const place = (el: HTMLElement, r: Rect): void => {
+      el.style.transform = `translate(${Math.round(r.x)}px, ${Math.round(r.y)}px)`;
+      el.style.width = `${Math.round(r.w)}px`;
+      el.style.height = `${Math.round(r.h)}px`;
+    };
+
+    for (const m of models) {
+      const el = this.tiles.get(m.key)!;
+      const r = placed.get(m.key);
+      el.hidden = !r;
+      const pinned = this.pinnedKey === m.key;
+      el.classList.toggle('main', m.key === mainKey);
+      el.classList.toggle('pinned', pinned);
+      el.classList.toggle('small', !!r && r.w < 200);
+      const pin = el.querySelector<HTMLButtonElement>('.tile-pin')!;
+      const pinLabel = t(pinned ? 'tile.unpin' : 'tile.pin', { name: m.label });
+      pin.setAttribute('aria-pressed', String(pinned));
+      pin.setAttribute('aria-label', pinLabel);
+      pin.title = pinLabel;
+      if (r) {
+        place(el, r);
+        if (el.classList.contains('is-new')) {
+          void el.offsetWidth; // commit the first position without animating from 0,0
+          el.classList.remove('is-new');
+        }
+      }
+      // Ask the SFU for the simulcast layer this tile can actually show.
+      if (m.consumerId) {
+        const layer = r ? layerFor(r.w) : 0;
+        if (this.layerByConsumer.get(m.consumerId) !== layer) {
+          this.layerByConsumer.set(m.consumerId, layer);
+          this.socket.emit('setPreferredLayers', { consumerId: m.consumerId, spatialLayer: layer, temporalLayer: 2 });
+        }
+      }
+    }
+
+    if (moreRect && hidden) {
+      if (!this.moreTile) {
+        this.moreTile = document.createElement('button');
+        this.moreTile.type = 'button';
+        this.moreTile.className = 'tile tile-more';
+      }
+      const more = this.moreTile;
+      if (!more.isConnected) grid.appendChild(more);
+      more.innerHTML = `<span class="more-num">+${hidden}</span><span class="more-label">${t('tile.more')}</span>`;
+      more.title = t('tile.more.title');
+      more.classList.toggle('small', moreRect.w < 200);
+      place(more, moreRect);
+    } else {
+      this.moreTile?.remove();
+    }
+  }
+
+  private toggleLayout(): void {
+    if (this.spotlightActive) {
+      this.layoutMode = 'grid';
+      this.pinnedKey = null;
+      this.screenInGrid = true;
+    } else {
+      this.layoutMode = 'spotlight';
+      this.screenInGrid = false;
+    }
+    localStorage.setItem('openroom:layout', this.layoutMode);
+    this.layoutStage();
   }
 
   private avatar(name: string): string {
-    return esc(name.trim().slice(0, 1).toUpperCase() || '?');
+    return name.trim().slice(0, 1).toUpperCase() || '?';
   }
 
   private peerName(peerId: string): string {
     return this.peers.get(peerId)?.displayName ?? peerId;
   }
 
+  // ---- roster ------------------------------------------------------------
+
+  private resetRoster(): void {
+    for (const rows of Object.values(this.rosterRows)) rows.clear();
+    $<HTMLDivElement>('#people-list').replaceChildren();
+  }
+
+  /**
+   * Three groups: the raise-hand queue (oldest first), people who may speak,
+   * and listeners. Rows are reused by peer id, so a row never moves under the
+   * pointer while people keep joining, and keyboard focus survives updates.
+   */
   private renderPeople(): void {
+    if ($<HTMLElement>('#people-panel').classList.contains('hidden')) return;
     const list = $<HTMLDivElement>('#people-list');
-    list.replaceChildren();
-    list.appendChild(this.personRow(this.displayName || t('you'), true, null));
-    for (const p of this.peers.values()) {
-      if (p.id === this.selfId) continue;
-      list.appendChild(this.personRow(p.displayName, false, p));
+    const hadFocus = list.contains(document.activeElement);
+
+    if (!list.childElementCount) {
+      list.innerHTML = (['queue', 'presenter', 'listener'] as const)
+        .map(
+          (k) =>
+            `<section class="roster-sec" data-sec="${k}"><h3><span class="sec-title"></span><span class="sec-count"></span></h3><div class="roster-rows"></div></section>`,
+        )
+        .join('') + '<div class="roster-foot"></div>';
+    }
+
+    const q = fold(this.rosterQuery.trim());
+    const all = [...this.peers.values()].filter((p) => !q || fold(p.displayName).includes(q));
+    const groups: Record<RosterKind, PeerPublic[]> = {
+      queue: all.filter((p) => p.handRaised).sort((a, b) => a.handRaisedAt - b.handRaisedAt),
+      presenter: all
+        .filter((p) => p.canSpeak)
+        .sort((a, b) => Number(b.role === 'host') - Number(a.role === 'host') || a.joinedAt - b.joinedAt),
+      listener: all
+        .filter((p) => !p.canSpeak && !p.handRaised)
+        .sort((a, b) => collator.compare(a.displayName, b.displayName)),
+    };
+    const listenerTotal = groups.listener.length;
+    if (!this.rosterExpanded) groups.listener = groups.listener.slice(0, LISTENER_PAGE);
+
+    const titles: Record<RosterKind, string> = {
+      queue: t('people.queue'),
+      presenter: t('people.presenters'),
+      listener: t('people.listeners'),
+    };
+    const speaking = new Set(this.speakerIds);
+    for (const kind of ['queue', 'presenter', 'listener'] as const) {
+      const sec = list.querySelector<HTMLElement>(`[data-sec="${kind}"]`)!;
+      const count = kind === 'listener' ? listenerTotal : groups[kind].length;
+      sec.hidden = count === 0;
+      sec.querySelector('.sec-title')!.textContent = titles[kind];
+      sec.querySelector('.sec-count')!.textContent = String(count);
+      this.syncRows(sec.querySelector<HTMLElement>('.roster-rows')!, kind, groups[kind], speaking);
+    }
+
+    const foot = list.querySelector<HTMLElement>('.roster-foot')!;
+    let footHtml = '';
+    if (!all.length && q) {
+      footHtml =
+        `<p class="panel-empty">${t('people.none', { q: esc(this.rosterQuery.trim()) })}</p>` +
+        `<button type="button" class="ghost compact" data-act="clear">${t('people.clear')}</button>`;
+    } else if (listenerTotal > groups.listener.length) {
+      footHtml = `<button type="button" class="ghost compact" data-act="all">${t('people.showAll', { n: String(listenerTotal) })}</button>`;
+    }
+    if (foot.dataset.html !== footHtml) {
+      foot.dataset.html = footHtml;
+      foot.innerHTML = footHtml;
+    }
+
+    // The row that held focus is gone (approved, dismissed): keep focus in the panel.
+    if (hadFocus && !list.contains(document.activeElement)) {
+      (list.querySelector<HTMLElement>('[data-act="approve"]') ?? $<HTMLInputElement>('#people-search')).focus();
     }
   }
 
-  private personRow(name: string, isSelf: boolean, p: PeerPublic | null): HTMLDivElement {
-    const row = document.createElement('div');
-    row.className = 'person';
-
-    let badges = '';
-    let actions = '';
-    if (p) {
-      badges = `<span class="role-badge ${p.role === 'host' ? 'host' : ''}">${p.role === 'host' ? t('role.host') : t('role.guest')}</span>`;
-      if (p.handRaised) badges += `<span class="hand-badge">${icon('hand', 12)} ${t('hand.waiting')}</span>`;
-      if (p.hasAudio) badges += `<span class="muted ico">${icon('mic', 14)}</span>`;
-      if (p.hasVideo) badges += `<span class="muted ico">${icon('video', 14)}</span>`;
-      if (p.hasScreen) badges += `<span class="muted ico">${icon('monitor', 14)}</span>`;
-
-      if (this.selfRole === 'host' && p.role === 'guest') {
-        if (!p.canSpeak) {
-          actions = `<div class="person-actions"><button class="approve" data-approve="${p.id}">${t('approve')}</button></div>`;
-        } else {
-          actions = `<div class="person-actions"><button class="revoke" data-revoke="${p.id}">${t('revoke')}</button></div>`;
-        }
-      }
-    } else {
-      badges = `<span class="role-badge host">${this.selfRole === 'host' ? t('role.host.self') : t('role.guest.self')}</span>`;
+  private syncRows(container: HTMLElement, kind: RosterKind, peers: PeerPublic[], speaking: Set<string>): void {
+    const rows = this.rosterRows[kind];
+    const wanted = new Set(peers.map((p) => p.id));
+    for (const [id, row] of rows) {
+      if (wanted.has(id)) continue;
+      row.remove();
+      rows.delete(id);
     }
-
-    row.innerHTML =
-      `<span class="person-avatar">${this.avatar(name)}</span>` +
-      `<span class="person-main"><span class="person-name" title="${esc(name)}">${esc(name)}</span>` +
-      `<span class="person-meta">${badges}</span></span>${actions}`;
-
-    row.querySelector('[data-approve]')?.addEventListener('click', (e) => {
-      this.approveSpeak((e.currentTarget as HTMLElement).dataset.approve!);
+    const isHost = this.selfRole === 'host';
+    peers.forEach((p, i) => {
+      let row = rows.get(p.id);
+      if (!row) {
+        row = document.createElement('div');
+        row.className = 'person';
+        row.dataset.id = p.id;
+        rows.set(p.id, row);
+      }
+      const self = p.id === this.selfId;
+      const sig = [kind, p.displayName, p.role, p.hasAudio, p.hasVideo, p.hasScreen, self, isHost].join('|');
+      if (row.dataset.sig !== sig) {
+        row.dataset.sig = sig;
+        row.innerHTML = this.rowHtml(kind, p, self, isHost);
+      }
+      if (kind === 'queue') row.querySelector('.q-num')!.textContent = String(i + 1);
+      row.classList.toggle('speaking', kind === 'presenter' && speaking.has(p.id));
+      if (container.children[i] !== row) container.insertBefore(row, container.children[i] ?? null);
     });
-    row.querySelector('[data-revoke]')?.addEventListener('click', (e) => {
-      this.revokeSpeak((e.currentTarget as HTMLElement).dataset.revoke!);
-    });
+  }
 
-    return row;
+  private rowHtml(kind: RosterKind, p: PeerPublic, self: boolean, isHost: boolean): string {
+    const name = esc(p.displayName);
+    let meta = '';
+    let actions = '';
+    if (kind === 'presenter') {
+      if (p.role === 'host') meta += `<span class="role-badge host">${t('role.host')}</span>`;
+      meta += `<span class="dev${p.hasAudio ? '' : ' off'}">${icon(p.hasAudio ? 'mic' : 'mic-off', 15)}</span>`;
+      meta += `<span class="dev${p.hasVideo ? '' : ' off'}">${icon(p.hasVideo ? 'video' : 'video-off', 15)}</span>`;
+      if (p.hasScreen) meta += `<span class="dev">${icon('monitor', 15)}</span>`;
+      if (isHost && p.role === 'guest') {
+        actions = `<button type="button" class="revoke" data-act="revoke" aria-label="${t('people.revoke', { name })}">${t('revoke')}</button>`;
+      }
+    } else if (kind === 'queue' && isHost) {
+      actions =
+        `<button type="button" class="approve" data-act="approve" aria-label="${t('people.grant', { name })}">${t('people.approve')}</button>` +
+        `<button type="button" class="ghost icon-only row-icon" data-act="dismiss" title="${t('people.dismiss')}" aria-label="${t('people.dismiss')}: ${name}">${icon('x', 16)}</button>`;
+    } else if (kind === 'listener' && isHost) {
+      const label = t('people.grant', { name });
+      actions = `<button type="button" class="ghost icon-only row-icon" data-act="approve" title="${label}" aria-label="${label}">${icon('mic', 16)}</button>`;
+    }
+    return (
+      // In the queue the position replaces the initial: the order is what the host needs.
+      (kind === 'queue'
+        ? '<span class="person-avatar q-num"></span>'
+        : `<span class="person-avatar tone-${toneOf(p.displayName)}">${esc(this.avatar(p.displayName))}</span>`) +
+      `<span class="person-main"><span class="person-name">${name}${self ? ` <span class="you-tag">(${t('you')})</span>` : ''}</span>` +
+      (meta ? `<span class="person-meta">${meta}</span>` : '') +
+      '</span>' +
+      (actions ? `<span class="person-actions">${actions}</span>` : '')
+    );
   }
 }
 

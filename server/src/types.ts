@@ -12,6 +12,9 @@ export interface PeerPublic {
   role: PeerRole;
   canSpeak: boolean;
   handRaised: boolean;
+  // ms epoch; 0 when the hand is down. Orders the raise-hand queue.
+  handRaisedAt: number;
+  joinedAt: number;
   hasAudio: boolean;
   hasVideo: boolean;
   hasScreen: boolean;

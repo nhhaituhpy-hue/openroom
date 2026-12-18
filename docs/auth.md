@@ -101,7 +101,9 @@ are never forwarded.
 |---|---|---|
 | `join` `{ role, token?, roomId?, inviteCode? }` | C→S | host joins with token+roomId; guest with inviteCode |
 | `raise-hand` | C→S | guest requests to speak |
-| `hand-raised` `{ peerId, displayName }` | S→C | broadcast when a guest raises hand |
+| `hand-raised` `{ peerId, displayName }` | S→C (hosts) | a guest asked to speak |
+| `lower-hand` `{ peerId? }` | C→S | guest withdraws the request; a host passes `peerId` to dismiss someone's |
+| `hand-lowered` | S→C (guest) | a host dismissed the guest's request |
 | `approve-speak` `{ peerId }` | C→S (host) | grant a guest `canSpeak` |
 | `speak-approved` | S→C (guest) | the guest may now produce media |
 | `revoke-speak` `{ peerId }` | C→S (host) | revoke + close the guest's producers |

@@ -17,6 +17,8 @@ export class Peer {
   public email: string;
   public canSpeak: boolean;
   public handRaised = false;
+  public handRaisedAt = 0;
+  public readonly joinedAt = Date.now();
 
   public rtpCapabilities: mediasoup.types.RtpCapabilities | null = null;
   public sendTransport: mediasoup.types.WebRtcTransport | null = null;
@@ -28,6 +30,8 @@ export class Peer {
   // Updated by the audioLevelObserver.
   public lastAudioLevel = -127;
   public lastVolumeAt = 0;
+  // Last time this peer was loud enough to count as speaking (0 = never).
+  public lastSpokeAt = 0;
 
   public closed = false;
 
@@ -67,6 +71,8 @@ export class Peer {
       role: this.role,
       canSpeak: this.canSpeak,
       handRaised: this.handRaised,
+      handRaisedAt: this.handRaisedAt,
+      joinedAt: this.joinedAt,
       hasAudio: !!this.audioProducer && !this.audioProducer.paused,
       hasVideo: !!this.videoProducer && !this.videoProducer.paused,
       hasScreen: !!this.screenProducer,

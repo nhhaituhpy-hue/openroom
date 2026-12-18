@@ -90,7 +90,7 @@ async function main() {
 
   // After approval, guest canSpeak should be true in the peers list broadcast.
   await new Promise((r) => setTimeout(r, 500));
-  // (verify via host's peersUpdated — check the guest's canSpeak flag)
+  // (verify via a fresh join — check the guest's canSpeak flag)
   const hostPeers = await new Promise((resolve) => {
     host.emit('chat', { text: 'ping' }); // noop; just ensure we can read
     // Instead, directly inspect: we already have peers list via another join
@@ -110,6 +110,63 @@ async function main() {
   host.emit('revoke-speak', { peerId: guest.id });
   const revoked = await guestRevoked;
   ok('guest got speak-revoked', !!revoked);
+
+  // --- Roster deltas: one event per change, never the whole roster -------
+  const seen = [];
+  host.onAny((ev) => seen.push(ev));
+  const updateFor = (socket, pred) =>
+    new Promise((resolve) => {
+      const t = setTimeout(() => {
+        socket.off('peerUpdated', onUpdate);
+        resolve(null);
+      }, 4000);
+      const onUpdate = (p) => {
+        if (!pred(p)) return;
+        clearTimeout(t);
+        socket.off('peerUpdated', onUpdate);
+        resolve(p);
+      };
+      socket.on('peerUpdated', onUpdate);
+    });
+
+  // A second guest must not be told about other people's requests.
+  const bystander = connect();
+  await new Promise((r) => bystander.on('connect', r));
+  await join(bystander, { inviteCode: INVITE, displayName: 'Người nghe', role: 'guest' });
+  let bystanderGotHand = false;
+  bystander.on('hand-raised', () => (bystanderGotHand = true));
+
+  let raised = updateFor(host, (p) => p.id === guest.id && p.handRaised);
+  let hostHand2 = waitFor(host, 'hand-raised');
+  guest.emit('raise-hand');
+  const up = await raised;
+  await hostHand2;
+  ok('raise-hand sends peerUpdated with a queue timestamp', !!up && up.handRaisedAt > 0, JSON.stringify(up));
+  ok('guests are not sent other guests’ hand-raised', bystanderGotHand === false);
+
+  // Guest takes the hand down again.
+  let lowered = updateFor(host, (p) => p.id === guest.id && !p.handRaised);
+  guest.emit('lower-hand', {});
+  const down = await lowered;
+  ok('guest can lower their own hand', !!down && down.handRaisedAt === 0, JSON.stringify(down));
+
+  // A guest cannot dismiss someone else's request; a host can.
+  raised = updateFor(host, (p) => p.id === guest.id && p.handRaised);
+  guest.emit('raise-hand');
+  await raised;
+  let wrongly = updateFor(host, (p) => p.id === guest.id && !p.handRaised);
+  bystander.emit('lower-hand', { peerId: guest.id });
+  const leaked = await Promise.race([wrongly, new Promise((r) => setTimeout(() => r('still-raised'), 1200))]);
+  ok('a guest cannot lower another guest’s hand', leaked === 'still-raised', JSON.stringify(leaked));
+
+  const told = waitFor(guest, 'hand-lowered');
+  lowered = updateFor(host, (p) => p.id === guest.id && !p.handRaised);
+  host.emit('lower-hand', { peerId: guest.id });
+  ok('host can dismiss a request', !!(await lowered));
+  ok('guest is told the request was dismissed', !!(await told));
+
+  ok('no full-roster broadcast', !seen.includes('peersUpdated'), seen.join(','));
+  bystander.close();
 
   const failCount = results.filter((r) => !r.pass).length;
   console.log(`\n${results.length - failCount}/${results.length} passed`);
