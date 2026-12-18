@@ -1,0 +1,52 @@
+# OpenRoom
+
+[English](README.md) · [Triển khai máy chủ](docs/deployment.md) · [Kết quả kiểm thử](docs/distributed-qa.md) · [Đóng góp](CONTRIBUTING.md)
+
+OpenRoom là phần mềm họp và dạy học trực tuyến chạy trên máy chủ của bạn. Giáo viên đăng nhập bằng mã gửi qua email, tạo phòng và gửi liên kết cho học viên. Học viên không cần tài khoản. Mọi người có thể nghe, xem, nhắn tin và giơ tay. Khi giáo viên duyệt, học viên tự bật mic hoặc camera.
+
+Khi nghỉ trưa hoặc học tiếp vào hôm sau, cả lớp dùng lại liên kết cũ. Thao tác **Tạm nghỉ** dừng đồng hồ, ghi hình và kết nối âm thanh, hình ảnh. Giờ hẹn hiển thị theo múi giờ của từng người. Chỉ chủ phòng mới có thể tiếp tục buổi học. Mic và camera không tự bật lại.
+
+## Dùng thử trên một máy tính
+
+Cần Git, Docker Engine 28 trở lên có Compose và trình duyệt Chrome hoặc Chromium. Bản thử dùng container Linux, không cần tên miền hay tài khoản gửi email.
+
+```sh
+git clone https://github.com/nhhaituhpy-hue/openroom.git
+cd openroom
+docker compose -f compose.demo.yaml up -d --build --wait
+```
+
+**Chỉ dùng trên máy cá nhân đáng tin cậy.** Bản thử giới hạn tám người, dùng vùng dữ liệu riêng và chỉ mở cổng trên `127.0.0.1`. API trả thẳng mã đăng nhập và máy chủ ghi mã vào nhật ký. Không công khai bản này qua proxy hay đường hầm mạng.
+
+1. Vào [trang thiết lập](http://127.0.0.1:8080/admin), chọn **VI**. Dùng email `teacher@example.test`, tên miền cho phép `example.test`, để trống phần cấu hình gửi email. Chọn **Lưu & hoàn tất**. Nếu đã thiết lập, bỏ qua bước này và dùng tài khoản ban đầu.
+2. Mở [Host (Giáo viên)](http://127.0.0.1:8080/?tab=host), nhập email trên và bấm **Gửi mã OTP**. Chạy lệnh sau trong thư mục dự án:
+
+   ```sh
+   docker compose -f compose.demo.yaml logs --tail=20 server
+   ```
+
+   Nhập mã sáu chữ số mới nhất của địa chỉ đó. Bản thử không gửi thư thật nên có thể xuất hiện cảnh báo gửi email.
+3. Chọn **Cuộc họp mới**, bật camera và sao chép liên kết mời. Mở cửa sổ ẩn danh trên **cùng máy**, dán liên kết, nhập tên học viên rồi vào phòng. Nên dùng tai nghe để tránh tiếng vọng.
+4. Học viên bấm **Xin phát biểu**. Giáo viên mở **Mọi người** và bấm **Duyệt**. Học viên tự bật mic. Thử **Tạm nghỉ** rồi **Tiếp tục họp**.
+
+Kiểm tra [tình trạng máy chủ](http://127.0.0.1:8080/health). Để dừng bản thử mà vẫn giữ dữ liệu:
+
+```sh
+docker compose -f compose.demo.yaml down
+```
+
+## Khi mời người ở nơi khác
+
+Dùng [hướng dẫn triển khai](docs/deployment.md) và tệp `docker-compose.yml` riêng, không dùng bản thử. Cần HTTPS, địa chỉ IP mà người tham gia truy cập được, cổng WebRTC cho cả UDP và TCP, cùng cấu hình Resend. Hoàn tất thiết lập quản trị trước khi cho phép truy cập công khai. Kiểm tra mic và camera từ mạng khác, không chỉ kiểm tra trang đăng nhập.
+
+Máy chủ lưu cấu hình, phiên đăng nhập và lịch sử phòng trong tệp JSON. Bản ghi lưu trên đĩa và có thể sao chép sang Google Drive nếu quản trị viên kết nối dịch vụ. WebRTC mã hóa đường truyền đến máy chủ trung chuyển, không mã hóa đầu cuối giữa những người tham gia. Chỉ gửi liên kết mời cho người được phép vào phòng.
+
+## Quy mô và giới hạn
+
+Trong [thử nghiệm 31 trình duyệt](docs/distributed-qa.md), cả 30 khách nhận được tiếng và hình của chủ phòng. Khi tất cả cùng phát, máy khách đạt 100% CPU và tín hiệu âm thanh đo được không đều. Khi chỉ ba người phát biểu, kết quả ổn định hơn. Đây là thử nghiệm dùng thiết bị ảo, không phải số người dùng thực tế.
+
+Mặc định, mỗi người nhận tối đa ba nguồn tiếng và sáu camera, cộng với màn hình chia sẻ. `MAX_PEERS_PER_ROOM=500` là giới hạn cấu hình, không phải cam kết tải. Hãy [đo trên máy chủ của bạn](docs/load-testing.md) trước khi tổ chức lớp đông người.
+
+- [Hướng dẫn buổi học đầu tiên](docs/getting-started.md) · [Phân quyền](docs/auth.md) · [Phòng học nhiều ngày](docs/long-sessions.md)
+- [Ghi hình](docs/recording.md) · [Khắc phục sự cố](SUPPORT.md) · [Báo lỗi bảo mật riêng tư](SECURITY.md)
+- [Giấy phép MIT](LICENSE) · [Ưu tiên phát triển](ROADMAP.md) · [Lịch sử thay đổi](CHANGELOG.md)

@@ -1,0 +1,32 @@
+# Standalone trial for one trusted machine. Never expose this OTP mode to a network.
+name: openroom-demo
+services:
+  server:
+    build: ./server
+    environment:
+      LOG_OTP: "1"
+      ANNOUNCED_IP: "127.0.0.1"
+      MEDIA_WORKERS: "1"
+      MAX_PEERS_PER_ROOM: "8"
+      RTC_MIN_PORT: "52100"
+      RTC_MAX_PORT: "52131"
+      DATA_DIR: /app/data
+    ports:
+      - "127.0.0.1:52100-52131:52100-52131/udp"
+      - "127.0.0.1:52100-52131:52100-52131/tcp"
+    volumes:
+      - demo-data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  client:
+    build: ./client
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      server:
+        condition: service_healthy
+volumes:
+  demo-data:

@@ -1,0 +1,15 @@
+name: Feature or documentation request
+description: Describe a task that is hard to complete in OpenRoom.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Who is trying to do what?
+      description: Tell us the workflow, the obstacle and any workaround. Do not share private meeting details.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a good result look like?
+      description: Include an example or a way to test it. English or Vietnamese is welcome.

@@ -1,74 +1,25 @@
 # Capacity planning
 
-Reference numbers for sizing a VPS/bare-metal box. All figures are per-server and assume `FORWARD_POLICY=active-speakers` (the default), Opus audio, and simulcast video.
+Estimate from the number of publishers and the media each viewer actually receives. Room size alone does not determine server load. The [31-browser report](distributed-qa.md) is a measurement; the numbers below are examples for planning.
 
-## Per-participant baseline
+## Network
 
-| Stream | Bitrate (typical) | Notes |
-|---|---|---|
-| Audio (Opus) | ~40 kbps | Up/down |
-| Video — low layer | ~100 kbps | simulcast layer 1 |
-| Video — mid layer | ~300 kbps | simulcast layer 2 |
-| Video — high layer | ~900 kbps | simulcast layer 3 |
-| Screen share | ~1.5–3 Mbps | presentation |
+For a first approximation, multiply the number of viewers by the sum of the forwarded track bitrates per viewer. Include each screen share separately. Add margin for retransmissions, protocol overhead, signaling and other rooms.
 
-## Server bandwidth
+| Example mix per viewer | Assumed media per viewer | 100 viewers, before overhead |
+| --- | ---: | ---: |
+| One 40 kbps voice and one 900 kbps camera | 0.94 Mbps | 94 Mbps |
+| Same mix plus a 3 Mbps screen | 3.94 Mbps | 394 Mbps |
+| Three 40 kbps voices, six 900 kbps cameras and a 3 Mbps screen | 8.52 Mbps | 852 Mbps |
 
-### Ingress (participants → server)
+These assumptions are deliberately explicit. A thumbnail can consume much less; screen content and network adaptation change the rate. For ingress, measure each sender's actual layers rather than multiplying the top layer by all participants. Listeners do not publish audio or video.
 
-Worst case (everyone publishing the full simulcast set):
+## Worker, ports and storage
 
-`500 × (40 kbps + 100 + 300 + 900 kbps) ≈ 670 Mbps`
+One room uses one mediasoup worker. Extra workers can distribute separate rooms, not partition a single meeting. Measure per-core load, total resident memory, network saturation, packet loss and device CPU at the same time. A busy guest machine can make a healthy server look slow.
 
-In practice most participants send 1–2 layers at a time, so plan **~500 Mbps** ingress.
+A guest needs a receive transport, and a publisher can also need a send transport. Allow at least two port numbers per potential participant plus headroom across rooms, with both UDP and TCP permitted. Keep the published range manageable and check for collisions.
 
-### Egress (server → participants) — the dominant cost
+For recordings, measure the size of all parts of a representative lesson and multiply by the number of lessons retained. Budget separately for backups and exports. The server refuses new uploads below 512 MiB free; it does not enforce a retention schedule.
 
-With the default policy (3 audio + 6 video + 1 screen per viewer):
-
-`(3 × 40) + (6 × 900) + 3000 ≈ 8.5 Mbps per viewer`
-
-| Room size | Total egress (3+6+screen) | Egress, webinar mode (1 audio + 2 video + screen) |
-|---|---|---|
-| 50 | ~425 Mbps | ~180 Mbps |
-| 100 | ~850 Mbps | ~360 Mbps |
-| 250 | ~2.1 Gbps | ~900 Mbps |
-| 500 | ~4.25 Gbps | ~1.8 Gbps |
-
-**Conclusion:** 500 simultaneous viewers is a *bandwidth* problem, not a CPU problem. Webinar/lecture configuration fits on a 1 Gbps box; a 500-person "everyone can talk in HD" room needs multi-gigabit or a lower video tier.
-
-## CPU
-
-Mediasoup is C++ and handles RTP switching efficiently. Rough guidance:
-
-| Concurrent participants | vCPU |
-|---|---|
-| ≤ 50 | 2–4 |
-| 100 | 4–8 |
-| 250 | 8–16 |
-| 500 | 16–32 |
-
-## RAM
-
-Mediasoup memory per participant is modest (tens of MB with transport/producer buffers). 500 participants run comfortably in **16–32 GB**; allocate 32–64 GB for headroom and OS page cache.
-
-## Ports
-
-Each participant needs **one UDP + one TCP port** in the RTC range:
-
-- `RTC_MAX_PORT − RTC_MIN_PORT + 1 ≥ 2 × MAX_PEERS_PER_ROOM` (plus margin).
-- Default `40000–49999` (10 000 ports) supports 500 participants with room to spare.
-
-## Disk
-
-Negligible (source + Docker images ≈ a few hundred MB). No recording is built in.
-
-## Quick reference table
-
-| Target | vCPU | RAM | Network | RTC ports | Example |
-|---|---|---|---|---|---|
-| 25 | 2 | 4 GB | 100 Mbps | 40000–40100 | DigitalOcean basic |
-| 100 | 8 | 16 GB | 1 Gbps | 40000–40500 | mid VPS |
-| 250 | 16 | 32 GB | 1–2 Gbps | 40000–41000 | bare metal |
-| 500 (webinar) | 16–32 | 32–64 GB | 1 Gbps | 40000–42000 | large dedicated box |
-| 500 (full duplex) | 32 | 64 GB | 5 Gbps | 40000–49999 | multi-Gbps dedicated |
+See [deployment](deployment.md), [scale testing](scaling-500.md) and [recordings](recording.md).

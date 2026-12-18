@@ -1,33 +1,12 @@
-# Recording, analytics & cloud storage
+# Recording and storage
 
-OpenRoom tracks every meeting, lets hosts record sessions, and can export
-recordings to Google Drive.
+## Record a session
 
-## Session tracking (theo dõi)
+Ask for consent first. In a browser that supports MediaRecorder with WebM, a host can select **Record**, then **Stop**. Keep the tab open until saving finishes. A break, disconnect or departure ends recording. After a break, restart it explicitly.
 
-Every room you create is recorded as a **meeting session**: when it started,
-who joined (and when), the peak number of simultaneous participants, total
-joins, and the distinct participant names. This powers the admin dashboard's
-**Statistics** and **Session history** views.
+The host browser composites available video and mixes its microphone with the remote audio tracks it receives. This is not a separate capture of every participant. The recorder prefers VP8 and Opus. It makes independently playable, numbered WebM parts at roughly two minutes or 12 MiB, whichever comes first. Browser scheduling can change the exact boundaries.
 
-- The tracking is automatic — nothing to configure.
-- Events are persisted in `data/openroom.json` (mounted as a volume).
-
-## Recording (ghi hình)
-
-The **host** can record a meeting directly from the meeting screen:
-
-1. Join as host.
-2. Click **● Record** in the control bar.
-3. Click **■ Stop** when done.
-
-The client composites every video tile into a grid + mixes all audio, encodes
-it as WebM (VP9/Opus), and uploads it to the server. Recordings land in
-`data/recordings/` and appear in the admin **Recordings** section, where you
-can **download** or **delete** them.
-
-> Recordings are saved on the server's disk — size them into your
-> capacity planning (a 1-hour, 6-tile WebM is roughly 100–300 MB).
+The server stores parts under `data/recordings/` by default. Only admins can list, download or delete saved parts via the API. Low disk space, a slow upload, or a closed browser can interrupt a run. If the page offers a local file, download it before leaving. An unconfirmed response does not prove the server failed to store that part. Check before retrying. See [long sessions](long-sessions.md).
 
 ## Google Drive export
 
@@ -62,18 +41,8 @@ Server-to-server; recordings go to a shared folder:
 3. In `/admin` → Config → Edit, paste the **folder ID** and the full **service
    account JSON** → Save.
 
-Either way, every recording is also copied to Drive (the file's Drive ID is
-shown with a `Drive ✓` badge). If the export fails, the recording is still
-kept on the server and the failure is logged — exports are best-effort.
+A configured export is attempted separately for each part. Check both the Drive badge and the destination account; permissions and quotas can prevent export. A failed export does not delete the local file. Deleting the local copy does not remove a Drive copy. Credentials and refresh tokens need the same protection as recordings.
 
-> **OneDrive**: the upload path is a single module (`server/src/drive.ts`);
-> adding a Microsoft Graph provider there is straightforward if you need it.
+## What the statistics mean
 
-## Analytics (thống kê)
-
-The admin **Statistics** section shows:
-
-- **Total sessions**, **total joins**, and **total meeting minutes**.
-- A daily chart of sessions (blue) and joins (purple) for the last 14 days.
-
-The underlying endpoint is `GET /api/admin/analytics?days=N` (1–90 days).
+`GET /api/admin/analytics?days=N` groups rooms by their creation date, not the date of each later visit. A room can have multiple sittings. Active minutes exclude breaks and time without a host. Total joins include reconnects. Display names are not verified identities; the bounded event history is not an attendance register.
