@@ -1,0 +1,100 @@
+# Architecture
+
+OpenRoom is a two-part system: a **signaling + SFU server** (Node.js, mediasoup) and a **web client** (browser, `mediasoup-client`). Signaling and media are cleanly separated.
+
+```
+                        ┌─────────────────────────────────────────┐
+                        │              VPS / bare metal           │
+                        │                                         │
+ Browser ──HTTP────────▶│  nginx (client container)               │
+   │                    │    ├─ static files (SPA)                │
+   │  WebSocket (socket.io)  └─ /socket.io ──proxy──▶ Node server │
+   │                    │                             │          │
+   └─────WebRTC────────▶│  mediasoup workers           │          │
+      (SRTP/UDP/TCP)    │   ├─ worker 1 (routers)       │          │
+        on 40000–49999  │   ├─ worker 2 …               │          │
+                        │   └─ worker N                 │          │
+                        └─────────────────────────────────────────┘
+```
+
+- **Signaling** (socket.io): room join/leave, WebRTC transport setup, producer/consumer lifecycle, chat, presence.
+- **Media** (WebRTC/SRTP): flows directly between the browser and mediasoup, **not** through the Node signaling server or nginx. This is why the RTC port range must be open on the firewall.
+
+## Server components
+
+```
+server/src/
+├── index.ts                 # HTTP server, /health, /debug, wiring
+├── config.ts                # env-driven configuration + media codecs
+├── signaling/
+│   └── signalingServer.ts   # socket.io protocol
+└── sfu/
+    ├── SfuManager.ts        # worker pool + room registry (round-robin)
+    ├── Room.ts              # one mediasoup Router + forwarding logic
+    └── Peer.ts              # one participant's transports/producers/consumers
+```
+
+### Worker pool & rooms
+
+- `SfuManager` creates one mediasoup **worker** per CPU core (configurable via `MEDIA_WORKERS`).
+- Each **room** lives on exactly one worker (assigned round-robin) and owns one **Router**. A room and its 500 participants therefore exercise a single worker — size that worker's host accordingly (see [scaling-500.md](scaling-500.md)).
+- Empty rooms are closed after a 30 s grace period.
+
+### Forwarding strategy (the 500-user mechanism)
+
+A naive SFU forwards every producer to every peer: 500 people = 500 × 499 ≈ 250 000 streams — impossible.
+
+OpenRoom instead does **selective forwarding**:
+
+1. Every participant publishes one **audio** producer (mic) and one **video** producer (webcam, simulcast), plus optionally a **screen** producer.
+2. An `audioLevelObserver` (interval 400 ms, threshold `AUDIO_LEVEL_THRESHOLD`) measures each mic's volume; a short **hold** (`SPEAKER_HOLD_MS`) prevents speaker flapping.
+3. `getSpeakers()` returns participants sorted by loudness (above threshold, or within the hold window).
+4. On every recompute (throttled to 150 ms), each peer gets consumers for:
+   - **audio** of the top `ACTIVE_SPEAKER_AUDIO_COUNT` speakers (default 3),
+   - **video** of the top `ACTIVE_SPEAKER_VIDEO_COUNT` speakers (default 6),
+   - **screen** of every sharer.
+   - The peer's *own* audio/video is never consumed (they see/hear themselves locally).
+5. Consumers are diffed and created/closed incrementally, so a speaker change only touches a few streams.
+
+With `FORWARD_POLICY=all` this collapses to "everyone gets everyone" (mesh-like) — correct but only safe for small rooms (≤ ~12).
+
+### Active speaker & dominant speaker
+
+- `activeSpeakerObserver` picks the single **dominant speaker** (relayed to clients to highlight the tile).
+- `audioLevelObserver` drives the top-N ranking used for actual forwarding.
+
+## Signaling protocol
+
+socket.io events. Request/response pairs use socket.io acknowledgement callbacks (`(resp) => …`).
+
+| Direction | Event | Payload → Ack |
+|---|---|---|
+| C→S | `join` | `{ roomId, displayName, password? }` → `{ ok, selfId, peers[], routerRtpCapabilities, forwardPolicy, activeSpeakerVideoCount }` or `{ error }` |
+| C→S | `createTransport` | `{ direction: 'send'\|'recv', rtpCapabilities? }` → `{ ok, id, iceParameters, iceCandidates, dtlsParameters, sctpParameters }` |
+| C→S | `connectTransport` | `{ transportId, dtlsParameters }` → `{ ok }` |
+| C→S | `produce` | `{ transportId, kind, rtpParameters, appData }` → `{ ok, id }` |
+| C→S | `pauseProducer` / `resumeProducer` | `{ producerId }` |
+| C→S | `closeProducer` | `{ producerId }` |
+| C→S | `setPreferredLayers` | `{ consumerId, spatialLayer, temporalLayer }` |
+| C→S | `requestConsumerKeyframe` | `{ consumerId }` |
+| C→S | `chat` | `{ text }` |
+| C→S | `leave` | — |
+| S→C | `newConsumer` | `{ consumerId, producerId, kind, rtpParameters, peerId, appData, producerPaused }` |
+| S→C | `consumerClosed` / `consumerPaused` / `consumerResumed` | `{ consumerId }` |
+| S→C | `producerClosed` | `{ peerId, producerId }` |
+| S→C | `peerJoined` / `peerLeft` | `PeerPublic` / `peerId` |
+| S→C | `peersUpdated` | `PeerPublic[]` |
+| S→C | `speakers` | `{ peerIds: string[] }` (ordered, top-N) |
+| S→C | `dominantSpeaker` | `{ peerId: string\|null }` |
+| S→C | `chat` | `{ peerId, displayName, text, ts }` |
+
+`PeerPublic = { id, displayName, hasAudio, hasVideo, hasScreen }`.
+
+## Media codecs
+
+`VP9` (SVC-capable), `VP8` (simulcast), `H264` (compatibility), and `audio/opus`. Simulcast is enabled on webcam producers (3 spatial layers), which lets the SFU send a low-res layer to thumbnail tiles and full-res to the active speaker — the bandwidth saver that pairs with active-speaker forwarding.
+
+## Monitoring
+
+- `GET /health` → `{ ok, workers, rooms, maxPeersPerRoom, forwardPolicy }`
+- `GET /debug` → per-room dump: each peer's transport DTLS/ICE state, producers (with RTP byte counts), and consumers. Useful for diagnosing "no media" issues (e.g. a peer stuck in `dtls: new`).

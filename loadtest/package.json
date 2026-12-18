@@ -1,0 +1,13 @@
+{
+  "name": "openroom-loadtest",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Signaling-level load test for OpenRoom (join + transport creation, no real media).",
+  "scripts": {
+    "loadtest": "node signaling-load.mjs"
+  },
+  "dependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}
