@@ -7,7 +7,7 @@ OpenRoom is a two-part system: a **signaling + SFU server** (Node.js, mediasoup)
                         │              VPS / bare metal           │
                         │                                         │
  Browser ──HTTP────────▶│  nginx (client container)               │
-   │                    │    ├─ static files (SPA)                │
+   │                    │    ├─ static web pages                  │
    │  WebSocket (socket.io)  └─ /socket.io ──proxy──▶ Node server │
    │                    │                             │          │
    └─────WebRTC────────▶│  mediasoup workers           │          │
@@ -37,23 +37,23 @@ server/src/
 ### Worker pool & rooms
 
 - `SfuManager` creates one mediasoup **worker** per CPU core (configurable via `MEDIA_WORKERS`).
-- Each **room** lives on exactly one worker (assigned round-robin) and owns one **Router**. A room and its 500 participants therefore exercise a single worker — size that worker's host accordingly (see [scaling-500.md](scaling-500.md)).
-- Empty rooms are closed after a 30 s grace period.
+- Each **room** lives on exactly one worker (assigned round-robin) and owns one **Router**. All participants in that room therefore exercise a single worker — size that worker's host accordingly (see [scaling-500.md](scaling-500.md)).
+- An empty in-memory router closes after a 30-second grace period. The stored room and invite remain until deletion.
 
-### Forwarding strategy (the 500-user mechanism)
+### Forwarding strategy
 
 A naive SFU forwards every producer to every peer: 500 people = 500 × 499 ≈ 250 000 streams — impossible.
 
 OpenRoom instead does **selective forwarding**:
 
-1. Every participant publishes one **audio** producer (mic) and one **video** producer (webcam, simulcast), plus optionally a **screen** producer.
+1. A host or approved guest may publish microphone, camera and screen producers. Listeners do not publish media.
 2. An `audioLevelObserver` (interval 400 ms, threshold `AUDIO_LEVEL_THRESHOLD`) measures each mic's volume; a short **hold** (`SPEAKER_HOLD_MS`) prevents speaker flapping.
 3. `getSpeakers()` returns participants sorted by loudness (above threshold, or within the hold window).
 4. On every recompute (throttled to 150 ms), each peer gets consumers for:
    - **audio** of the top `ACTIVE_SPEAKER_AUDIO_COUNT` speakers (default 3),
-   - **video** of the top `ACTIVE_SPEAKER_VIDEO_COUNT` speakers (default 6),
+   - **video** of the sticky camera stage (default 6; see below),
    - **screen** of every sharer.
-   - The peer's *own* audio/video is never consumed (they see/hear themselves locally).
+   - The peer's *own* audio/video is never consumed (they see a local video preview).
 5. Consumers are diffed and created/closed incrementally, so a speaker change only touches a few streams.
 
 With `FORWARD_POLICY=all` this collapses to "everyone gets everyone" (mesh-like) — correct but only safe for small rooms (≤ ~12).
@@ -69,7 +69,7 @@ socket.io events. Request/response pairs use socket.io acknowledgement callbacks
 
 | Direction | Event | Payload → Ack |
 |---|---|---|
-| C→S | `join` | `{ roomId, displayName, password? }` → `{ ok, selfId, peers[], routerRtpCapabilities, forwardPolicy, activeSpeakerVideoCount }` or `{ error }` |
+| C→S | `join` | Guest: `{ inviteCode, displayName }`; host: `{ role: "host", token, roomId, displayName }`. Ack includes role, peers, clock and router capabilities, or an error. |
 | C→S | `createTransport` | `{ direction: 'send'\|'recv', rtpCapabilities? }` → `{ ok, id, iceParameters, iceCandidates, dtlsParameters, sctpParameters }` |
 | C→S | `connectTransport` | `{ transportId, dtlsParameters }` → `{ ok }` |
 | C→S | `produce` | `{ transportId, kind, rtpParameters, appData }` → `{ ok, id }` |
@@ -78,6 +78,8 @@ socket.io events. Request/response pairs use socket.io acknowledgement callbacks
 | C→S | `setPreferredLayers` | `{ consumerId, spatialLayer, temporalLayer }` |
 | C→S | `requestConsumerKeyframe` | `{ consumerId }` |
 | C→S | `chat` | `{ text }` |
+| C→S | `meeting:pause` / `meeting:resume` | Host only. Pause accepts `{ until }` in epoch milliseconds or `null`. |
+| S→C | `meeting:state` | Authoritative room clock, including any active break. |
 | C→S | `leave` | — |
 | S→C | `newConsumer` | `{ consumerId, producerId, kind, rtpParameters, peerId, appData, producerPaused }` |
 | S→C | `consumerClosed` / `consumerPaused` / `consumerResumed` | `{ consumerId }` |
@@ -88,7 +90,7 @@ socket.io events. Request/response pairs use socket.io acknowledgement callbacks
 | S→C | `dominantSpeaker` | `{ peerId: string\|null }` |
 | S→C | `chat` | `{ peerId, displayName, text, ts }` |
 
-`PeerPublic = { id, displayName, hasAudio, hasVideo, hasScreen }`.
+See [Peer.publicInfo](../server/src/sfu/Peer.ts) for the roster fields and [auth](auth.md) for moderation events.
 
 ## Media codecs
 
@@ -97,12 +99,12 @@ socket.io events. Request/response pairs use socket.io acknowledgement callbacks
 ## Monitoring
 
 - `GET /health` → `{ ok, workers, rooms, maxPeersPerRoom, forwardPolicy }`
-- `GET /debug` → per-room dump: each peer's transport DTLS/ICE state, producers (with RTP byte counts), and consumers. Useful for diagnosing "no media" issues (e.g. a peer stuck in `dtls: new`).
+- `GET /debug` (private Node endpoint, not an nginx route) → per-room dump: each peer's transport DTLS/ICE state, producers (with RTP byte counts), and consumers. Useful for diagnosing "no media" issues (e.g. a peer stuck in `dtls: new`).
 
 ## Stage and roster at scale
 
 - **Who gets a tile.** Only people who may speak (hosts and approved guests) and
-  shared screens. Listeners appear in the roster, so a 500-person class still
+  shared screens. Listeners appear in the roster, so a large class still
   renders a handful of tiles.
 - **Which cameras are forwarded.** `Room.updateStage` keeps up to
   `ACTIVE_SPEAKER_VIDEO_COUNT` cameras on a sticky "stage": a camera stays while

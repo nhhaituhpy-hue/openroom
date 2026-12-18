@@ -1,55 +1,37 @@
-# Load testing
+# Verify a meeting
 
-Two complementary tests are included, plus guidance for full-media benchmarking.
+Use infrastructure and test accounts you control. Never point the scripts at a live class. Signaling, media transfer and intelligibility are separate checks.
 
-## 1. Signaling load test (included)
+## Local integration test
 
-`loadtest/signaling-load.mjs` simulates N clients that connect over socket.io, join a room, and create send + receive WebRTC transports. It exercises signaling, room management, and mediasoup transport allocation — but **not** real audio/video RTP.
-
-```bash
-cd loadtest
-npm install
-
-# Start the server first (see README), then:
-URL=http://127.0.0.1:3000 ROOM=loadtest CLIENTS=500 node signaling-load.mjs
-```
-
-Example output (500 clients, one room, this project's CI):
-
-```
-finished in 4130 ms
-  ok     : 500
-  fail   : 0
-  rate   : 121.1 joins/sec
-  latency: p50=3489ms p95=4099ms max=4113ms
-```
-
-### What the latency means
-
-A **simultaneous burst** of 500 joins serializes on the single room's worker — hence p50 ≈ 3.5 s in the worst-case burst. Real-world joins are spread out and feel instant. To smooth bursts, rate-limit `/socket.io` at the reverse proxy (see [deployment.md](deployment.md)) or stagger clients.
-
-## 2. Speaker-logic unit test (included)
-
-`server/test/speaker-logic.mjs` tests the active-speaker ranking + hold logic directly (no browser needed, since headless browsers cannot produce real audio RTP):
+From the repository root, use Node.js 22, npm, Bash and curl. Start with port 3000 free and no provider credentials in the environment. This test starts its own loopback server and initializes its own throwaway data directory. It does not use the Docker demo. Development login codes are sensitive even in logs.
 
 ```bash
-cd server
-npm run build
-node test/speaker-logic.mjs
+(cd server && npm ci && npm run build && npm test)
+(cd loadtest && npm ci)
+(
+  set -eu
+  unset RESEND_API_KEY DEBUG
+  scratch=$(mktemp -d)
+  export DATA_DIR="$scratch" HOST=127.0.0.1 PORT=3000 ANNOUNCED_IP=127.0.0.1 LOG_OTP=1 MEDIA_WORKERS=1
+  node server/dist/index.js >"$DATA_DIR/server.log" 2>&1 &
+  pid=$!
+  trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true; rm -rf -- "$scratch"' EXIT
+  curl -fsS --retry 12 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/health
+  kill -0 "$pid"
+  curl -fsS -H 'Content-Type: application/json' --data '{"adminEmail":"review@example.test","allowedDomains":["example.test"]}' http://127.0.0.1:3000/api/admin/setup
+  node loadtest/break-flow.mjs
+)
 ```
 
-## 3. Full-media benchmark (guide)
+This checks guest permissions, break transitions, late joins and transport gates. It does not send camera or microphone media. Server tests also cover the stage, clock recovery and reconnect behavior.
 
-Signaling tests can't measure RTP throughput. For real media capacity, benchmark with headless browsers under CPU/bandwidth load:
+## Browser procedure
 
-1. **Headless Chrome pool** (e.g. Playwright) with `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream` so each instance publishes synthetic video/audio without hardware.
-2. Point N instances at the same room and measure:
-   - server egress/ingress (`ifstat`/`nload`), CPU (`htop`), and mediasoup stats via `GET /debug` (producer byte counts).
-   - per-viewer received bitrate and freeze/quality via `getStats()`.
-3. Ramp 50 → 100 → 250 → 500 and confirm the server egress matches the [capacity model](capacity-planning.md).
+1. Follow [the two-window guide](getting-started.md). Verify actual playback in both directions, then revoke and reapprove the guest. For fake inputs, use moving video and sustained audio above the speaking threshold.
+2. Repeat with one host and more guest profiles on separate machines. Start with one speaker, then three, then more. Record the client CPU, browser version, transport path, number of publishers and receivers, and sampling interval. Stop if clients saturate.
+3. Compare `getStats()` twice for the **same SSRC and stats ID**. Check outbound packet growth and frames encoded; confirm inbound audio energy, samples and decoded frames. New or retired consumers invalidate a simple subtraction of aggregate counters. A play icon alone is not evidence of sound.
+4. Pause and resume; verify the roster, zero transports during break, the frozen clock and explicit device restart. Test a reload and a server restart separately.
+5. Use the private server endpoint `/debug` only on a trusted test instance. Check ICE, DTLS and producer packet counts. A transport may be `new` until the first producer or consumer exists. Keep raw dumps private.
 
-A lighter single-machine smoke test: two browser tabs with fake devices joining the same room and confirming each renders the other's video (this is how the project's own E2E verification confirms the relay path).
-
-## Interpreting `GET /debug`
-
-`curl http://localhost:3000/debug` dumps every room: per peer, the send/recv transport `dtls`/`ice` state, and each producer's RTP byte count. A producer with `stats: null` is not sending RTP (usually a client-side capture problem); a peer stuck at `dtls: new` never completed its DTLS handshake (usually ICE/`ANNOUNCED_IP`/firewall).
+[Measured results and limitations](distributed-qa.md) · [Test programs](../loadtest/README.md)

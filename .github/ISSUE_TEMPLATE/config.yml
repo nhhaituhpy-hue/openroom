@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/nhhaituhpy-hue/openroom/security/advisories/new
+    about: Keep vulnerabilities, credentials and participant data out of public issues.
+  - name: Setup and troubleshooting
+    url: https://github.com/nhhaituhpy-hue/openroom/blob/main/SUPPORT.md
+    about: Check common setup, login and WebRTC problems first.
