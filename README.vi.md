@@ -1,6 +1,6 @@
 # OpenRoom
 
-**v1.0.0-beta.1** · [Video hướng dẫn](site/walkthrough.mp4) · [Góp ý bản thử](https://github.com/nhhaituhpy-hue/openroom/issues/3)
+**v1.0.0-beta.1** · [Lộ trình phát triển](ROADMAP.md#vi) · [Video hướng dẫn](site/walkthrough.mp4) · [Góp ý bản thử](https://github.com/nhhaituhpy-hue/openroom/issues/3)
 
 [English](README.md) · [Triển khai máy chủ](docs/deployment.md) · [Kết quả kiểm thử](docs/distributed-qa.md) · [Đóng góp](CONTRIBUTING.md)
 
@@ -51,4 +51,4 @@ Mặc định, mỗi người nhận tối đa ba nguồn tiếng và sáu camer
 
 - [Hướng dẫn buổi học đầu tiên](docs/getting-started.md) · [Phân quyền](docs/auth.md) · [Phòng học nhiều ngày](docs/long-sessions.md)
 - [Ghi hình](docs/recording.md) · [Khắc phục sự cố](SUPPORT.md) · [Báo lỗi bảo mật riêng tư](SECURITY.md)
-- [Giấy phép MIT](LICENSE) · [Ưu tiên phát triển](ROADMAP.md) · [Lịch sử thay đổi](CHANGELOG.md)
+- [Giấy phép MIT](LICENSE) · [Ưu tiên phát triển](ROADMAP.md#vi) · [Lịch sử thay đổi](CHANGELOG.md)

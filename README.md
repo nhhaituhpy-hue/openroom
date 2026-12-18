@@ -1,6 +1,6 @@
 # OpenRoom
 
-**v1.0.0-beta.1** · [Watch the walkthrough](site/walkthrough.mp4) · [Join the beta test](https://github.com/nhhaituhpy-hue/openroom/issues/3)
+**v1.0.0-beta.1** · [Roadmap](ROADMAP.md) · [Watch the walkthrough](site/walkthrough.mp4) · [Join the beta test](https://github.com/nhhaituhpy-hue/openroom/issues/3)
 
 [Tiếng Việt](README.vi.md) · [Run locally](#try-it-on-one-computer) · [Deploy](docs/deployment.md) · [Test results](docs/distributed-qa.md) · [Contribute](CONTRIBUTING.md)
 
