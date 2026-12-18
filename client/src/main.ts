@@ -75,6 +75,16 @@ class App {
   private camOff = false;
   private sharing = false;
 
+  private recording = false;
+  private recorder: MediaRecorder | null = null;
+  private recChunks: Blob[] = [];
+  private recCanvas: HTMLCanvasElement | null = null;
+  private recInterval: number | null = null;
+  private recAudioCtx: AudioContext | null = null;
+  private recVideos = new Map<string, HTMLVideoElement>();
+  private recStatus: 'idle' | 'recording' | 'saving' | 'saved' | 'failed' = 'idle';
+  private recStatusTimer: number | null = null;
+
   constructor() {
     initI18n();
     // Re-render dynamic labels (people list, controls) when the language changes.
@@ -118,6 +128,7 @@ class App {
     $<HTMLButtonElement>('#mic-btn').addEventListener('click', () => void this.toggleMic());
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
+    $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
     $<HTMLButtonElement>('#leave-btn').addEventListener('click', () => this.leave());
     $<HTMLButtonElement>('#invite-copy').addEventListener('click', () => this.copyInvite('#invite-code-display'));
 
@@ -683,7 +694,158 @@ class App {
     }
   }
 
+  private setRecStatus(s: 'idle' | 'recording' | 'saving' | 'saved' | 'failed'): void {
+    this.recStatus = s;
+    this.render();
+    if (this.recStatusTimer) window.clearTimeout(this.recStatusTimer);
+    if (s === 'saved' || s === 'failed') {
+      this.recStatusTimer = window.setTimeout(() => {
+        this.recStatus = 'idle';
+        this.render();
+      }, 3000);
+    }
+  }
+
+  private videoElFor(track: MediaStreamTrack): HTMLVideoElement {
+    let v = this.recVideos.get(track.id);
+    if (!v) {
+      v = document.createElement('video');
+      v.srcObject = new MediaStream([track]);
+      v.muted = true;
+      v.playsInline = true;
+      void v.play().catch(() => {});
+      this.recVideos.set(track.id, v);
+    }
+    return v;
+  }
+
+  private async toggleRecording(): Promise<void> {
+    if (this.recStatus === 'recording') await this.stopRecording();
+    else await this.startRecording();
+  }
+
+  private async startRecording(): Promise<void> {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1280;
+      canvas.height = 720;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('no canvas 2d');
+      this.recCanvas = canvas;
+
+      // Mixed audio: local mic + all remote audio tracks.
+      const audioTracks: MediaStreamTrack[] = [];
+      this.localStream?.getAudioTracks().forEach((t) => audioTracks.push(t));
+      this.remoteAudioStream.getAudioTracks().forEach((t) => audioTracks.push(t));
+      let combinedAudio: MediaStreamTrack | null = null;
+      if (audioTracks.length > 0) {
+        const ac = new AudioContext();
+        this.recAudioCtx = ac;
+        const dest = ac.createMediaStreamDestination();
+        for (const t of audioTracks) {
+          try {
+            ac.createMediaStreamSource(new MediaStream([t])).connect(dest);
+          } catch {
+            /* skip */
+          }
+        }
+        combinedAudio = dest.stream.getAudioTracks()[0] ?? null;
+      }
+
+      // Composite: draw every video tile into a grid.
+      const draw = (): void => {
+        if (!ctx || !this.recCanvas) return;
+        ctx.fillStyle = '#0f1117';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const tracks: MediaStreamTrack[] = [];
+        const lt = this.localStream?.getVideoTracks()[0];
+        if (lt) tracks.push(lt);
+        for (const v of this.remoteVideos.values()) tracks.push(v.track);
+        const cols = Math.ceil(Math.sqrt(Math.max(tracks.length, 1)));
+        const cellW = canvas.width / cols;
+        const cellH = canvas.height / cols;
+        tracks.forEach((track, i) => {
+          const el = this.videoElFor(track);
+          if (el && el.videoWidth > 0) {
+            const x = (i % cols) * cellW;
+            const y = Math.floor(i / cols) * cellH;
+            ctx.drawImage(el, x, y, cellW, cellH);
+          }
+        });
+      };
+
+      this.recInterval = window.setInterval(draw, 1000 / 15);
+      draw();
+
+      const stream = canvas.captureStream(15);
+      if (combinedAudio) stream.addTrack(combinedAudio);
+      const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(
+        (m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m),
+      );
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      this.recChunks = [];
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) this.recChunks.push(e.data);
+      };
+      rec.onstop = () => void this.onRecordingStopped();
+      rec.start(1000);
+      this.recorder = rec;
+      this.setRecStatus('recording');
+    } catch (err) {
+      console.error('record start failed', err);
+      this.setRecStatus('failed');
+    }
+  }
+
+  private async stopRecording(): Promise<void> {
+    if (this.recInterval) {
+      window.clearInterval(this.recInterval);
+      this.recInterval = null;
+    }
+    this.setRecStatus('saving');
+    if (this.recorder && this.recorder.state !== 'inactive') {
+      this.recorder.stop();
+    } else {
+      await this.onRecordingStopped();
+    }
+    this.recCanvas = null;
+    this.recVideos.forEach((v) => {
+      v.srcObject = null;
+    });
+    this.recVideos.clear();
+    if (this.recAudioCtx) {
+      void this.recAudioCtx.close().catch(() => {});
+      this.recAudioCtx = null;
+    }
+  }
+
+  private async onRecordingStopped(): Promise<void> {
+    if (this.recChunks.length === 0) {
+      this.setRecStatus('failed');
+      return;
+    }
+    const blob = new Blob(this.recChunks, { type: 'video/webm' });
+    this.recChunks = [];
+    const roomName = this.roomName || 'Recording';
+    const fileName = `recording-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.webm`;
+    try {
+      const resp = await fetch(
+        `/api/recordings?room=${encodeURIComponent(roomName)}&filename=${encodeURIComponent(fileName)}`,
+        { method: 'POST', headers: { authorization: `Bearer ${this.hostToken}` }, body: blob },
+      );
+      const data = await resp.json().catch(() => ({}));
+      this.setRecStatus(!resp.ok || data.error ? 'failed' : 'saved');
+    } catch {
+      this.setRecStatus('failed');
+    }
+  }
+
   private leave(): void {
+    if (this.recStatus === 'recording') {
+      if (this.recInterval) window.clearInterval(this.recInterval);
+      this.recInterval = null;
+      this.recorder?.stop();
+    }
     this.socket?.emit('leave');
     this.socket?.close();
     this.stopLocalMedia();
@@ -737,6 +899,15 @@ class App {
     $<HTMLButtonElement>('#mic-btn').classList.toggle('off', this.micMuted);
     $<HTMLButtonElement>('#cam-btn').classList.toggle('off', this.camOff);
     $<HTMLButtonElement>('#share-btn').classList.toggle('off', this.sharing);
+
+    const recBtn = $<HTMLButtonElement>('#record-btn');
+    recBtn.classList.toggle('hidden', this.selfRole !== 'host');
+    recBtn.classList.toggle('on', this.recStatus === 'recording');
+    if (this.recStatus === 'recording') recBtn.textContent = t('record.stop');
+    else if (this.recStatus === 'saving') recBtn.textContent = t('record.saving');
+    else if (this.recStatus === 'saved') recBtn.textContent = t('record.saved');
+    else if (this.recStatus === 'failed') recBtn.textContent = t('record.failed');
+    else recBtn.textContent = t('record.start');
   }
 
   private renderGrid(): void {

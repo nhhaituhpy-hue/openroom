@@ -8,6 +8,7 @@ import { config } from '../config.js';
 import { logger } from '../logger.js';
 import { store } from '../store.js';
 import { validateSession } from '../auth.js';
+import { logMeetingEvent, touchMeetingPeak } from '../sessions.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
 const ROOM_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -124,6 +125,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         roomId = targetRoomId;
         room.addPeer(peer);
         await socket.join(targetRoomId!);
+        logMeetingEvent(targetRoomId!, 'joined', displayName);
+        touchMeetingPeak(targetRoomId!, room.peerCount);
 
         ack?.({
           ok: true,
@@ -303,6 +306,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         const room = sfu.getRoom(roomId);
         room?.removePeer(peer.id);
         io.to(roomId).emit('peerLeft', peer.id);
+        logMeetingEvent(roomId, 'left', peer.displayName);
         logger.info(`[room:${roomId}] ${peer.role} ${peer.id} left`);
       }
       roomId = null;

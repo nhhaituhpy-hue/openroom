@@ -19,6 +19,9 @@ export interface AdminConfig {
   resendApiKey: string;
   fromEmail: string;
   setupAt: number;
+  // Optional Google Drive export (service-account JSON + target folder id).
+  driveServiceAccount: string;
+  driveFolderId: string;
 }
 
 export interface Session {
@@ -42,11 +45,42 @@ export interface RoomRecord {
   createdAt: number;
 }
 
+export interface MeetingEvent {
+  ts: number;
+  type: 'joined' | 'left' | 'closed';
+  displayName: string;
+}
+
+/** History of a meeting/class session (for stats, tracking and management). */
+export interface MeetingRecord {
+  roomId: string;
+  inviteCode: string;
+  roomName: string;
+  hostEmail: string;
+  createdAt: number;
+  closedAt: number | null;
+  peakPeers: number;
+  joins: number;
+  uniqueNames: string[];
+  events: MeetingEvent[];
+}
+
+export interface RecordingRecord {
+  id: string;
+  roomName: string;
+  fileName: string;
+  size: number;
+  uploadedAt: number;
+  driveId?: string; // Google Drive file id, if exported
+}
+
 interface StateShape {
   admin: AdminConfig;
   sessions: Record<string, Session>;
   otp: Record<string, OtpRecord>;
   rooms: Record<string, RoomRecord>; // keyed by inviteCode
+  meetings: Record<string, MeetingRecord>; // keyed by roomId
+  recordings: Record<string, RecordingRecord>; // keyed by recording id
 }
 
 const DEFAULT_STATE: StateShape = {
@@ -57,10 +91,14 @@ const DEFAULT_STATE: StateShape = {
     resendApiKey: '',
     fromEmail: 'OpenRoom <onboarding@resend.dev>',
     setupAt: 0,
+    driveServiceAccount: '',
+    driveFolderId: '',
   },
   sessions: {},
   otp: {},
   rooms: {},
+  meetings: {},
+  recordings: {},
 };
 
 class Store {
@@ -80,6 +118,8 @@ class Store {
         sessions: raw.sessions ?? {},
         otp: raw.otp ?? {},
         rooms: raw.rooms ?? {},
+        meetings: raw.meetings ?? {},
+        recordings: raw.recordings ?? {},
       };
     } catch {
       return structuredClone(DEFAULT_STATE);

@@ -853,6 +853,83 @@ button.ctrl.raise {
   font-size: 12px;
 }
 
+.chart {
+  margin-top: 14px;
+  overflow-x: auto;
+}
+
+.chart svg {
+  width: 100%;
+  min-width: 480px;
+  height: 160px;
+}
+
+.sessions-table {
+  display: grid;
+  gap: 8px;
+}
+
+.session-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.session-row .s-name {
+  font-weight: 600;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-row .s-meta {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.edit-form textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--fg);
+  outline: none;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  resize: vertical;
+}
+
+button.ctrl.record {
+  width: auto;
+  padding: 0 20px;
+  border-radius: 26px;
+  font-size: 15px;
+  font-weight: 600;
+  gap: 8px;
+}
+
+button.ctrl.record.on {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.record-status {
+  color: var(--muted);
+  font-size: 13px;
+  align-self: center;
+}
+
 @media (max-width: 720px) {
   .video-grid {
     grid-template-columns: 1fr;

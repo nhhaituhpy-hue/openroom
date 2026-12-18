@@ -46,6 +46,8 @@ export const config = {
   // --- Auth / admin ------------------------------------------------------
   // Directory holding admin config, sessions, OTP codes and room records.
   dataDir: process.env.DATA_DIR || path.join(process.cwd(), 'data'),
+  // Where meeting recordings are stored (dataDir/recordings by default).
+  recordingsDir: process.env.RECORDINGS_DIR || path.join(process.env.DATA_DIR || path.join(process.cwd(), 'data'), 'recordings'),
   // Resend API key for OTP email. Falls back to the key set via /admin setup.
   resendApiKey: process.env.RESEND_API_KEY || '',
   // "From" address for OTP emails. Resend's free tier allows sending from

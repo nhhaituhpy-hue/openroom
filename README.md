@@ -113,6 +113,7 @@ There's no hard ceiling in the software — `MAX_PEERS_PER_ROOM` defaults to 500
 ## Documentation
 
 - [Getting started](docs/getting-started.md) — step-by-step: deploy → admin setup → Resend → host → invite
+- [Recording, analytics & cloud storage](docs/recording.md) — session tracking, recording, Google Drive export
 - [Authentication & access control](docs/auth.md) — OTP, invite codes, hand-raise, `/admin`
 - [Architecture](docs/architecture.md) — components, forwarding strategy, signaling protocol
 - [Deployment](docs/deployment.md) — VPS setup, firewall, TLS, TURN, Resend, hardening

@@ -10,6 +10,9 @@ let adminToken = localStorage.getItem('openroom:admin-token') || '';
 let lastCfg: any = null;
 let lastStats: any = null;
 let lastRooms: RoomRecord[] = [];
+let lastAnalytics: any = null;
+let lastSessions: any[] = [];
+let lastRecordings: any[] = [];
 let setupStep = 1;
 
 function showError(id: string, msg: string, isError = true): void {
@@ -23,6 +26,12 @@ function show(view: string): void {
   for (const v of ['setup-view', 'login-view', 'dash-view']) {
     $<HTMLElement>(`#${v}`).classList.toggle('hidden', v !== view);
   }
+}
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 // ---- setup wizard ---------------------------------------------------------
@@ -162,14 +171,20 @@ interface RoomRecord {
 async function loadDashboard(): Promise<void> {
   show('dash-view');
   try {
-    const [cfg, stats, roomsRes] = await Promise.all([
+    const [cfg, stats, roomsRes, analytics, sessionsRes, recordingsRes] = await Promise.all([
       api<any>('/api/admin/config', { token: adminToken }),
       api<any>('/api/admin/stats', { token: adminToken }),
       api<{ rooms?: RoomRecord[] }>('/api/rooms', { token: adminToken }),
+      api<any>('/api/admin/analytics', { token: adminToken }),
+      api<{ meetings?: any[] }>('/api/admin/sessions', { token: adminToken }),
+      api<{ recordings?: any[] }>('/api/recordings', { token: adminToken }),
     ]);
     lastCfg = cfg;
     lastStats = stats;
     lastRooms = roomsRes.rooms ?? [];
+    lastAnalytics = analytics;
+    lastSessions = sessionsRes.meetings ?? [];
+    lastRecordings = recordingsRes.recordings ?? [];
     renderDashboard();
   } catch {
     adminToken = '';
@@ -192,8 +207,107 @@ function renderDashboard(): void {
     <div class="config-row"><span class="k">${t('admin.cfg.domains')}</span><span>${esc((cfg.allowedDomains ?? []).join(', '))}</span></div>
     <div class="config-row"><span class="k">${t('admin.cfg.from')}</span><span>${esc(cfg.fromEmail ?? '')}</span></div>
     <div class="config-row"><span class="k">${t('admin.cfg.resend')}</span><span>${cfg.resendConfigured ? t('admin.cfg.resend.on') : t('admin.cfg.resend.off')}</span></div>
+    <div class="config-row"><span class="k">Google Drive</span><span>${cfg.driveConfigured ? t('admin.drive.on') : t('admin.drive.off')}</span></div>
   `;
   renderRooms(lastRooms);
+  renderAnalytics(lastAnalytics);
+  renderSessions(lastSessions);
+  renderRecordings(lastRecordings);
+}
+
+function renderAnalytics(an: any): void {
+  if (!an) return;
+  $<HTMLElement>('#an-total').textContent = String(an.totalSessions ?? '—');
+  $<HTMLElement>('#an-joins').textContent = String(an.totalJoins ?? '—');
+  $<HTMLElement>('#an-minutes').textContent = String(an.totalMinutes ?? '—');
+  const daily: any[] = an.daily ?? [];
+  const chart = $<HTMLElement>('#analytics-chart');
+  if (daily.length === 0) {
+    chart.innerHTML = '';
+    return;
+  }
+  const W = 640;
+  const H = 140;
+  const pad = 6;
+  const maxVal = Math.max(1, ...daily.map((d) => Math.max(d.sessions, d.joins)));
+  const slot = (W - pad * 2) / daily.length;
+  const bw = Math.max(2, slot * 0.35);
+  let bars = '';
+  daily.forEach((d, i) => {
+    const x = pad + i * slot;
+    const h1 = (d.sessions / maxVal) * (H - 24);
+    const h2 = (d.joins / maxVal) * (H - 24);
+    bars += `<rect x="${x.toFixed(1)}" y="${(H - h1).toFixed(1)}" width="${bw.toFixed(1)}" height="${h1.toFixed(1)}" fill="#5b8cff" rx="1"/>`;
+    bars += `<rect x="${(x + bw + 1).toFixed(1)}" y="${(H - h2).toFixed(1)}" width="${bw.toFixed(1)}" height="${h2.toFixed(1)}" fill="#7c5bff" rx="1"/>`;
+  });
+  chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}</svg>`;
+}
+
+function renderSessions(meetings: any[]): void {
+  const el = $<HTMLDivElement>('#dash-sessions');
+  if (meetings.length === 0) {
+    el.innerHTML = `<div class="empty-hint">${t('admin.sessions.empty')}</div>`;
+    return;
+  }
+  el.innerHTML = meetings
+    .map(
+      (m) => `
+      <div class="session-row">
+        <span class="s-name">${esc(m.roomName)}</span>
+        <span class="s-meta">${esc(m.hostEmail)}</span>
+        <span class="s-meta">${new Date(m.createdAt).toLocaleString()}</span>
+        <span class="s-meta">${t('admin.session.min', { n: String(m.durationMin ?? 0) })}</span>
+        <span class="s-meta">${t('admin.session.peak')} ${m.peakPeers ?? 0}</span>
+        <span class="s-meta">${t('admin.session.joins')} ${m.joins ?? 0}</span>
+      </div>`,
+    )
+    .join('');
+}
+
+function renderRecordings(recordings: any[]): void {
+  const el = $<HTMLDivElement>('#dash-recordings');
+  if (recordings.length === 0) {
+    el.innerHTML = `<div class="empty-hint">${t('admin.recordings.empty')}</div>`;
+    return;
+  }
+  el.innerHTML = recordings
+    .map(
+      (r) => `
+      <div class="room-row">
+        <span class="r-name">${esc(r.fileName)}</span>
+        <span class="r-host">${esc(r.roomName)}</span>
+        <span class="muted">${formatSize(r.size)} · ${new Date(r.uploadedAt).toLocaleString()}</span>
+        ${r.driveId ? `<span class="live-badge">Drive ✓</span>` : ''}
+        <button data-dlrec="${esc(r.id)}">${t('admin.recording.download')}</button>
+        <button class="close" data-delrec="${esc(r.id)}">${t('admin.recording.delete')}</button>
+      </div>`,
+    )
+    .join('');
+  el.querySelectorAll('[data-dlrec]').forEach((b) =>
+    b.addEventListener('click', () => void downloadRecording((b as HTMLElement).dataset.dlrec!)),
+  );
+  el.querySelectorAll('[data-delrec]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      if (!confirm(`${t('admin.recording.delete')}?`)) return;
+      await api(`/api/recordings/${(b as HTMLElement).dataset.delrec}`, { method: 'DELETE', token: adminToken });
+      await loadDashboard();
+    }),
+  );
+}
+
+async function downloadRecording(id: string): Promise<void> {
+  try {
+    const resp = await fetch(`/api/recordings/${id}`, { headers: { authorization: `Bearer ${adminToken}` } });
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `recording-${id}.webm`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch {
+    /* noop */
+  }
 }
 
 function renderRooms(rooms: RoomRecord[]): void {
@@ -243,6 +357,8 @@ function configEdit(): void {
   $<HTMLInputElement>('#cfg-domains').value = (cfg.allowedDomains ?? []).join(', ');
   $<HTMLInputElement>('#cfg-from').value = cfg.fromEmail ?? '';
   $<HTMLInputElement>('#cfg-resend').value = '';
+  $<HTMLInputElement>('#cfg-drive-folder').value = cfg.driveFolderId ?? '';
+  $<HTMLTextAreaElement>('#cfg-drive-sa').value = '';
   $<HTMLElement>('#config-edit-form').classList.remove('hidden');
   $<HTMLButtonElement>('#config-edit').classList.add('hidden');
   $<HTMLElement>('#config-status').textContent = '';
@@ -256,6 +372,8 @@ async function configSave(): Promise<void> {
     .filter(Boolean);
   const fromEmail = $<HTMLInputElement>('#cfg-from').value.trim();
   const resendApiKey = $<HTMLInputElement>('#cfg-resend').value.trim();
+  const driveFolderId = $<HTMLInputElement>('#cfg-drive-folder').value.trim();
+  const driveServiceAccount = $<HTMLTextAreaElement>('#cfg-drive-sa').value.trim();
   if (domains.length === 0) {
     status.textContent = t('admin.err.missing.domains');
     return;
@@ -264,7 +382,13 @@ async function configSave(): Promise<void> {
     const r = await api<{ ok?: boolean; error?: string }>('/api/admin/config', {
       method: 'PUT',
       token: adminToken,
-      body: { allowedDomains: domains, fromEmail, resendApiKey: resendApiKey || undefined },
+      body: {
+        allowedDomains: domains,
+        fromEmail,
+        resendApiKey: resendApiKey || undefined,
+        driveFolderId,
+        driveServiceAccount: driveServiceAccount || undefined,
+      },
     });
     if (r.error) {
       status.textContent = t('api.fallback', { code: r.error });

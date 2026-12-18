@@ -132,6 +132,8 @@
               <label><span data-i18n="admin.domains.label"></span><input id="cfg-domains" type="text" /></label>
               <label><span data-i18n="admin.from.label"></span><input id="cfg-from" type="text" /></label>
               <label><span data-i18n="admin.resend.label"></span><input id="cfg-resend" type="password" data-i18n-placeholder="admin.resend.ph" /></label>
+              <label><span data-i18n="admin.drive.label"></span> <span class="muted" data-i18n="admin.drive.hint"></span><input id="cfg-drive-folder" type="text" /></label>
+              <label><span data-i18n="admin.drive.sa.label"></span><textarea id="cfg-drive-sa" rows="4"></textarea></label>
               <div class="row">
                 <button id="config-save" class="primary" data-i18n="admin.config.save"></button>
                 <button id="config-cancel" class="ghost" data-i18n="admin.config.cancel"></button>
@@ -150,6 +152,26 @@
               <button id="dash-refresh" class="ghost" data-i18n="admin.dash.refresh"></button>
             </div>
             <div id="dash-rooms" class="rooms-table"></div>
+          </section>
+
+          <section class="admin-section">
+            <div class="section-head"><h2 data-i18n="admin.analytics.title"></h2></div>
+            <div class="stats-row">
+              <div class="stat-card"><div class="stat-num" id="an-total">—</div><div class="stat-label" data-i18n="admin.analytics.sessions"></div></div>
+              <div class="stat-card"><div class="stat-num" id="an-joins">—</div><div class="stat-label" data-i18n="admin.analytics.joins"></div></div>
+              <div class="stat-card"><div class="stat-num" id="an-minutes">—</div><div class="stat-label" data-i18n="admin.analytics.minutes"></div></div>
+            </div>
+            <div id="analytics-chart" class="chart"></div>
+          </section>
+
+          <section class="admin-section">
+            <div class="section-head"><h2 data-i18n="admin.sessions.title"></h2></div>
+            <div id="dash-sessions" class="sessions-table"></div>
+          </section>
+
+          <section class="admin-section">
+            <div class="section-head"><h2 data-i18n="admin.recordings.title"></h2></div>
+            <div id="dash-recordings" class="rooms-table"></div>
           </section>
         </main>
       </div>

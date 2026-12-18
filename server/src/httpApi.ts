@@ -1,8 +1,12 @@
+import fs from 'node:fs';
+import nodePath from 'node:path';
 import type http from 'node:http';
 import type { SfuManager } from './sfu/SfuManager.js';
 import { config } from './config.js';
 import { logger } from './logger.js';
 import { store } from './store.js';
+import { closeMeeting, createMeeting } from './sessions.js';
+import { uploadToDrive } from './drive.js';
 import {
   generateInviteCode,
   generateRoomId,
@@ -61,6 +65,34 @@ function bearer(req: http.IncomingMessage): string | undefined {
   return undefined;
 }
 
+/** Stream a raw request body (e.g. a recording upload) to disk. */
+function streamReqToFile(req: http.IncomingMessage, filePath: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const ws = fs.createWriteStream(filePath);
+    req.pipe(ws);
+    ws.on('finish', () => resolve());
+    ws.on('error', (e) => reject(e));
+    req.on('error', (e) => reject(e));
+  });
+}
+
+/** Best-effort export of a saved recording to Google Drive (if configured). */
+async function exportRecordingToDrive(id: string, filePath: string, fileName: string): Promise<void> {
+  const admin = store.data.admin;
+  if (!admin.driveServiceAccount || !admin.driveFolderId) return;
+  const res = await uploadToDrive(filePath, fileName, admin.driveFolderId, admin.driveServiceAccount);
+  if (res.ok && res.fileId) {
+    const rec = store.data.recordings[id];
+    if (rec) {
+      rec.driveId = res.fileId;
+      store.save();
+    }
+    logger.info(`[recording] ${id} exported to Google Drive (${res.fileId})`);
+  } else {
+    logger.warn(`[recording] Google Drive export failed: ${res.error}`);
+  }
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
@@ -105,6 +137,8 @@ export async function handleApi(
       resendApiKey: String(b.resendApiKey ?? '').trim(),
       fromEmail: String(b.fromEmail ?? '').trim() || config.fromEmail,
       setupAt: Date.now(),
+      driveServiceAccount: '',
+      driveFolderId: '',
     };
     store.save();
     logger.info(`[admin] setup complete: admin=${email} domains=${domains.join(',')}`);
@@ -159,6 +193,7 @@ export async function handleApi(
       createdAt: Date.now(),
     };
     store.save();
+    createMeeting(roomId, inviteCode, name, s.email);
     logger.info(`[room] ${s.email} created room ${roomId} (invite ${inviteCode})`);
     return sendJson(res, 200, {
       ok: true,
@@ -193,6 +228,7 @@ export async function handleApi(
     delete store.data.rooms[rec.inviteCode];
     store.save();
     sfu.getRoom(roomId)?.close();
+    closeMeeting(roomId);
     logger.info(`[room] ${s.email} closed room ${roomId}`);
     return sendJson(res, 200, { ok: true });
   }
@@ -236,6 +272,8 @@ export async function handleApi(
       allowedDomains: store.data.admin.allowedDomains,
       fromEmail: store.data.admin.fromEmail,
       resendConfigured: !!(config.resendApiKey || store.data.admin.resendApiKey),
+      driveConfigured: !!(store.data.admin.driveServiceAccount && store.data.admin.driveFolderId),
+      driveFolderId: store.data.admin.driveFolderId,
     });
   }
 
@@ -254,6 +292,8 @@ export async function handleApi(
     }
     if (b.fromEmail !== undefined) admin.fromEmail = String(b.fromEmail).trim() || config.fromEmail;
     if (b.resendApiKey !== undefined) admin.resendApiKey = String(b.resendApiKey).trim();
+    if (b.driveServiceAccount !== undefined) admin.driveServiceAccount = String(b.driveServiceAccount).trim();
+    if (b.driveFolderId !== undefined) admin.driveFolderId = String(b.driveFolderId).trim();
     store.save();
     logger.info(`[admin] config updated by ${s.email}`);
     return sendJson(res, 200, {
@@ -262,6 +302,8 @@ export async function handleApi(
       allowedDomains: admin.allowedDomains,
       fromEmail: admin.fromEmail,
       resendConfigured: !!(config.resendApiKey || admin.resendApiKey),
+      driveConfigured: !!(admin.driveServiceAccount && admin.driveFolderId),
+      driveFolderId: admin.driveFolderId,
     });
   }
 
@@ -293,6 +335,104 @@ export async function handleApi(
       workers: sfu.workers.length,
       maxPeersPerRoom: config.maxPeersPerRoom,
     });
+  }
+
+  // --- Session history & analytics (admin) -------------------------------
+  if (method === 'GET' && path === '/api/admin/sessions') {
+    const s = validateSession(bearer(req));
+    if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    const meetings = Object.values(store.data.meetings)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((m) => ({
+        ...m,
+        durationMin: m.closedAt
+          ? Math.round((m.closedAt - m.createdAt) / 60000)
+          : Math.round((Date.now() - m.createdAt) / 60000),
+      }));
+    return sendJson(res, 200, { meetings });
+  }
+
+  if (method === 'GET' && path === '/api/admin/analytics') {
+    const s = validateSession(bearer(req));
+    if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 14, 1), 90);
+    const meetings = Object.values(store.data.meetings);
+    let totalJoins = 0;
+    let totalMinutes = 0;
+    for (const m of meetings) {
+      totalJoins += m.joins;
+      const end = m.closedAt ?? Date.now();
+      totalMinutes += Math.max(0, Math.round((end - m.createdAt) / 60000));
+    }
+    const daily = [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    for (let i = days - 1; i >= 0; i--) {
+      const dayStart = today.getTime() - i * 86_400_000;
+      const dayEnd = dayStart + 86_400_000;
+      const inDay = meetings.filter((m) => m.createdAt >= dayStart && m.createdAt < dayEnd);
+      const joins = inDay.reduce((a, m) => a + m.joins, 0);
+      const peak = inDay.reduce((a, m) => Math.max(a, m.peakPeers), 0);
+      daily.push({ date: new Date(dayStart).toISOString().slice(0, 10), sessions: inDay.length, joins, peak });
+    }
+    return sendJson(res, 200, { totalSessions: meetings.length, totalJoins, totalMinutes, daily });
+  }
+
+  // --- Recordings --------------------------------------------------------
+  if (method === 'POST' && path === '/api/recordings') {
+    const s = validateSession(bearer(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const id = generateRoomId();
+    const fileName = String(url.searchParams.get('filename') ?? `recording-${Date.now()}.webm`).replace(/[^\w.\-]/g, '_');
+    const roomName = String(url.searchParams.get('room') ?? 'Recording').slice(0, 120);
+    const dir = config.recordingsDir;
+    fs.mkdirSync(dir, { recursive: true });
+    const filePath = nodePath.join(dir, `${id}.webm`);
+    await streamReqToFile(req, filePath);
+    const size = fs.statSync(filePath).size;
+    store.data.recordings[id] = { id, roomName, fileName, size, uploadedAt: Date.now() };
+    store.save();
+    logger.info(`[recording] ${s.email} uploaded ${fileName} (${size} bytes)`);
+    void exportRecordingToDrive(id, filePath, fileName);
+    return sendJson(res, 200, { ok: true, id, size });
+  }
+
+  if (method === 'GET' && path === '/api/recordings') {
+    const s = validateSession(bearer(req));
+    if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    const recordings = Object.values(store.data.recordings).sort((a, b) => b.uploadedAt - a.uploadedAt);
+    return sendJson(res, 200, { recordings });
+  }
+
+  if (method === 'GET' && path.startsWith('/api/recordings/')) {
+    const s = validateSession(bearer(req));
+    if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    const id = path.slice('/api/recordings/'.length);
+    const rec = store.data.recordings[id];
+    if (!rec) return sendJson(res, 404, { error: 'not-found' });
+    const filePath = nodePath.join(config.recordingsDir, `${id}.webm`);
+    if (!fs.existsSync(filePath)) return sendJson(res, 404, { error: 'not-found' });
+    res.writeHead(200, {
+      'content-type': 'video/webm',
+      'content-disposition': `attachment; filename="${rec.fileName}"`,
+      'content-length': fs.statSync(filePath).size,
+    });
+    fs.createReadStream(filePath).pipe(res);
+    return true;
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/recordings/')) {
+    const s = validateSession(bearer(req));
+    if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    const id = path.slice('/api/recordings/'.length);
+    const rec = store.data.recordings[id];
+    if (!rec) return sendJson(res, 404, { error: 'not-found' });
+    const filePath = nodePath.join(config.recordingsDir, `${id}.webm`);
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    delete store.data.recordings[id];
+    store.save();
+    logger.info(`[recording] ${s.email} deleted recording ${id}`);
+    return sendJson(res, 200, { ok: true });
   }
 
   return false;
