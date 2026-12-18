@@ -2,9 +2,16 @@
 
 export type MediaType = 'mic' | 'webcam' | 'screen';
 
+// In-room role. A session with role 'admin' (see auth.ts) joins rooms as
+// 'host' — the two share the same in-room privileges.
+export type PeerRole = 'host' | 'guest';
+
 export interface PeerPublic {
   id: string;
   displayName: string;
+  role: PeerRole;
+  canSpeak: boolean;
+  handRaised: boolean;
   hasAudio: boolean;
   hasVideo: boolean;
   hasScreen: boolean;

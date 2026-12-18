@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>OpenRoom Admin</title>
+  </head>
+  <body>
+    <div id="admin-app">
+      <!-- Setup (first run) -->
+      <div id="setup-view" class="join-screen hidden">
+        <div class="join-card admin-card">
+          <h1>Thiết lập OpenRoom</h1>
+          <p class="tagline">
+            Cấu hình lần đầu. Xác định email quản trị và domain doanh nghiệp được phép tạo phòng.
+          </p>
+          <label>
+            Email quản trị (admin)
+            <input id="setup-email" type="email" placeholder="admin@cnsvn.com" />
+          </label>
+          <label>
+            Domain doanh nghiệp <span class="muted">(phân cách bằng dấu phẩy; <code>*</code> = mọi domain)</span>
+            <input id="setup-domains" type="text" placeholder="cnsvn.com, cnsvn.vn" />
+          </label>
+          <label>
+            Resend API key <span class="muted">(bỏ trống nếu đã set RESEND_API_KEY)</span>
+            <input id="setup-resend" type="password" placeholder="re_..." />
+          </label>
+          <label>
+            From email <span class="muted">(tùy chọn)</span>
+            <input id="setup-from" type="text" placeholder="OpenRoom <onboarding@resend.dev>" />
+          </label>
+          <button id="setup-submit" class="primary">Lưu cấu hình</button>
+          <div id="setup-error" class="error hidden"></div>
+        </div>
+      </div>
+
+      <!-- Admin login -->
+      <div id="login-view" class="join-screen hidden">
+        <div class="join-card admin-card">
+          <h1>OpenRoom Admin</h1>
+          <p class="tagline">Đăng nhập bằng email quản trị.</p>
+          <label>
+            Email quản trị
+            <input id="login-email" type="email" placeholder="admin@cnsvn.com" />
+          </label>
+          <div id="login-otp-row" class="hidden">
+            <label>
+              Mã OTP
+              <input id="login-otp" type="text" inputmode="numeric" maxlength="6" placeholder="6 chữ số" />
+            </label>
+          </div>
+          <button id="login-send" class="primary">Gửi mã OTP</button>
+          <button id="login-verify" class="primary hidden">Xác nhận</button>
+          <div id="login-error" class="error hidden"></div>
+        </div>
+      </div>
+
+      <!-- Dashboard -->
+      <div id="dash-view" class="hidden">
+        <header class="topbar">
+          <div class="brand">OpenRoom Admin</div>
+          <div class="spacer"></div>
+          <button id="dash-logout" class="ghost">Đăng xuất</button>
+        </header>
+        <main class="admin-main">
+          <section class="admin-section">
+            <h2>Cấu hình doanh nghiệp</h2>
+            <div id="dash-config" class="config-grid"></div>
+          </section>
+          <section class="admin-section">
+            <h2>Phòng học / họp</h2>
+            <button id="dash-refresh" class="ghost">↻ Làm mới</button>
+            <div id="dash-rooms" class="rooms-table"></div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <script type="module" src="/src/admin.ts"></script>
+  </body>
+</html>

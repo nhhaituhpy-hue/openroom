@@ -1,4 +1,5 @@
 import * as os from 'node:os';
+import * as path from 'node:path';
 import type * as mediasoup from 'mediasoup';
 
 function num(v: string | undefined, def: number): number {
@@ -41,6 +42,22 @@ export const config = {
 
   maxDisplayNameLength: 60,
   maxChatLength: 1000,
+
+  // --- Auth / admin ------------------------------------------------------
+  // Directory holding admin config, sessions, OTP codes and room records.
+  dataDir: process.env.DATA_DIR || path.join(process.cwd(), 'data'),
+  // Resend API key for OTP email. Falls back to the key set via /admin setup.
+  resendApiKey: process.env.RESEND_API_KEY || '',
+  // "From" address for OTP emails. Resend's free tier allows sending from
+  // onboarding@resend.dev until you verify your own domain.
+  fromEmail: process.env.FROM_EMAIL || 'OpenRoom <onboarding@resend.dev>',
+  sessionTtlMs: num(process.env.SESSION_TTL_HOURS, 168) * 3_600_000,
+  otpTtlMs: num(process.env.OTP_TTL_MINUTES, 5) * 60_000,
+  otpMaxAttempts: num(process.env.OTP_MAX_ATTEMPTS, 5),
+  otpRateLimitMs: num(process.env.OTP_RATE_LIMIT_SECONDS, 30) * 1000,
+  // Log OTP codes to the server console (dev/testing only).
+  logOtp: bool(process.env.LOG_OTP, false) || bool(process.env.DEBUG, false),
+  inviteCodeLength: num(process.env.INVITE_CODE_LENGTH, 8),
 };
 
 // WebRTC codecs. VP9/VP8 enable simulcast + SVC (the foundation of the

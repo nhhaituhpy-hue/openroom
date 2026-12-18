@@ -1,0 +1,183 @@
+import crypto from 'node:crypto';
+import { config } from './config.js';
+import { logger } from './logger.js';
+import { store } from './store.js';
+import type { Session } from './store.js';
+
+// --- OTP -------------------------------------------------------------------
+
+export function generateOtp(): string {
+  return crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+}
+
+/** Alphabet without ambiguous characters (no 0/O, no 1/I). */
+const INVITE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+export function generateInviteCode(): string {
+  const bytes = crypto.randomBytes(config.inviteCodeLength);
+  let out = '';
+  for (const b of bytes) out += INVITE_ALPHABET[b % INVITE_ALPHABET.length];
+  return out;
+}
+
+export function generateRoomId(): string {
+  return crypto.randomBytes(8).toString('hex');
+}
+
+// --- Email (Resend) ---------------------------------------------------------
+
+interface SendResult {
+  ok: boolean;
+  error?: string;
+}
+
+export async function sendOtpEmail(email: string, code: string): Promise<SendResult> {
+  const apiKey = config.resendApiKey || store.data.admin.resendApiKey;
+  if (!apiKey) return { ok: false, error: 'resend-not-configured' };
+  const from = store.data.admin.fromEmail || config.fromEmail;
+
+  try {
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [email],
+        subject: 'Your OpenRoom verification code',
+        html: `<p>Your OpenRoom verification code is:</p>` +
+          `<h2 style="letter-spacing:4px">${code}</h2>` +
+          `<p>It expires in ${Math.round(config.otpTtlMs / 60000)} minutes. ` +
+          `If you didn't request this, ignore this email.</p>`,
+      }),
+    });
+    if (!resp.ok) {
+      const text = await resp.text();
+      return { ok: false, error: `Resend ${resp.status}: ${text.slice(0, 200)}` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+// --- Domain allowlist --------------------------------------------------------
+
+export function emailDomain(email: string): string {
+  return email.split('@')[1]?.toLowerCase() ?? '';
+}
+
+export function isEmailAllowed(email: string): boolean {
+  const domain = emailDomain(email);
+  if (!domain) return false;
+  for (let d of store.data.admin.allowedDomains) {
+    d = d.trim().toLowerCase();
+    if (d === '') continue;
+    if (d === '*') return true;
+    if (d.startsWith('*.')) d = d.slice(2);
+    if (domain === d || domain.endsWith('.' + d)) return true;
+  }
+  return false;
+}
+
+// --- OTP request / verify ----------------------------------------------------
+
+const otpRate = new Map<string, number>(); // email -> lastSentAt (in-memory throttle)
+
+export interface OtpRequestResult {
+  ok: boolean;
+  error?: string;
+  debugCode?: string;
+}
+
+export async function requestOtp(email: string): Promise<OtpRequestResult> {
+  const clean = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return { ok: false, error: 'invalid-email' };
+  if (!store.data.admin.configured) return { ok: false, error: 'admin-not-configured' };
+  // Only the admin email or a domain-allowlisted address may authenticate.
+  if (clean !== store.data.admin.email && !isEmailAllowed(clean)) {
+    return { ok: false, error: 'email-not-allowed' };
+  }
+
+  const last = otpRate.get(clean) ?? 0;
+  if (Date.now() - last < config.otpRateLimitMs) return { ok: false, error: 'rate-limited' };
+  otpRate.set(clean, Date.now());
+
+  const code = generateOtp();
+  store.data.otp[clean] = {
+    code,
+    expiresAt: Date.now() + config.otpTtlMs,
+    attempts: 0,
+    lastSentAt: Date.now(),
+  };
+  store.save();
+
+  if (config.logOtp) {
+    logger.info(`[otp] verification code for ${clean}: ${code} (LOG_OTP enabled — dev only)`);
+  }
+
+  const sent = await sendOtpEmail(clean, code);
+  if (!sent.ok) {
+    logger.warn(`[otp] failed to email ${clean}: ${sent.error}`);
+    // In dev/log mode still allow the flow to proceed (the code is on the console).
+    return config.logOtp ? { ok: true, debugCode: code } : { ok: false, error: 'email-send-failed' };
+  }
+  return config.logOtp ? { ok: true, debugCode: code } : { ok: true };
+}
+
+export interface OtpVerifyResult {
+  ok: boolean;
+  token?: string;
+  role?: 'admin' | 'host';
+  error?: string;
+}
+
+export function verifyOtp(email: string, code: string): OtpVerifyResult {
+  const clean = email.trim().toLowerCase();
+  const rec = store.data.otp[clean];
+  if (!rec) return { ok: false, error: 'no-code' };
+  if (Date.now() > rec.expiresAt) {
+    delete store.data.otp[clean];
+    store.save();
+    return { ok: false, error: 'expired' };
+  }
+  if (rec.attempts >= config.otpMaxAttempts) {
+    delete store.data.otp[clean];
+    store.save();
+    return { ok: false, error: 'too-many-attempts' };
+  }
+  if (rec.code !== String(code).trim()) {
+    rec.attempts++;
+    store.save();
+    return { ok: false, error: 'invalid-code' };
+  }
+
+  delete store.data.otp[clean];
+  const role: 'admin' | 'host' = clean === store.data.admin.email ? 'admin' : 'host';
+  const token = crypto.randomBytes(32).toString('hex');
+  store.data.sessions[token] = { email: clean, role, expiresAt: Date.now() + config.sessionTtlMs };
+  store.save();
+  return { ok: true, token, role };
+}
+
+// --- Sessions -----------------------------------------------------------------
+
+export function validateSession(token: string | undefined): Session | null {
+  if (!token) return null;
+  const s = store.data.sessions[token];
+  if (!s) return null;
+  if (Date.now() > s.expiresAt) {
+    delete store.data.sessions[token];
+    store.save();
+    return null;
+  }
+  return s;
+}
+
+export function revokeSession(token: string | undefined): void {
+  if (!token) return;
+  delete store.data.sessions[token];
+  store.save();
+}

@@ -29,6 +29,13 @@ Edit `.env`:
 docker compose up -d --build
 ```
 
+### First run: configure `/admin`
+
+Before anyone can host a room, the **first** login is the admin setup at
+`http://your-server/admin` — set the admin email and the business email
+domain(s) allowed to host (and, optionally, a Resend API key). From then on
+`/admin` is the admin dashboard. Full model in [auth.md](auth.md).
+
 ## 3. Firewall
 
 OpenRoom needs **three** things reachable:
@@ -103,12 +110,25 @@ sudo apt install -y coturn
 
 Then set `TURN_SERVERS` in the client build (see below) so `mediasoup-client` falls back to TURN when host candidates fail.
 
-## 6. Hardening & access control
+## 6. Access control
 
-- **`ROOM_PASSWORD`** — one shared password for every room. Simple, no accounts.
-- For per-room or per-user auth, put an identity layer in front (basic-auth at nginx, or an OIDC proxy), or implement token validation in `server/src/signaling/signalingServer.ts` (`join` handler) — the hook is already isolated there.
-- **Rate-limit** `/socket.io` at nginx (`limit_req_zone`) to blunt join floods (see [load-testing.md](load-testing.md) on burst behavior).
-- Run `docker compose` behind `ufw`; do **not** expose the server's internal `3000` port publicly — only the client's 80/443.
+OpenRoom ships with a built-in access model (see [auth.md](auth.md)):
+
+- **Hosts** log in with a business email (allowed domain) via a 6-digit OTP
+  sent through [Resend](https://resend.com) and create rooms with **invite codes**.
+- **Guests** join with just the invite code, listen-only, and must raise a hand
+  and be approved before speaking.
+- The **admin** (`/admin`) configures the allowed domains on first run and can
+  view/close all rooms.
+
+To further harden:
+
+- **Rate-limit** `/socket.io` and `/api/` at nginx (`limit_req_zone`) to blunt
+  join/OTP floods (see [load-testing.md](load-testing.md) on burst behavior).
+- Run `docker compose` behind `ufw`; do **not** expose the server's internal
+  `3000` port publicly — only the client's 80/443.
+- Keep `data/openroom.json` readable only by the server user (it holds the
+  Resend key if you configured it via `/admin`).
 
 ## 7. Customizing the client
 

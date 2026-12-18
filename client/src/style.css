@@ -7,6 +7,8 @@
   --accent: #5b8cff;
   --accent-2: #7c5bff;
   --danger: #ff5b6e;
+  --ok: #3ddc84;
+  --warn: #ffb454;
   --border: #2a2f3d;
   --radius: 12px;
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
@@ -46,6 +48,13 @@ input {
   color: var(--muted);
 }
 
+code {
+  background: var(--bg-elev-2);
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
 /* ---- join screen -------------------------------------------------------- */
 
 .join-screen {
@@ -58,7 +67,7 @@ input {
 
 .join-card {
   width: 100%;
-  max-width: 400px;
+  max-width: 420px;
   background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -123,6 +132,19 @@ button.primary:disabled {
   cursor: not-allowed;
 }
 
+button.ghost {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--fg);
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+button.ghost:hover {
+  background: var(--bg-elev-2);
+}
+
 .error {
   margin-top: 14px;
   padding: 10px 12px;
@@ -131,6 +153,46 @@ button.primary:disabled {
   border-radius: 8px;
   color: #ff8fa0;
   font-size: 13px;
+}
+
+.mode-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.mode-tab {
+  flex: 1;
+  padding: 10px;
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mode-tab.active {
+  background: var(--bg-elev-2);
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.room-info {
+  margin-top: 16px;
+  padding: 14px;
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.room-info-line {
+  font-size: 14px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* ---- meeting screen ----------------------------------------------------- */
@@ -165,17 +227,17 @@ button.primary:disabled {
   flex: 1;
 }
 
-button.ghost {
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--fg);
-  padding: 8px 12px;
+.invite-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 13px;
+  color: var(--muted);
 }
 
-button.ghost:hover {
-  background: var(--bg-elev-2);
+.invite-bar b {
+  color: var(--fg);
+  letter-spacing: 1px;
 }
 
 .stage {
@@ -196,9 +258,6 @@ button.ghost:hover {
 }
 
 /* Screen-share tile spans the full width on top. */
-.video-grid:has(.tile.screen) {
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-}
 .tile.screen {
   grid-column: 1 / -1;
   aspect-ratio: 16 / 9;
@@ -228,10 +287,6 @@ button.ghost:hover {
   box-shadow: 0 0 0 2px var(--accent);
 }
 
-.tile.paused {
-  background: var(--bg-elev-2);
-}
-
 .tile-avatar {
   width: 72px;
   height: 72px;
@@ -253,6 +308,15 @@ button.ghost:hover {
   border-radius: 6px;
   font-size: 12px;
   color: #fff;
+}
+
+.listen-banner {
+  text-align: center;
+  padding: 10px 20px;
+  background: rgba(255, 180, 84, 0.12);
+  border-top: 1px solid rgba(255, 180, 84, 0.35);
+  color: var(--warn);
+  font-size: 14px;
 }
 
 .controls {
@@ -289,13 +353,25 @@ button.ctrl.danger {
   border-color: var(--danger);
 }
 
+button.ctrl.raise {
+  width: auto;
+  padding: 0 22px;
+  border-radius: 26px;
+  font-size: 15px;
+  font-weight: 600;
+  gap: 8px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  border: none;
+  color: #fff;
+}
+
 /* ---- side panels -------------------------------------------------------- */
 
 .side-panel {
   position: absolute;
   top: 0;
   right: 0;
-  width: 320px;
+  width: 340px;
   height: 100%;
   background: var(--bg-elev);
   border-left: 1px solid var(--border);
@@ -394,10 +470,153 @@ button.ctrl.danger {
 .person-name {
   font-size: 14px;
   flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.person-icons {
+.role-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.role-badge.host {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.hand-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: rgba(255, 180, 84, 0.15);
+  color: var(--warn);
+}
+
+.person-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.person-actions button {
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev-2);
+  color: var(--fg);
+}
+
+.person-actions button.approve {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #06281a;
+  font-weight: 700;
+}
+
+.person-actions button.revoke {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+/* ---- admin --------------------------------------------------------------- */
+
+.admin-card {
+  max-width: 480px;
+}
+
+.admin-main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.admin-section {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.admin-section h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+}
+
+.config-grid {
+  display: grid;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.config-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.config-row .k {
+  color: var(--muted);
+}
+
+.rooms-table {
+  margin-top: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.room-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.room-row .r-name {
+  font-weight: 600;
+  flex: 1;
+}
+
+.room-row .r-code {
+  font-family: monospace;
+  letter-spacing: 1px;
+  color: var(--accent);
+}
+
+.room-row .r-host {
+  color: var(--muted);
   font-size: 13px;
+}
+
+.room-row button {
+  font-size: 12px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev-2);
+  color: var(--fg);
+}
+
+.room-row button.close {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.empty-hint {
+  color: var(--muted);
+  font-size: 14px;
+  padding: 12px 0;
 }
 
 @media (max-width: 720px) {

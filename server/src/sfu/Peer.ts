@@ -1,13 +1,22 @@
 import type * as mediasoup from 'mediasoup';
-import type { PeerPublic } from '../types.js';
+import type { PeerPublic, PeerRole } from '../types.js';
 
 /**
  * A connected participant. Holds its transports, producers (what it sends)
  * and consumers (what it receives). One Peer per socket connection.
+ *
+ * Roles:
+ *   - 'host'  — can produce media immediately and manage the room.
+ *   - 'guest' — joins listen-only; must be granted `canSpeak` (via a
+ *               raise-hand approval) before producing audio/video.
  */
 export class Peer {
   public readonly id: string;
   public readonly displayName: string;
+  public role: PeerRole;
+  public email: string;
+  public canSpeak: boolean;
+  public handRaised = false;
 
   public rtpCapabilities: mediasoup.types.RtpCapabilities | null = null;
   public sendTransport: mediasoup.types.WebRtcTransport | null = null;
@@ -22,9 +31,12 @@ export class Peer {
 
   public closed = false;
 
-  constructor(id: string, displayName: string) {
+  constructor(id: string, displayName: string, role: PeerRole = 'guest', email = '') {
     this.id = id;
     this.displayName = displayName;
+    this.role = role;
+    this.email = email;
+    this.canSpeak = role === 'host';
   }
 
   get audioProducer(): mediasoup.types.Producer | undefined {
@@ -52,6 +64,9 @@ export class Peer {
     return {
       id: this.id,
       displayName: this.displayName,
+      role: this.role,
+      canSpeak: this.canSpeak,
+      handRaised: this.handRaised,
       hasAudio: !!this.audioProducer && !this.audioProducer.paused,
       hasVideo: !!this.videoProducer && !this.videoProducer.paused,
       hasScreen: !!this.screenProducer,

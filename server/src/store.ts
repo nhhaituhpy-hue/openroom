@@ -1,0 +1,122 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from './config.js';
+
+/**
+ * Tiny JSON-file persistence for a single-node self-hosted app. Holds the
+ * admin configuration, sessions, OTP codes and room/invite records.
+ *
+ * Writes are atomic (tmp file + rename) so a crash mid-write never corrupts
+ * state. For a single box this is plenty; swap the backend behind the same
+ * methods if you ever need multi-node shared state.
+ */
+
+export interface AdminConfig {
+  configured: boolean;
+  email: string;
+  // Allowed domains for "host" accounts, e.g. ['cnsvn.com'] or ['*'].
+  allowedDomains: string[];
+  resendApiKey: string;
+  fromEmail: string;
+  setupAt: number;
+}
+
+export interface Session {
+  email: string;
+  role: 'admin' | 'host';
+  expiresAt: number;
+}
+
+export interface OtpRecord {
+  code: string;
+  expiresAt: number;
+  attempts: number;
+  lastSentAt: number;
+}
+
+export interface RoomRecord {
+  roomId: string;
+  inviteCode: string;
+  hostEmail: string;
+  name: string;
+  createdAt: number;
+}
+
+interface StateShape {
+  admin: AdminConfig;
+  sessions: Record<string, Session>;
+  otp: Record<string, OtpRecord>;
+  rooms: Record<string, RoomRecord>; // keyed by inviteCode
+}
+
+const DEFAULT_STATE: StateShape = {
+  admin: {
+    configured: false,
+    email: '',
+    allowedDomains: [],
+    resendApiKey: '',
+    fromEmail: 'OpenRoom <onboarding@resend.dev>',
+    setupAt: 0,
+  },
+  sessions: {},
+  otp: {},
+  rooms: {},
+};
+
+class Store {
+  private state: StateShape;
+  private readonly file: string;
+
+  constructor(file: string) {
+    this.file = file;
+    this.state = this.load();
+  }
+
+  private load(): StateShape {
+    try {
+      const raw = JSON.parse(fs.readFileSync(this.file, 'utf8')) as Partial<StateShape>;
+      return {
+        admin: { ...DEFAULT_STATE.admin, ...(raw.admin ?? {}) },
+        sessions: raw.sessions ?? {},
+        otp: raw.otp ?? {},
+        rooms: raw.rooms ?? {},
+      };
+    } catch {
+      return structuredClone(DEFAULT_STATE);
+    }
+  }
+
+  save(): void {
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    const tmp = `${this.file}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2));
+    fs.renameSync(tmp, this.file);
+  }
+
+  get data(): StateShape {
+    return this.state;
+  }
+
+  /** Drop expired sessions and OTP records. Call opportunistically. */
+  prune(): void {
+    const now = Date.now();
+    let dirty = false;
+    for (const [k, s] of Object.entries(this.state.sessions)) {
+      if (now > s.expiresAt) {
+        delete this.state.sessions[k];
+        dirty = true;
+      }
+    }
+    for (const [k, o] of Object.entries(this.state.otp)) {
+      if (now > o.expiresAt) {
+        delete this.state.otp[k];
+        dirty = true;
+      }
+    }
+    if (dirty) this.save();
+  }
+}
+
+// Singleton. DATA_DIR (default ./data) resolves relative to the process CWD;
+// mount it as a volume in Docker so state survives restarts.
+export const store = new Store(path.join(config.dataDir, 'openroom.json'));

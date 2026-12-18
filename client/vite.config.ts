@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
+import { resolve } from 'node:path';
 
-// In dev, proxy socket.io to the local signaling server so the browser only
-// talks to one origin. In production, nginx does the same job (see nginx.conf).
+// In dev, proxy socket.io + the REST API to the local signaling server so the
+// browser only talks to one origin. In production, nginx does the same.
 export default defineConfig({
   server: {
     port: 5173,
@@ -11,10 +12,20 @@ export default defineConfig({
         ws: true,
         changeOrigin: true,
       },
+      '/api': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+      },
     },
   },
   build: {
     outDir: 'dist',
     sourcemap: false,
+    rollupOptions: {
+      input: {
+        main: resolve(process.cwd(), 'index.html'),
+        admin: resolve(process.cwd(), 'admin.html'),
+      },
+    },
   },
 });
