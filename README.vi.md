@@ -1,5 +1,7 @@
 # OpenRoom
 
+**v1.0.0-beta.1** · [Video hướng dẫn](site/walkthrough.mp4) · [Góp ý bản thử](https://github.com/nhhaituhpy-hue/openroom/issues/3)
+
 [English](README.md) · [Triển khai máy chủ](docs/deployment.md) · [Kết quả kiểm thử](docs/distributed-qa.md) · [Đóng góp](CONTRIBUTING.md)
 
 OpenRoom là phần mềm họp và dạy học trực tuyến chạy trên máy chủ của bạn. Giáo viên đăng nhập bằng mã gửi qua email, tạo phòng và gửi liên kết cho học viên. Học viên không cần tài khoản. Mọi người có thể nghe, xem, nhắn tin và giơ tay. Khi giáo viên duyệt, học viên tự bật mic hoặc camera.

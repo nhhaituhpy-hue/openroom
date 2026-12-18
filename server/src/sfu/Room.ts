@@ -33,6 +33,7 @@ export class Room extends EventEmitter {
   private readonly producerPeer = new Map<string, string>(); // producerId -> peerId
   private readonly speakerHold = new Map<string, number>(); // peerId -> activeUntil(ms)
   private dominantSpeakerId: string | null = null;
+  private forwardedMics = new Set<string>();
   private lastSpeakerIds: string[] = [];
   // peerIds whose camera is forwarded, in stable slot order.
   private stage: string[] = [];
@@ -320,6 +321,23 @@ export class Room extends EventEmitter {
     }, 150);
   }
 
+  // Retain an active microphone through near ties. Key by producer so a new
+  // microphone cannot inherit priority after a revoke, break or reconnect.
+  private selectAudio(speakers: Peer[]): Peer[] {
+    const now = Date.now();
+    const score = (peer: Peer): number => {
+      const mic = peer.audioProducer;
+      const recent = now - peer.lastVolumeAt < 800;
+      const retained = recent && mic && this.forwardedMics.has(mic.id);
+      return peer.lastAudioLevel + (retained ? 3 : 0);
+    };
+    // Keep raw volume order for the camera stage and speaker indicators.
+    const selected = speakers.slice().sort((a, b) => score(b) - score(a))
+      .slice(0, config.activeSpeakerAudioCount);
+    this.forwardedMics = new Set(selected.map((peer) => peer.audioProducer!.id));
+    return selected;
+  }
+
   private recompute(): void {
     if (this.closed || !this.router) return;
 
@@ -329,7 +347,7 @@ export class Room extends EventEmitter {
     const audioList =
       config.forwardPolicy === 'all'
         ? [...this.peers.values()].filter((p) => p.audioProducer && !p.audioProducer.closed)
-        : speakers.slice(0, config.activeSpeakerAudioCount);
+        : this.selectAudio(speakers);
 
     const videoList =
       config.forwardPolicy === 'all'

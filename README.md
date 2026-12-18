@@ -1,5 +1,7 @@
 # OpenRoom
 
+**v1.0.0-beta.1** · [Watch the walkthrough](site/walkthrough.mp4) · [Join the beta test](https://github.com/nhhaituhpy-hue/openroom/issues/3)
+
 [Tiếng Việt](README.vi.md) · [Run locally](#try-it-on-one-computer) · [Deploy](docs/deployment.md) · [Test results](docs/distributed-qa.md) · [Contribute](CONTRIBUTING.md)
 
 OpenRoom is a self-hosted WebRTC classroom for workshops, lectures and meetings where a few people speak at a time. A teacher signs in by email and shares a link. Students join without accounts, listen, chat and raise a hand. When the teacher approves a request, the student chooses whether to turn on their microphone or camera.

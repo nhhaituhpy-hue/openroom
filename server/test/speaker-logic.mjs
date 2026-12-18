@@ -69,6 +69,52 @@ p2.lastVolumeAt = 0;
 const speakers2 = room.getSpeakers().map((p) => p.id);
 assert(speakers2.length === 0, 'speakers cleared after hold expiry + stale levels');
 
+// A small level change at the last audio slot must not rebuild consumers.
+const audioRoom = new Room('audio');
+await audioRoom.init(worker);
+const limit = config.activeSpeakerAudioCount;
+const voices = Array.from({length: limit + 1}, (_, i) => {
+  const voice = new Peer('voice-' + i, 'Speaker ' + i);
+  const mic = fakeProducer('audio');
+  voice.producers.set(mic.id, mic);
+  audioRoom.addPeer(voice);
+  return voice;
+});
+let forwarded = [];
+audioRoom.applyForwardingForPeer = (_peer, audio) => { forwarded = audio; };
+const incumbent = voices[limit - 1];
+const challenger = voices[limit];
+function frame(level) {
+  for (const p of voices) {
+    p.lastVolumeAt = Date.now();
+    p.lastAudioLevel = p === incumbent ? -25 : p === challenger ? level : -10;
+  }
+  audioRoom.recompute();
+  if (forwarded.length > limit) throw Error('audio budget exceeded');
+}
+frame(-26);
+let switches = 0;
+let previous = forwarded.includes(incumbent);
+for (let i = 0; i < 20; i++) {
+  frame(i % 2 ? -26 : -24);
+  if (forwarded.includes(incumbent) !== previous) switches++;
+  previous = forwarded.includes(incumbent);
+}
+console.log('near-tie audio replacements:', switches);
+assert(switches === 0 && previous, '1 dB jitter does not swap the last audio slot');
+frame(-19);
+assert(forwarded.includes(challenger) && !forwarded.includes(incumbent), 'clear new speaker takes the slot');
+challenger.audioProducer.paused = true;
+frame(-15);
+assert(!forwarded.includes(challenger) && forwarded.includes(incumbent), 'muting frees the slot');
+challenger.audioProducer.paused = false;
+incumbent.audioProducer.closed = true;
+frame(-26);
+assert(forwarded.includes(challenger) && !forwarded.includes(incumbent), 'closed microphone cannot keep its slot');
+for (const p of voices) p.lastVolumeAt = 0;
+audioRoom.recompute();
+assert(forwarded.length === 0, 'no audio retained after silence');
+
 // --- Stage (which cameras are forwarded) ----------------------------------
 // Everyone below has a camera on; nobody is speaking yet.
 const stageRoom = new Room('stage');
