@@ -12,7 +12,12 @@
       name="description"
       content="Run a moderated WebRTC class on your own server. Try the local Docker demo, watch the walkthrough and help test OpenRoom."
     />
+    <link rel="stylesheet" href="fonts/type.css" />
     <style>
+      :root {
+        --sans: "Be Vietnam Pro", system-ui, sans-serif;
+        --display: "Fraunces Variable", "Be Vietnam Pro", Georgia, serif;
+      }
       * {
         box-sizing: border-box;
       }
@@ -25,8 +30,7 @@
         background: #f4ecd8 radial-gradient(circle, #c4b18d88 0.8px, transparent 1px) 0 0/16px 28px;
         color: #2a2017;
         font:
-          1rem/1.65 system-ui,
-          sans-serif;
+          1rem/1.65 var(--sans);
       }
       a {
         color: #803600;
@@ -71,9 +75,10 @@
       .brand,
       h1,
       h2 {
-        font-family: Georgia, serif;
+        font-family: var(--display);
         font-weight: 600;
-        letter-spacing: -0.04em;
+        letter-spacing: -0.02em;
+        font-size-adjust: from-font;
       }
       .brand {
         gap: 0.55rem;
@@ -89,8 +94,7 @@
       button,
       .btn {
         font:
-          600 0.93rem/1.4 system-ui,
-          sans-serif;
+          600 0.93rem/1.4 var(--sans);
         text-decoration: none;
         display: inline-flex;
         align-items: center;
@@ -135,7 +139,7 @@
       }
       h1 {
         font-size: clamp(2.75rem, 2.2rem + 2.7vw, 4.8rem);
-        line-height: 1.06;
+        line-height: 1.16;
         text-wrap: balance;
       }
       h1 em {
@@ -143,23 +147,28 @@
         font-weight: 500;
       }
       h2 {
-        font-size: clamp(2rem, 1rem + 2.4vw, 3rem);
-        line-height: 1.12;
+        font-size: clamp(1.85rem, 1rem + 2.2vw, 2.7rem);
+        line-height: 1.24;
         text-wrap: balance;
       }
       p {
         color: #58442e;
         max-width: 60ch;
       }
+      @supports not (font-size-adjust: from-font) {
+        h1, h2 { line-height: 1.28; }
+      }
       .eyebrow {
         font:
-          700 0.77rem/1.5 system-ui,
-          sans-serif;
+          700 0.77rem/1.5 var(--sans);
         letter-spacing: 0.12em;
         color: #87410f;
         text-transform: uppercase;
         margin-bottom: 1.1rem;
       }
+      code, .copy, footer, h1, h2, h3 { overflow-wrap: anywhere; }
+      .intro > div, .last > div { min-width: 0; }
+      .copy { flex-wrap: wrap; }
       .lead {
         margin: 1.3rem 0 1.7rem;
         max-width: 48ch;
@@ -250,6 +259,66 @@
       .last a {
         font-weight: 600;
       }
+      .roadmap {
+        border-top: 1px solid #c4b089;
+        padding-block: clamp(2rem, 4vw, 3.4rem);
+        display: grid;
+        grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+        gap: clamp(2rem, 5vw, 4.5rem);
+      }
+      .roadmap .eyebrow { margin-bottom: .7rem; }
+      .direction { margin-block: 1rem 1.4rem; text-wrap: pretty; }
+      .roadmap a { font-weight: 600; }
+      .first-task {
+        margin-top: 1.6rem;
+        padding: .2rem 0 .2rem 1rem;
+        border-inline-start: 3px solid #a54409;
+        font-size: .93rem;
+      }
+      .first-task strong { display: block; margin-bottom: .35rem; color: #2a2017; }
+      .roadmap ol { margin: 0; padding: 0; list-style: none; }
+      .roadmap li {
+        display: grid;
+        grid-template-columns: 7.5rem minmax(0, 1fr);
+        gap: 1.15rem;
+        padding-block: 1.25rem;
+        border-top: 1px solid #c4b089;
+      }
+      .roadmap li:first-child { padding-top: 0; border: 0; }
+      .roadmap li:last-child { padding-bottom: 0; }
+      .phase {
+        font-size: .85rem;
+        font-weight: 600;
+        color: #624c32;
+        line-height: 1.6;
+        padding-top: .24rem;
+      }
+      .phase::before {
+        content: "";
+        display: inline-block;
+        width: .53rem;
+        height: .53rem;
+        margin-right: .55rem;
+        border: 2px solid currentColor;
+        border-radius: 50%;
+        box-sizing: border-box;
+      }
+      .roadmap li:first-child .phase { color: #305a37; }
+      .roadmap li:first-child .phase::before { background: currentColor; }
+      .roadmap h3 { font: 600 1.13rem/1.45 var(--sans); margin: 0 0 .35rem; }
+      .roadmap li p { font-size: .96rem; text-wrap: pretty; }
+      .roadmap li a { display: inline-block; margin-top: .55rem; font-size: .94rem; }
+      .roadlinks { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1.3rem; }
+      .roadlinks a { display: inline-flex; align-items: center; min-height: 44px; font-size: .95rem; }
+      @media (max-width: 930px) {
+        .roadmap { grid-template-columns: minmax(0, 1fr); gap: 1.6rem; }
+        .direction { margin-bottom: .55rem; }
+      }
+      @media (max-width: 670px) {
+        .roadmap li { grid-template-columns: minmax(0, 1fr); gap: .35rem; padding-block: 1rem; }
+        .phase { padding-top: 0; }
+        .roadmap li a { min-height: 44px; display: inline-flex; align-items: center; margin: 0; }
+      }
       footer {
         border-bottom: 0;
         border-top: 1px solid #c4b089;
@@ -295,6 +364,9 @@
           max-width: 16ch;
         }
       }
+      @media (max-width: 760px) {
+        nav a[href*="github.com"] { display: none; }
+      }
       @media (max-width: 670px) {
         .brand {
           font-size: 1.55rem;
@@ -333,7 +405,10 @@
         .notebook figcaption {
           padding: 0.6rem;
         }
-        .lead {
+        code, .copy, footer, h1, h2, h3 { overflow-wrap: anywhere; }
+      .intro > div, .last > div { min-width: 0; }
+      .copy { flex-wrap: wrap; }
+      .lead {
           font-size: 1rem;
         }
         pre {
@@ -343,16 +418,17 @@
           padding-bottom: 2.7rem;
         }
         footer {
-          gap: 0.5rem 1rem;
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: .25rem .75rem;
+          padding-block: 1rem;
         }
+        footer a:nth-child(even) { justify-self: end; }
       }
       @media (max-width: 500px) {
-        nav a {
-          display: none;
-        }
         header {
           width: 90%;
-          flex-wrap: nowrap;
+          flex-wrap: wrap;
         }
         .brand {
           font-size: 1.27rem;
@@ -364,6 +440,13 @@
           white-space: nowrap;
           padding: 0.5rem 0.65rem;
         }
+      }
+      @media (max-width: 400px) {
+        nav { gap: .55rem; }
+        nav a[href="#roadmap"] { font-size: .8rem; }
+      }
+      @media (max-width: 374px) {
+        nav a[href="#roadmap"] { display: none; }
       }
       @media (max-width: 360px) {
         .actions .btn {
@@ -388,6 +471,7 @@
       >
       <nav>
         <a href="#try"><span lang="en">Quick start</span><span lang="vi">Cài đặt</span></a
+        ><a href="#roadmap"><span lang="en">Roadmap</span><span lang="vi">Lộ trình</span></a
         ><a href="https://github.com/nhhaituhpy-hue/openroom">GitHub ↗</a
         ><button id="language" type="button">Tiếng Việt</button>
       </nav>
@@ -504,9 +588,73 @@ docker compose -f compose.demo.yaml up -d --build --wait</code></pre>
           >
         </div>
       </section>
+      <section class="roadmap" id="roadmap">
+        <div>
+          <p class="eyebrow"><span lang="en">After beta.1</span><span lang="vi">Sau bản beta.1</span></p>
+          <h2 lang="en">Development roadmap</h2>
+          <h2 lang="vi">Lộ trình phát triển</h2>
+          <p class="direction" lang="vi">Mục tiêu của OpenRoom là để một trung tâm nhỏ có thể tự vận hành lớp học nhiều ngày. Trước khi mở rộng quy mô, chúng tôi ưu tiên chất lượng âm thanh và khả năng khôi phục buổi học.</p>
+          <p class="direction" lang="en">We want small training teams to run multi-day classes on their own servers. Reliable audio and recovery come before larger rooms.</p>
+          <div class="roadlinks">
+            <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/ROADMAP.md">Test criteria&nbsp;↗</a>
+            <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/ROADMAP.md#vi">Tiêu chí kiểm thử&nbsp;↗</a>
+            <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/CONTRIBUTING.md"><span lang="en">How to contribute</span><span lang="vi">Cách đóng góp</span>&nbsp;↗</a>
+          </div>
+          <p class="first-task" lang="vi">
+            <strong>Muốn góp sức mà không cần viết mã?</strong>
+            Trên điện thoại, xem hướng dẫn cài đặt rồi <a href="https://github.com/nhhaituhpy-hue/openroom/issues/3">kể lại bước khó nhất</a>.
+            Chỉ cần nêu trình duyệt và phiên bản, không gửi liên kết phòng.
+          </p>
+          <p class="first-task" lang="en">
+            <strong>Want to help without writing code?</strong>
+            Read the setup guide on your phone and <a href="https://github.com/nhhaituhpy-hue/openroom/issues/3">tell us what got in the way</a>.
+            Include your browser and version, not the room link.
+          </p>
+        </div>
+        <ol role="list">
+          <li>
+            <div class="phase"><span lang="en">Investigating</span><span lang="vi">Đang xử lý</span></div>
+            <div>
+              <h3 lang="vi">Giữ tiếng ổn định khi nhiều người cùng nói</h3>
+              <h3 lang="en">Keep overlapping voices audible</h3>
+              <p lang="vi">Thử lại với mic thật và ít trình duyệt hơn trên mỗi máy. Đo riêng thời gian mất tiếng và mức sử dụng CPU.</p>
+              <p lang="en">Repeat the test with physical microphones and fewer browsers per machine. Measure audio gaps separately from CPU load.</p>
+              <a href="https://github.com/nhhaituhpy-hue/openroom/issues/2"><span lang="en">Follow issue #2</span><span lang="vi">Theo dõi lỗi #2</span>&nbsp;↗</a>
+            </div>
+          </li>
+          <li>
+            <div class="phase"><span lang="en">Next</span><span lang="vi">Tiếp theo</span></div>
+            <div>
+              <h3 lang="vi">Kiểm tra thiết bị trước khi vào lớp</h3>
+              <h3 lang="en">Check devices before joining</h3>
+              <p lang="vi">Cho học viên thử mic, xem trước hình và biết cách cấp lại quyền. Không gửi hình hay tiếng cho lớp khi chưa được phép.</p>
+              <p lang="en">Preview the camera, test the microphone and explain how to restore permissions without sending media to the room.</p>
+            </div>
+          </li>
+          <li>
+            <div class="phase"><span lang="en">Planned</span><span lang="vi">Dự kiến</span></div>
+            <div>
+              <h3 lang="vi">Kết nối từ mạng trường học</h3>
+              <h3 lang="en">Connect from restricted networks</h3>
+              <p lang="vi">Thử chuyển tiếp qua TURN khi mạng chặn kết nối trực tiếp. Công bố cấu hình đã kiểm tra để quản trị viên làm theo.</p>
+              <p lang="en">Test TURN when a school blocks direct connections. Publish a working setup and show operators how to verify the relay.</p>
+            </div>
+          </li>
+          <li>
+            <div class="phase"><span lang="en">Planned</span><span lang="vi">Dự kiến</span></div>
+            <div>
+              <h3 lang="vi">Khôi phục bản ghi sau khi mất mạng</h3>
+              <h3 lang="en">Recover interrupted recordings</h3>
+              <p lang="vi">Cho phép gửi lại phần bị gián đoạn sau khi mở lại trình duyệt, không tạo bản trùng và báo rõ phần nào còn thiếu.</p>
+              <p lang="en">Retry interrupted uploads after a browser restart, avoid duplicate parts and show which segments are still missing.</p>
+            </div>
+          </li>
+        </ol>
+      </section>
     </main>
     <footer>
       <span>OpenRoom · MIT</span
+      ><a href="#roadmap"><span lang="en">Roadmap</span><span lang="vi">Lộ trình</span></a
       ><a href="https://github.com/nhhaituhpy-hue/openroom/releases"
         ><span lang="en">Releases</span><span lang="vi">Bản phát hành</span></a
       ><a href="https://github.com/nhhaituhpy-hue/openroom/security/policy"
