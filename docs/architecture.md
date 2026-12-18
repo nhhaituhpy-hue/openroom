@@ -50,7 +50,7 @@ OpenRoom instead does **selective forwarding**:
 2. An `audioLevelObserver` (interval 400 ms, threshold `AUDIO_LEVEL_THRESHOLD`) measures each mic's volume; a short **hold** (`SPEAKER_HOLD_MS`) prevents speaker flapping.
 3. `getSpeakers()` returns participants sorted by loudness (above threshold, or within the hold window).
 4. On every recompute (throttled to 150 ms), each peer gets consumers for:
-   - **audio** of the top `ACTIVE_SPEAKER_AUDIO_COUNT` speakers (default 3),
+   - **audio** of up to `ACTIVE_SPEAKER_AUDIO_COUNT` speakers (default 3). For selection only, a previously forwarded microphone gets a 3 dB preference while its last observation is less than 800 ms old. A fresh producer does not inherit the previous microphone’s preference. This does not change playback volume or the camera ranking,
    - **video** of the sticky camera stage (default 6; see below),
    - **screen** of every sharer.
    - The peer's *own* audio/video is never consumed (they see a local video preview).

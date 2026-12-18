@@ -4,7 +4,7 @@ The [demo](../compose.demo.yaml) is only for a trusted computer. This guide uses
 
 ## 1. Prepare the host
 
-Use Docker Engine with the Compose plugin on a recent Linux distribution. Check `docker compose version` and `docker info`. The server image uses Node 22 on Debian with a native mediasoup worker. Make sure the Docker builder can reach npm and download the worker for the target CPU and kernel.
+Use Docker Engine 28 or newer with the Compose plugin on a recent Linux distribution. Check `docker compose version` and `docker info`. The server image uses Node 22 on Debian with a native mediasoup worker. Make sure the Docker builder can reach npm and download the worker for the target CPU and kernel.
 
 ```sh
 git clone https://github.com/nhhaituhpy-hue/openroom.git
