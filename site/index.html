@@ -266,6 +266,7 @@
         grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
         gap: clamp(2rem, 5vw, 4.5rem);
       }
+      .credit { text-wrap: pretty; align-self: center; }
       .roadmap .eyebrow { margin-bottom: .7rem; }
       .direction { margin-block: 1rem 1.4rem; text-wrap: pretty; }
       .roadmap a { font-weight: 600; }
@@ -650,6 +651,15 @@ docker compose -f compose.demo.yaml up -d --build --wait</code></pre>
             </div>
           </li>
         </ol>
+      </section>
+      <section class="roadmap" id="development">
+        <div>
+          <p class="eyebrow"><span lang="vi">Phía sau OpenRoom</span><span lang="en">Behind OpenRoom</span></p>
+          <h2 lang="vi">GPT hỗ trợ viết mã. Bạn làm chủ lớp học.</h2>
+          <h2 lang="en">Built with GPT assistance. Hosted by you.</h2>
+        </div>
+        <p lang="vi" class="credit">OpenRoom là dự án mã nguồn mở độc lập. Chúng tôi dùng các mô hình GPT của OpenAI để viết mã, kiểm thử và soạn hướng dẫn song ngữ. Bạn có thể tự mở lớp mà không cần tài khoản hay khóa API của OpenAI.</p>
+        <p lang="en" class="credit">OpenRoom is an independent open-source project. We use OpenAI’s GPT models to help write code, test changes and prepare guides in English and Vietnamese. You can host a class without an OpenAI account or API key.</p>
       </section>
     </main>
     <footer>
