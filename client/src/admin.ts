@@ -207,7 +207,7 @@ function renderDashboard(): void {
     <div class="config-row"><span class="k">${t('admin.cfg.domains')}</span><span>${esc((cfg.allowedDomains ?? []).join(', '))}</span></div>
     <div class="config-row"><span class="k">${t('admin.cfg.from')}</span><span>${esc(cfg.fromEmail ?? '')}</span></div>
     <div class="config-row"><span class="k">${t('admin.cfg.resend')}</span><span>${cfg.resendConfigured ? t('admin.cfg.resend.on') : t('admin.cfg.resend.off')}</span></div>
-    <div class="config-row"><span class="k">Google Drive</span><span>${cfg.driveConfigured ? t('admin.drive.on') : t('admin.drive.off')}</span></div>
+    <div class="config-row"><span class="k">Google Drive</span><span>${cfg.driveMode === 'oauth' ? t('admin.drive.on.oauth') : cfg.driveMode === 'service-account' ? t('admin.drive.on.sa') : t('admin.drive.off')}</span></div>
   `;
   renderRooms(lastRooms);
   renderAnalytics(lastAnalytics);
@@ -359,6 +359,9 @@ function configEdit(): void {
   $<HTMLInputElement>('#cfg-resend').value = '';
   $<HTMLInputElement>('#cfg-drive-folder').value = cfg.driveFolderId ?? '';
   $<HTMLTextAreaElement>('#cfg-drive-sa').value = '';
+  $<HTMLInputElement>('#cfg-drive-clientid').value = cfg.driveClientId ?? '';
+  $<HTMLInputElement>('#cfg-drive-secret').value = '';
+  $<HTMLElement>('#drive-redirect-uri').textContent = `${location.origin}/api/drive/oauth-callback`;
   $<HTMLElement>('#config-edit-form').classList.remove('hidden');
   $<HTMLButtonElement>('#config-edit').classList.add('hidden');
   $<HTMLElement>('#config-status').textContent = '';
@@ -374,6 +377,8 @@ async function configSave(): Promise<void> {
   const resendApiKey = $<HTMLInputElement>('#cfg-resend').value.trim();
   const driveFolderId = $<HTMLInputElement>('#cfg-drive-folder').value.trim();
   const driveServiceAccount = $<HTMLTextAreaElement>('#cfg-drive-sa').value.trim();
+  const driveClientId = $<HTMLInputElement>('#cfg-drive-clientid').value.trim();
+  const driveClientSecret = $<HTMLInputElement>('#cfg-drive-secret').value.trim();
   if (domains.length === 0) {
     status.textContent = t('admin.err.missing.domains');
     return;
@@ -388,6 +393,8 @@ async function configSave(): Promise<void> {
         resendApiKey: resendApiKey || undefined,
         driveFolderId,
         driveServiceAccount: driveServiceAccount || undefined,
+        driveClientId,
+        driveClientSecret: driveClientSecret || undefined,
       },
     });
     if (r.error) {
@@ -419,6 +426,37 @@ async function testEmail(): Promise<void> {
   }
 }
 
+async function driveConnect(): Promise<void> {
+  const status = $<HTMLElement>('#drive-status');
+  const clientId = $<HTMLInputElement>('#cfg-drive-clientid').value.trim();
+  const clientSecret = $<HTMLInputElement>('#cfg-drive-secret').value.trim();
+  if (!clientId || !clientSecret) {
+    status.textContent = t('admin.drive.missing');
+    return;
+  }
+  status.textContent = t('admin.test.sending');
+  await api('/api/admin/config', {
+    method: 'PUT',
+    token: adminToken,
+    body: { driveClientId: clientId, driveClientSecret: clientSecret },
+  });
+  const redirectUri = `${location.origin}/api/drive/oauth-callback`;
+  const r = await api<{ url?: string; error?: string }>(
+    `/api/admin/drive/oauth-url?redirectUri=${encodeURIComponent(redirectUri)}`,
+    { token: adminToken },
+  );
+  if (r.url) {
+    window.location.href = r.url;
+  } else {
+    status.textContent = t('api.fallback', { code: r.error ?? 'unknown' });
+  }
+}
+
+async function driveDisconnect(): Promise<void> {
+  await api('/api/admin/config', { method: 'PUT', token: adminToken, body: { driveRefreshToken: '' } });
+  await loadDashboard();
+}
+
 // ---- bindings -------------------------------------------------------------
 
 $<HTMLButtonElement>('#setup-submit').addEventListener('click', () => void setupSubmit());
@@ -432,6 +470,8 @@ $<HTMLButtonElement>('#config-edit').addEventListener('click', configEdit);
 $<HTMLButtonElement>('#config-save').addEventListener('click', () => void configSave());
 $<HTMLButtonElement>('#config-cancel').addEventListener('click', configCancel);
 $<HTMLButtonElement>('#test-email').addEventListener('click', () => void testEmail());
+$<HTMLButtonElement>('#drive-connect').addEventListener('click', () => void driveConnect());
+$<HTMLButtonElement>('#drive-disconnect').addEventListener('click', () => void driveDisconnect());
 $<HTMLButtonElement>('#dash-logout').addEventListener('click', () => {
   adminToken = '';
   localStorage.removeItem('openroom:admin-token');

@@ -2,13 +2,17 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 
 /**
- * Google Drive export via a service account (no per-user OAuth). The admin
- * pastes a service-account JSON key + a target folder ID in /admin; recordings
- * are uploaded there as video/webm files.
+ * Google Drive export. Two credential modes:
  *
- * Flow: sign a JWT (RS256) with the service account private key → exchange for
- * an access token at Google's OAuth endpoint → multipart upload to Drive.
- * No extra dependencies (node:crypto + fetch).
+ *   1. OAuth (recommended) — the admin pastes a Client ID + Secret once, the
+ *      user clicks "Connect Google Drive", approves via Google's consent
+ *      screen, and recordings land in *their own* Drive. Easiest for
+ *      non-technical users — no service account, no folder sharing.
+ *
+ *   2. Service account (advanced) — server-to-server; recordings go to a
+ *      shared folder. Keep for automation/headless setups.
+ *
+ * No extra dependencies (node:crypto for the JWT + fetch for the REST calls).
  */
 
 interface ServiceAccount {
@@ -35,6 +39,38 @@ export interface DriveUploadResult {
   error?: string;
 }
 
+async function multipartUpload(
+  filePath: string,
+  fileName: string,
+  accessToken: string,
+  folderId?: string,
+): Promise<DriveUploadResult> {
+  const metadata = { name: fileName, ...(folderId ? { parents: [folderId] } : {}) };
+  const boundary = `openroom-${Date.now()}`;
+  const fileBytes = fs.readFileSync(filePath);
+  const body = Buffer.concat([
+    Buffer.from(
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
+    ),
+    Buffer.from(`--${boundary}\r\nContent-Type: video/webm\r\n\r\n`),
+    fileBytes,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  const upRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      'content-type': `multipart/related; boundary=${boundary}`,
+    },
+    body: body as unknown as BodyInit,
+  });
+  const upData = (await upRes.json()) as Record<string, unknown>;
+  if (!upRes.ok) return { ok: false, error: `drive-upload-failed: ${JSON.stringify(upData).slice(0, 200)}` };
+  return { ok: true, fileId: upData.id as string };
+}
+
+// --- Service account --------------------------------------------------------
+
 export async function uploadToDrive(
   filePath: string,
   fileName: string,
@@ -46,7 +82,6 @@ export async function uploadToDrive(
     if (!sa.client_email || !sa.private_key) return { ok: false, error: 'invalid-service-account' };
     const tokenUri = sa.token_uri || 'https://oauth2.googleapis.com/token';
     const now = Math.floor(Date.now() / 1000);
-
     const jwt = signJwt(
       {
         iss: sa.client_email,
@@ -57,7 +92,6 @@ export async function uploadToDrive(
       },
       sa.private_key,
     );
-
     const tokenRes = await fetch(tokenUri, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -70,32 +104,78 @@ export async function uploadToDrive(
     if (!tokenData.access_token) {
       return { ok: false, error: `drive-auth-failed: ${JSON.stringify(tokenData).slice(0, 200)}` };
     }
+    return multipartUpload(filePath, fileName, tokenData.access_token as string, folderId);
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
 
-    const metadata = { name: fileName, ...(folderId ? { parents: [folderId] } : {}) };
-    const boundary = `openroom-${Date.now()}`;
-    const fileBytes = fs.readFileSync(filePath);
-    const body = Buffer.concat([
-      Buffer.from(
-        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
-      ),
-      Buffer.from(`--${boundary}\r\nContent-Type: video/webm\r\n\r\n`),
-      fileBytes,
-      Buffer.from(`\r\n--${boundary}--\r\n`),
-    ]);
+// --- OAuth (user's own Drive) ------------------------------------------------
 
-    const upRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+export function buildOAuthUrl(clientId: string, redirectUri: string, state: string): string {
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'https://www.googleapis.com/auth/drive.file',
+    access_type: 'offline',
+    prompt: 'consent',
+    state,
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
+}
+
+export async function exchangeCodeForToken(
+  code: string,
+  clientId: string,
+  clientSecret: string,
+  redirectUri: string,
+): Promise<{ ok: boolean; refreshToken?: string; error?: string }> {
+  try {
+    const resp = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
-      headers: {
-        authorization: `Bearer ${tokenData.access_token}`,
-        'content-type': `multipart/related; boundary=${boundary}`,
-      },
-      body: body as unknown as BodyInit,
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code',
+      }),
     });
-    const upData = (await upRes.json()) as Record<string, unknown>;
-    if (!upRes.ok) {
-      return { ok: false, error: `drive-upload-failed: ${JSON.stringify(upData).slice(0, 200)}` };
+    const d = (await resp.json()) as Record<string, unknown>;
+    if (!d.refresh_token) {
+      return { ok: false, error: `oauth-token-failed: ${JSON.stringify(d).slice(0, 200)}` };
     }
-    return { ok: true, fileId: upData.id as string };
+    return { ok: true, refreshToken: d.refresh_token as string };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+export async function uploadWithRefreshToken(
+  filePath: string,
+  fileName: string,
+  refreshToken: string,
+  clientId: string,
+  clientSecret: string,
+): Promise<DriveUploadResult> {
+  try {
+    const tr = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        refresh_token: refreshToken,
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: 'refresh_token',
+      }),
+    });
+    const td = (await tr.json()) as Record<string, unknown>;
+    if (!td.access_token) {
+      return { ok: false, error: `oauth-token-failed: ${JSON.stringify(td).slice(0, 200)}` };
+    }
+    return multipartUpload(filePath, fileName, td.access_token as string);
   } catch (err) {
     return { ok: false, error: (err as Error).message };
   }

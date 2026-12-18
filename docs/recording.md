@@ -31,21 +31,40 @@ can **download** or **delete** them.
 
 ## Google Drive export
 
-Recordings can be **automatically uploaded to Google Drive** via a service
-account (no per-user OAuth). Set it up once in `/admin` → Config → Edit:
+Recordings can be **automatically uploaded to Google Drive**. Two ways, in
+order of preference:
 
-1. In Google Cloud Console, enable the **Google Drive API**, then create a
+### Option 1 — OAuth (recommended, no Google expertise needed)
+
+The `/admin` page has a built-in **step-by-step guide** (Config → Edit →
+"Connect Google Drive"). In short:
+
+1. Open `console.cloud.google.com`, sign in with the Google account that
+   should hold the recordings, create a project and enable the **Google Drive
+   API**.
+2. Create an **OAuth client ID** (Web application) and add the redirect URI
+   shown in `/admin` (`https://your-server/api/drive/oauth-callback`).
+3. Paste the **Client ID** and **Client Secret** into `/admin`, then click
+   **Connect Google Drive** and approve.
+
+Recordings then land in **that Google account's own Drive** — no service
+account, no folder sharing. The whole flow is a "Connect" button + a Google
+login for the end user.
+
+### Option 2 — Service account (advanced/automation)
+
+Server-to-server; recordings go to a shared folder:
+
+1. In Google Cloud Console, enable the **Google Drive API**, create a
    **Service Account** and download its **JSON key**.
 2. Create (or pick) a folder in Drive and **share it with the service
-   account's email** (Editor). Copy the **folder ID** (the last part of the
-   folder's URL).
+   account's email** (Editor). Copy the **folder ID**.
 3. In `/admin` → Config → Edit, paste the **folder ID** and the full **service
    account JSON** → Save.
 
-From then on, every recording is also copied to that Drive folder (the file's
-Drive ID is shown with a `Drive ✓` badge). If the export fails, the recording
-is still kept on the server and the failure is logged — exports are
-best-effort.
+Either way, every recording is also copied to Drive (the file's Drive ID is
+shown with a `Drive ✓` badge). If the export fails, the recording is still
+kept on the server and the failure is logged — exports are best-effort.
 
 > **OneDrive**: the upload path is a single module (`server/src/drive.ts`);
 > adding a Microsoft Graph provider there is straightforward if you need it.

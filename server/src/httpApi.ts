@@ -6,7 +6,7 @@ import { config } from './config.js';
 import { logger } from './logger.js';
 import { store } from './store.js';
 import { closeMeeting, createMeeting } from './sessions.js';
-import { uploadToDrive } from './drive.js';
+import { buildOAuthUrl, exchangeCodeForToken, uploadToDrive, uploadWithRefreshToken } from './drive.js';
 import {
   generateInviteCode,
   generateRoomId,
@@ -65,6 +65,15 @@ function bearer(req: http.IncomingMessage): string | undefined {
   return undefined;
 }
 
+function redirectTo(res: http.ServerResponse, loc: string): true {
+  res.writeHead(302, { location: loc });
+  res.end();
+  return true;
+}
+
+/** In-memory map of in-flight Google OAuth flows (state → redirect URI). */
+const pendingDriveOauth = new Map<string, { redirectUri: string; at: number }>();
+
 /** Stream a raw request body (e.g. a recording upload) to disk. */
 function streamReqToFile(req: http.IncomingMessage, filePath: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -79,8 +88,13 @@ function streamReqToFile(req: http.IncomingMessage, filePath: string): Promise<v
 /** Best-effort export of a saved recording to Google Drive (if configured). */
 async function exportRecordingToDrive(id: string, filePath: string, fileName: string): Promise<void> {
   const admin = store.data.admin;
-  if (!admin.driveServiceAccount || !admin.driveFolderId) return;
-  const res = await uploadToDrive(filePath, fileName, admin.driveFolderId, admin.driveServiceAccount);
+  let res: { ok: boolean; fileId?: string; error?: string } | null = null;
+  if (admin.driveRefreshToken && admin.driveClientId && admin.driveClientSecret) {
+    res = await uploadWithRefreshToken(filePath, fileName, admin.driveRefreshToken, admin.driveClientId, admin.driveClientSecret);
+  } else if (admin.driveServiceAccount && admin.driveFolderId) {
+    res = await uploadToDrive(filePath, fileName, admin.driveFolderId, admin.driveServiceAccount);
+  }
+  if (!res) return;
   if (res.ok && res.fileId) {
     const rec = store.data.recordings[id];
     if (rec) {
@@ -139,6 +153,9 @@ export async function handleApi(
       setupAt: Date.now(),
       driveServiceAccount: '',
       driveFolderId: '',
+      driveClientId: '',
+      driveClientSecret: '',
+      driveRefreshToken: '',
     };
     store.save();
     logger.info(`[admin] setup complete: admin=${email} domains=${domains.join(',')}`);
@@ -272,8 +289,15 @@ export async function handleApi(
       allowedDomains: store.data.admin.allowedDomains,
       fromEmail: store.data.admin.fromEmail,
       resendConfigured: !!(config.resendApiKey || store.data.admin.resendApiKey),
-      driveConfigured: !!(store.data.admin.driveServiceAccount && store.data.admin.driveFolderId),
+      driveConfigured: !!(store.data.admin.driveRefreshToken || (store.data.admin.driveServiceAccount && store.data.admin.driveFolderId)),
+      driveConnected: !!(store.data.admin.driveRefreshToken || (store.data.admin.driveServiceAccount && store.data.admin.driveFolderId)),
+      driveMode: store.data.admin.driveRefreshToken
+        ? 'oauth'
+        : store.data.admin.driveServiceAccount && store.data.admin.driveFolderId
+          ? 'service-account'
+          : 'none',
       driveFolderId: store.data.admin.driveFolderId,
+      driveClientId: store.data.admin.driveClientId,
     });
   }
 
@@ -294,6 +318,9 @@ export async function handleApi(
     if (b.resendApiKey !== undefined) admin.resendApiKey = String(b.resendApiKey).trim();
     if (b.driveServiceAccount !== undefined) admin.driveServiceAccount = String(b.driveServiceAccount).trim();
     if (b.driveFolderId !== undefined) admin.driveFolderId = String(b.driveFolderId).trim();
+    if (b.driveClientId !== undefined) admin.driveClientId = String(b.driveClientId).trim();
+    if (b.driveClientSecret !== undefined) admin.driveClientSecret = String(b.driveClientSecret).trim();
+    if (b.driveRefreshToken !== undefined) admin.driveRefreshToken = String(b.driveRefreshToken).trim();
     store.save();
     logger.info(`[admin] config updated by ${s.email}`);
     return sendJson(res, 200, {
@@ -302,8 +329,14 @@ export async function handleApi(
       allowedDomains: admin.allowedDomains,
       fromEmail: admin.fromEmail,
       resendConfigured: !!(config.resendApiKey || admin.resendApiKey),
-      driveConfigured: !!(admin.driveServiceAccount && admin.driveFolderId),
+      driveConnected: !!(admin.driveRefreshToken || (admin.driveServiceAccount && admin.driveFolderId)),
+      driveMode: admin.driveRefreshToken
+        ? 'oauth'
+        : admin.driveServiceAccount && admin.driveFolderId
+          ? 'service-account'
+          : 'none',
       driveFolderId: admin.driveFolderId,
+      driveClientId: admin.driveClientId,
     });
   }
 
@@ -335,6 +368,38 @@ export async function handleApi(
       workers: sfu.workers.length,
       maxPeersPerRoom: config.maxPeersPerRoom,
     });
+  }
+
+  if (method === 'GET' && path === '/api/admin/drive/oauth-url') {
+    const s = validateSession(bearer(req));
+    if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    const clientId = store.data.admin.driveClientId;
+    if (!clientId) return sendJson(res, 400, { error: 'drive-client-id-missing' });
+    const redirectUri = String(url.searchParams.get('redirectUri') ?? '');
+    if (!redirectUri) return sendJson(res, 400, { error: 'redirect-uri-missing' });
+    const state = generateRoomId();
+    pendingDriveOauth.set(state, { redirectUri, at: Date.now() });
+    return sendJson(res, 200, { url: buildOAuthUrl(clientId, redirectUri, state) });
+  }
+
+  if (method === 'GET' && path === '/api/drive/oauth-callback') {
+    const code = url.searchParams.get('code') ?? '';
+    const state = url.searchParams.get('state') ?? '';
+    const pending = pendingDriveOauth.get(state);
+    pendingDriveOauth.delete(state);
+    const redirectUri = pending?.redirectUri ?? '';
+    const clientId = store.data.admin.driveClientId;
+    const clientSecret = store.data.admin.driveClientSecret;
+    if (code && clientId && clientSecret && redirectUri) {
+      const r = await exchangeCodeForToken(code, clientId, clientSecret, redirectUri);
+      if (r.ok && r.refreshToken) {
+        store.data.admin.driveRefreshToken = r.refreshToken;
+        store.save();
+        logger.info('[drive] OAuth connected');
+        return redirectTo(res, '/admin?drive=ok');
+      }
+    }
+    return redirectTo(res, '/admin?drive=error');
   }
 
   // --- Session history & analytics (admin) -------------------------------

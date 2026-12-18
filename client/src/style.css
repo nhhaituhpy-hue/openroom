@@ -909,6 +909,16 @@ button.ctrl.raise {
   resize: vertical;
 }
 
+.drive-oauth-box {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.drive-oauth-box .guide-box {
+  margin-top: 0;
+}
+
 button.ctrl.record {
   width: auto;
   padding: 0 20px;

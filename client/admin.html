@@ -132,6 +132,27 @@
               <label><span data-i18n="admin.domains.label"></span><input id="cfg-domains" type="text" /></label>
               <label><span data-i18n="admin.from.label"></span><input id="cfg-from" type="text" /></label>
               <label><span data-i18n="admin.resend.label"></span><input id="cfg-resend" type="password" data-i18n-placeholder="admin.resend.ph" /></label>
+              <div class="drive-oauth-box">
+                <div class="guide-box">
+                  <div class="guide-title" data-i18n="admin.drive.guide.title"></div>
+                  <ol class="guide-list">
+                    <li data-i18n="admin.drive.guide.1"></li>
+                    <li data-i18n="admin.drive.guide.2"></li>
+                    <li data-i18n="admin.drive.guide.3"></li>
+                    <li data-i18n="admin.drive.guide.4"></li>
+                    <li data-i18n="admin.drive.guide.5"></li>
+                    <li data-i18n="admin.drive.guide.6"></li>
+                  </ol>
+                  <p class="muted small"><span data-i18n="admin.drive.redirect.note"></span> <code id="drive-redirect-uri"></code></p>
+                </div>
+                <label><span data-i18n="admin.drive.clientId.label"></span><input id="cfg-drive-clientid" type="text" /></label>
+                <label><span data-i18n="admin.drive.clientSecret.label"></span><input id="cfg-drive-secret" type="password" /></label>
+                <div class="row">
+                  <button id="drive-connect" class="primary" data-i18n="admin.drive.connect"></button>
+                  <button id="drive-disconnect" class="ghost" data-i18n="admin.drive.disconnect"></button>
+                  <span id="drive-status" class="muted small"></span>
+                </div>
+              </div>
               <label><span data-i18n="admin.drive.label"></span> <span class="muted" data-i18n="admin.drive.hint"></span><input id="cfg-drive-folder" type="text" /></label>
               <label><span data-i18n="admin.drive.sa.label"></span><textarea id="cfg-drive-sa" rows="4"></textarea></label>
               <div class="row">

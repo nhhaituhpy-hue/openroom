@@ -22,6 +22,10 @@ export interface AdminConfig {
   // Optional Google Drive export (service-account JSON + target folder id).
   driveServiceAccount: string;
   driveFolderId: string;
+  // OAuth (recommended) — user connects their own Drive via Google login.
+  driveClientId: string;
+  driveClientSecret: string;
+  driveRefreshToken: string;
 }
 
 export interface Session {
@@ -93,6 +97,9 @@ const DEFAULT_STATE: StateShape = {
     setupAt: 0,
     driveServiceAccount: '',
     driveFolderId: '',
+    driveClientId: '',
+    driveClientSecret: '',
+    driveRefreshToken: '',
   },
   sessions: {},
   otp: {},
