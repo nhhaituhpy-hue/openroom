@@ -58,6 +58,14 @@ function startOfDay(d: Date): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
+const TILE_COLORS = ['tile-blue', 'tile-green', 'tile-purple', 'tile-pink', 'tile-amber', 'tile-teal'];
+
+function tileColor(name: string): string {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return TILE_COLORS[h % TILE_COLORS.length];
+}
+
 function fmtTime(ts: number): string {
   const d = new Date(ts);
   const now = new Date();
@@ -72,10 +80,11 @@ function fmtTime(ts: number): string {
 function roomCard(r: Room): string {
   const live = r.peers > 0;
   const meta = r.scheduledAt ? fmtTime(r.scheduledAt) : t('home.instant');
+  const tileIcon = r.scheduledAt ? 'calendar' : 'video';
   return `
     <div class="room-card">
       <div class="room-card-head">
-        <span class="room-thumb">${icon('video', 18)}</span>
+        <span class="room-thumb ${tileColor(r.name)}">${icon(tileIcon, 18)}</span>
         <div class="room-title" title="${esc(r.name)}">${esc(r.name)}</div>
         ${live ? `<span class="live-badge"><span class="dot"></span>${r.peers}</span>` : ''}
       </div>
