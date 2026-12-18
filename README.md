@@ -1,5 +1,7 @@
 # OpenRoom
 
+<p align="center"><img src="https://raw.githubusercontent.com/nhhaituhpy-hue/openroom/main/assets/limit-by-yourself.svg" alt="Limit by yourself" height="48"></p>
+
 **Limit by yourself.** Self-hosted video meetings on your own server — free, open source, no vendor-imposed limits.
 
 OpenRoom is a WebRTC Selective Forwarding Unit (SFU) built on [mediasoup](https://mediasoup.org/). Deploy it on your VPS or bare-metal box and run your own meeting rooms: business **OTP login** for hosts, **invite codes** for guests, and a **raise-hand → approve** flow for who may speak. No time limit, no participant cap, no per-seat fee — and no data leaving your infrastructure.

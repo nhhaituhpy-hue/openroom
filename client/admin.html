@@ -11,27 +11,26 @@
       <!-- Setup (first run) -->
       <div id="setup-view" class="join-screen hidden">
         <div class="join-card admin-card">
-          <h1>Thiết lập OpenRoom</h1>
-          <p class="tagline">
-            Cấu hình lần đầu. Xác định email quản trị và domain doanh nghiệp được phép tạo phòng.
-          </p>
+          <button class="lang-toggle" data-lang-toggle aria-label="Switch language"></button>
+          <h1 data-i18n="admin.setup.title"></h1>
+          <p class="tagline" data-i18n="admin.setup.tagline"></p>
           <label>
-            Email quản trị (admin)
-            <input id="setup-email" type="email" placeholder="admin@cnsvn.com" />
+            <span data-i18n="admin.email.label"></span>
+            <input id="setup-email" type="email" data-i18n-placeholder="admin.email.ph" />
           </label>
           <label>
-            Domain doanh nghiệp <span class="muted">(phân cách bằng dấu phẩy; <code>*</code> = mọi domain)</span>
-            <input id="setup-domains" type="text" placeholder="cnsvn.com, cnsvn.vn" />
+            <span data-i18n="admin.domains.label"></span> <span class="muted" data-i18n="admin.domains.hint"></span>
+            <input id="setup-domains" type="text" data-i18n-placeholder="admin.domains.ph" />
           </label>
           <label>
-            Resend API key <span class="muted">(bỏ trống nếu đã set RESEND_API_KEY)</span>
-            <input id="setup-resend" type="password" placeholder="re_..." />
+            <span data-i18n="admin.resend.label"></span> <span class="muted" data-i18n="admin.resend.hint"></span>
+            <input id="setup-resend" type="password" data-i18n-placeholder="admin.resend.ph" />
           </label>
           <label>
-            From email <span class="muted">(tùy chọn)</span>
-            <input id="setup-from" type="text" placeholder="OpenRoom <onboarding@resend.dev>" />
+            <span data-i18n="admin.from.label"></span> <span class="muted" data-i18n="admin.from.hint"></span>
+            <input id="setup-from" type="text" data-i18n-placeholder="admin.from.ph" />
           </label>
-          <button id="setup-submit" class="primary">Lưu cấu hình</button>
+          <button id="setup-submit" class="primary" data-i18n="admin.save"></button>
           <div id="setup-error" class="error hidden"></div>
         </div>
       </div>
@@ -39,20 +38,21 @@
       <!-- Admin login -->
       <div id="login-view" class="join-screen hidden">
         <div class="join-card admin-card">
-          <h1>OpenRoom Admin</h1>
-          <p class="tagline">Đăng nhập bằng email quản trị.</p>
+          <button class="lang-toggle" data-lang-toggle aria-label="Switch language"></button>
+          <h1 data-i18n="admin.login.title"></h1>
+          <p class="tagline" data-i18n="admin.login.tagline"></p>
           <label>
-            Email quản trị
-            <input id="login-email" type="email" placeholder="admin@cnsvn.com" />
+            <span data-i18n="admin.email.label"></span>
+            <input id="login-email" type="email" data-i18n-placeholder="admin.email.ph" />
           </label>
           <div id="login-otp-row" class="hidden">
             <label>
-              Mã OTP
-              <input id="login-otp" type="text" inputmode="numeric" maxlength="6" placeholder="6 chữ số" />
+              <span data-i18n="host.otp.label"></span>
+              <input id="login-otp" type="text" inputmode="numeric" maxlength="6" data-i18n-placeholder="host.otp.ph" />
             </label>
           </div>
-          <button id="login-send" class="primary">Gửi mã OTP</button>
-          <button id="login-verify" class="primary hidden">Xác nhận</button>
+          <button id="login-send" class="primary" data-i18n="admin.login.send"></button>
+          <button id="login-verify" class="primary hidden" data-i18n="admin.login.verify"></button>
           <div id="login-error" class="error hidden"></div>
         </div>
       </div>
@@ -62,16 +62,17 @@
         <header class="topbar">
           <div class="brand">OpenRoom Admin</div>
           <div class="spacer"></div>
-          <button id="dash-logout" class="ghost">Đăng xuất</button>
+          <button class="lang-toggle" data-lang-toggle aria-label="Switch language"></button>
+          <button id="dash-logout" class="ghost" data-i18n="admin.dash.logout"></button>
         </header>
         <main class="admin-main">
           <section class="admin-section">
-            <h2>Cấu hình doanh nghiệp</h2>
+            <h2 data-i18n="admin.dash.config"></h2>
             <div id="dash-config" class="config-grid"></div>
           </section>
           <section class="admin-section">
-            <h2>Phòng học / họp</h2>
-            <button id="dash-refresh" class="ghost">↻ Làm mới</button>
+            <h2 data-i18n="admin.dash.rooms"></h2>
+            <button id="dash-refresh" class="ghost" data-i18n="admin.dash.refresh"></button>
             <div id="dash-rooms" class="rooms-table"></div>
           </section>
         </main>

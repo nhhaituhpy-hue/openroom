@@ -1,6 +1,7 @@
 import { Device } from 'mediasoup-client';
 import { io, type Socket } from 'socket.io-client';
 import { api } from './api';
+import { t, initI18n } from './i18n';
 import './style.css';
 
 // ---- helpers -------------------------------------------------------------
@@ -75,6 +76,9 @@ class App {
   private sharing = false;
 
   constructor() {
+    initI18n();
+    // Re-render dynamic labels (people list, controls) when the language changes.
+    document.addEventListener('openroom:lang', () => this.render());
     this.bindUI();
     const params = new URLSearchParams(location.search);
     const invite = params.get('invite');
@@ -151,10 +155,10 @@ class App {
 
   private async hostSendOtp(): Promise<void> {
     const email = $<HTMLInputElement>('#host-email').value.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return this.showJoinError('Email không hợp lệ.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return this.showJoinError(t('invalid.email'));
     localStorage.setItem('openroom:email', email);
     this.hostEmail = email;
-    this.showJoinError('Đang gửi mã…', false);
+    this.showJoinError(t('sending.code'), false);
     try {
       const r = await api<{ ok?: boolean; error?: string }>('/api/auth/request-otp', {
         method: 'POST',
@@ -166,14 +170,14 @@ class App {
       this.showJoinError('');
       $<HTMLInputElement>('#host-otp').focus();
     } catch {
-      this.showJoinError('Không kết nối được máy chủ.');
+      this.showJoinError(t('err.unreachable'));
     }
   }
 
   private async hostVerifyOtp(): Promise<void> {
     const code = $<HTMLInputElement>('#host-otp').value.trim();
-    if (!code) return this.showJoinError('Nhập mã OTP.');
-    this.showJoinError('Đang xác nhận…', false);
+    if (!code) return this.showJoinError(t('enter.otp'));
+    this.showJoinError(t('verifying'), false);
     try {
       const r = await api<{ ok?: boolean; token?: string; error?: string }>('/api/auth/verify-otp', {
         method: 'POST',
@@ -185,17 +189,17 @@ class App {
       $<HTMLElement>('#host-step-room').classList.remove('hidden');
       this.showJoinError('');
     } catch {
-      this.showJoinError('Không kết nối được máy chủ.');
+      this.showJoinError(t('err.unreachable'));
     }
   }
 
   private async hostCreateRoom(): Promise<void> {
-    this.showJoinError('Đang tạo phòng…', false);
+    this.showJoinError(t('creating.room'), false);
     try {
       const r = await api<{ roomId?: string; inviteCode?: string; error?: string }>('/api/rooms', {
         method: 'POST',
         token: this.hostToken,
-        body: { name: 'Lớp học / Họp' },
+        body: { name: t('room.name.default') },
       });
       if (r.error || !r.roomId || !r.inviteCode) return this.showJoinError(this.humanizeApiError(r.error ?? 'unknown'));
       this.hostRoomId = r.roomId;
@@ -205,7 +209,7 @@ class App {
       $<HTMLElement>('#host-room-info').classList.remove('hidden');
       this.showJoinError('');
     } catch {
-      this.showJoinError('Không kết nối được máy chủ.');
+      this.showJoinError(t('err.unreachable'));
     }
   }
 
@@ -214,13 +218,12 @@ class App {
   private async guestJoin(): Promise<void> {
     const code = $<HTMLInputElement>('#guest-code').value.trim().toUpperCase();
     const name = $<HTMLInputElement>('#guest-name').value.trim();
-    if (!code) return this.showJoinError('Nhập mã mời.');
-    if (!name) return this.showJoinError('Nhập tên của bạn.');
+    if (!code) return this.showJoinError(t('enter.invite'));
+    if (!name) return this.showJoinError(t('enter.name'));
     localStorage.setItem('openroom:name', name);
     this.displayName = name;
     this.inviteCode = code;
 
-    // Pre-validate (also fetches the room name for the label).
     let roomName = '';
     try {
       const inv = await api<{ valid?: boolean; name?: string }>(`/api/invites/${code}`);
@@ -242,15 +245,15 @@ class App {
   }
 
   private async connectAndJoin(payload: Record<string, unknown>): Promise<void> {
-    this.showJoinError('Đang kết nối…', false);
+    this.showJoinError(t('connecting'), false);
     try {
       this.socket = io(SIGNALING_URL, { transports: ['websocket', 'polling'], reconnectionAttempts: 5 });
 
       const ack = await new Promise<any>((resolve, reject) => {
-        const t = setTimeout(() => reject(new Error('Hết thời gian kết nối.')), 15000);
+        const t = setTimeout(() => reject(new Error(t('conn.timeout'))), 15000);
         this.socket.once('connect_error', (err) => {
           clearTimeout(t);
-          reject(new Error(`Không tới được máy chủ: ${err.message}`));
+          reject(new Error(t('conn.unreachable', { msg: err.message })));
         });
         this.socket.emit('join', payload, (resp: any) => {
           clearTimeout(t);
@@ -259,7 +262,7 @@ class App {
       });
 
       if (ack?.error) throw new Error(this.humanizeError(ack.error));
-      if (!ack?.ok) throw new Error('Join failed (unexpected response).');
+      if (!ack?.ok) throw new Error(t('err.unexpected'));
 
       this.selfId = ack.selfId;
       this.selfRole = ack.role ?? 'guest';
@@ -295,51 +298,13 @@ class App {
   }
 
   private humanizeError(code: string): string {
-    switch (code) {
-      case 'invalid-room-id':
-        return 'Tên phòng không hợp lệ.';
-      case 'missing-display-name':
-        return 'Nhập tên của bạn.';
-      case 'invalid-invite':
-        return 'Mã mời không hợp lệ hoặc đã hết hạn.';
-      case 'unauthorized':
-        return 'Phiên đăng nhập không hợp lệ — hãy đăng nhập lại.';
-      case 'forbidden':
-        return 'Bạn không có quyền vào phòng này.';
-      case 'room-not-found':
-        return 'Phòng không tồn tại.';
-      case 'room-full':
-        return 'Phòng đã đầy.';
-      case 'not-authorized':
-        return 'Bạn chưa được phép phát biểu.';
-      case 'internal-error':
-        return 'Lỗi máy chủ.';
-      default:
-        return `Không vào được phòng: ${code}`;
-    }
+    const msg = t(`err.${code}`);
+    return msg === `err.${code}` ? t('err.fallback', { code }) : msg;
   }
 
   private humanizeApiError(code: string): string {
-    switch (code) {
-      case 'email-not-allowed':
-        return 'Email này không thuộc domain doanh nghiệp được phép.';
-      case 'admin-not-configured':
-        return 'Hệ thống chưa được cấu hình — mở /admin để thiết lập.';
-      case 'rate-limited':
-        return 'Gửi mã quá nhanh — đợi chút rồi thử lại.';
-      case 'invalid-code':
-        return 'Mã OTP không đúng.';
-      case 'expired':
-        return 'Mã OTP đã hết hạn — gửi lại mã mới.';
-      case 'too-many-attempts':
-        return 'Nhập sai quá nhiều lần — gửi lại mã mới.';
-      case 'email-send-failed':
-        return 'Không gửi được email — kiểm tra cấu hình Resend.';
-      case 'invalid-email':
-        return 'Email không hợp lệ.';
-      default:
-        return `Lỗi: ${code}`;
-    }
+    const msg = t(`api.${code}`);
+    return msg === `api.${code}` ? t('api.fallback', { code }) : msg;
   }
 
   private showJoinError(msg: string, isError = true): void {
@@ -395,7 +360,12 @@ class App {
     // Raise-hand / speak permission.
     this.socket.on('hand-raised', (data: { peerId: string; displayName: string }) => {
       if (this.selfRole === 'host') {
-        this.addChatMessage({ peerId: 'system', displayName: 'Hệ thống', text: `${data.displayName} xin phát biểu`, ts: Date.now() });
+        this.addChatMessage({
+          peerId: 'system',
+          displayName: t('system'),
+          text: `${data.displayName} ${t('system.raise')}`,
+          ts: Date.now(),
+        });
       }
       this.render();
     });
@@ -403,7 +373,7 @@ class App {
     this.socket.on('speak-revoked', () => void this.onSpeakRevoked());
 
     this.socket.on('disconnect', () => {
-      this.showJoinError('Mất kết nối — hãy vào lại.', true);
+      this.showJoinError(t('conn.lost'), true);
     });
   }
 
@@ -718,17 +688,18 @@ class App {
     $<HTMLSpanElement>('#peer-count').textContent = String(this.peers.size);
 
     const isListener = this.selfRole === 'guest' && !this.selfCanSpeak;
-    $<HTMLButtonElement>('#raise-hand-btn').classList.toggle('hidden', !isListener);
+    const raiseBtn = $<HTMLButtonElement>('#raise-hand-btn');
+    raiseBtn.classList.toggle('hidden', !isListener);
     $<HTMLElement>('#listen-banner').classList.toggle('hidden', !isListener);
     for (const id of ['#mic-btn', '#cam-btn', '#share-btn']) {
       $<HTMLButtonElement>(id).classList.toggle('hidden', isListener);
     }
     if (isListener && this.selfHandRaised) {
-      $<HTMLButtonElement>('#raise-hand-btn').textContent = '✋ Đang chờ duyệt…';
-      $<HTMLButtonElement>('#raise-hand-btn').disabled = true;
+      raiseBtn.textContent = t('raise.waiting');
+      raiseBtn.disabled = true;
     } else {
-      $<HTMLButtonElement>('#raise-hand-btn').textContent = '✋ Xin phát biểu';
-      $<HTMLButtonElement>('#raise-hand-btn').disabled = false;
+      raiseBtn.textContent = t('raise.hand');
+      raiseBtn.disabled = false;
     }
 
     $<HTMLButtonElement>('#mic-btn').classList.toggle('off', this.micMuted);
@@ -741,7 +712,7 @@ class App {
     const frag = document.createDocumentFragment();
 
     if (this.localStream) {
-      frag.appendChild(this.buildVideoTile('local', 'Bạn', this.localStream, false, this.selfId === this.dominantId));
+      frag.appendChild(this.buildVideoTile('local', t('you'), this.localStream, false, this.selfId === this.dominantId));
     }
 
     for (const v of this.remoteVideos.values()) {
@@ -801,7 +772,7 @@ class App {
   private renderPeople(): void {
     const list = $<HTMLDivElement>('#people-list');
     list.replaceChildren();
-    list.appendChild(this.personRow(this.displayName || 'Bạn', true, null));
+    list.appendChild(this.personRow(this.displayName || t('you'), true, null));
     for (const p of this.peers.values()) {
       if (p.id === this.selfId) continue;
       list.appendChild(this.personRow(p.displayName, false, p));
@@ -815,21 +786,21 @@ class App {
     let badges = '';
     let actions = '';
     if (p) {
-      badges = `<span class="role-badge ${p.role === 'host' ? 'host' : ''}">${p.role === 'host' ? 'Host' : 'Khách'}</span>`;
-      if (p.handRaised) badges += `<span class="hand-badge">✋ chờ duyệt</span>`;
+      badges = `<span class="role-badge ${p.role === 'host' ? 'host' : ''}">${p.role === 'host' ? t('role.host') : t('role.guest')}</span>`;
+      if (p.handRaised) badges += `<span class="hand-badge">${t('hand.waiting')}</span>`;
       if (p.hasAudio) badges += `<span class="muted">🎙️</span>`;
       if (p.hasVideo) badges += `<span class="muted">📷</span>`;
       if (p.hasScreen) badges += `<span class="muted">🖥️</span>`;
 
       if (this.selfRole === 'host' && p.role === 'guest') {
         if (!p.canSpeak) {
-          actions = `<div class="person-actions"><button class="approve" data-approve="${p.id}">Duyệt phát biểu</button></div>`;
+          actions = `<div class="person-actions"><button class="approve" data-approve="${p.id}">${t('approve')}</button></div>`;
         } else {
-          actions = `<div class="person-actions"><button class="revoke" data-revoke="${p.id}">Thu mic</button></div>`;
+          actions = `<div class="person-actions"><button class="revoke" data-revoke="${p.id}">${t('revoke')}</button></div>`;
         }
       }
     } else {
-      badges = `<span class="role-badge host">${this.selfRole === 'host' ? 'Host' : 'Khách'} (bạn)</span>`;
+      badges = `<span class="role-badge host">${this.selfRole === 'host' ? t('role.host.self') : t('role.guest.self')}</span>`;
     }
 
     row.innerHTML =

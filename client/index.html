@@ -3,64 +3,65 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="OpenRoom — self-hosted video rooms for up to 500 participants" />
-    <title>OpenRoom</title>
+    <meta name="description" content="OpenRoom — self-hosted video meetings. Limit by yourself." />
+    <title>OpenRoom — Limit by yourself</title>
   </head>
   <body>
     <!-- Join screen -->
     <div id="join-screen" class="join-screen">
       <div class="join-card">
+        <button class="lang-toggle" data-lang-toggle aria-label="Switch language"></button>
         <h1>OpenRoom</h1>
-        <p class="tagline">Phòng họp tự host · Giới hạn — do bạn đặt</p>
+        <p class="tagline" data-i18n="tagline"></p>
 
         <div class="mode-tabs">
-          <button id="tab-guest" class="mode-tab active">🎓 Tham gia bằng mã mời</button>
-          <button id="tab-host" class="mode-tab">👨‍🏫 Host (Giáo viên)</button>
+          <button id="tab-guest" class="mode-tab active" data-i18n="tab.guest"></button>
+          <button id="tab-host" class="mode-tab" data-i18n="tab.host"></button>
         </div>
 
         <!-- Guest -->
         <div id="guest-form">
           <label>
-            Mã mời
-            <input id="guest-code" type="text" placeholder="VD: U2UXCB5X" autocomplete="off" />
+            <span data-i18n="guest.code.label"></span>
+            <input id="guest-code" type="text" data-i18n-placeholder="guest.code.ph" autocomplete="off" />
           </label>
           <label>
-            Tên của bạn
-            <input id="guest-name" type="text" placeholder="Họ và tên" maxlength="60" />
+            <span data-i18n="guest.name.label"></span>
+            <input id="guest-name" type="text" data-i18n-placeholder="guest.name.ph" maxlength="60" />
           </label>
-          <button id="guest-join" class="primary">Vào phòng</button>
+          <button id="guest-join" class="primary" data-i18n="guest.join"></button>
         </div>
 
         <!-- Host -->
         <div id="host-form" class="hidden">
           <div id="host-step-email">
             <label>
-              Email doanh nghiệp
-              <input id="host-email" type="email" placeholder="you@cnsvn.com" autocomplete="email" />
+              <span data-i18n="host.email.label"></span>
+              <input id="host-email" type="email" data-i18n-placeholder="host.email.ph" autocomplete="email" />
             </label>
-            <button id="host-send-otp" class="primary">Gửi mã OTP</button>
+            <button id="host-send-otp" class="primary" data-i18n="host.sendOtp"></button>
           </div>
 
           <div id="host-step-otp" class="hidden">
-            <p class="muted">Đã gửi mã xác thực 6 số tới email của bạn (hết hạn sau vài phút).</p>
+            <p class="muted" data-i18n="host.otp.hint"></p>
             <label>
-              Mã OTP
-              <input id="host-otp" type="text" inputmode="numeric" placeholder="6 chữ số" maxlength="6" />
+              <span data-i18n="host.otp.label"></span>
+              <input id="host-otp" type="text" inputmode="numeric" data-i18n-placeholder="host.otp.ph" maxlength="6" />
             </label>
-            <button id="host-verify" class="primary">Xác nhận</button>
-            <button id="host-resend" class="ghost">Gửi lại mã</button>
+            <button id="host-verify" class="primary" data-i18n="host.verify"></button>
+            <button id="host-resend" class="ghost" data-i18n="host.resend"></button>
           </div>
 
           <div id="host-step-room" class="hidden">
-            <p>✅ Đăng nhập thành công.</p>
-            <button id="host-create-room" class="primary">Tạo phòng học mới</button>
+            <p data-i18n="host.loggedIn"></p>
+            <button id="host-create-room" class="primary" data-i18n="host.createRoom"></button>
             <div id="host-room-info" class="hidden room-info">
-              <div class="room-info-line">Mã mời: <b id="host-invite-code"></b></div>
+              <div class="room-info-line"><span data-i18n="room.inviteCode"></span> <b id="host-invite-code"></b></div>
               <div class="room-info-line">
-                Link mời: <code id="host-invite-url"></code>
-                <button id="host-copy" class="ghost">Copy</button>
+                <span data-i18n="room.inviteUrl"></span> <code id="host-invite-url"></code>
+                <button id="host-copy" class="ghost" data-i18n="room.copy"></button>
               </div>
-              <button id="host-join-room" class="primary">Vào phòng ngay</button>
+              <button id="host-join-room" class="primary" data-i18n="room.joinNow"></button>
             </div>
           </div>
         </div>
@@ -74,42 +75,41 @@
       <header class="topbar">
         <div class="brand">OpenRoom <span id="room-label" class="muted"></span></div>
         <div id="invite-bar" class="invite-bar hidden">
-          Mã mời: <b id="invite-code-display"></b>
-          <button id="invite-copy" class="ghost">Copy</button>
+          <span data-i18n="invite.code"></span> <b id="invite-code-display"></b>
+          <button id="invite-copy" class="ghost" data-i18n="room.copy"></button>
         </div>
         <div class="spacer"></div>
-        <div class="counts"><span id="peer-count">0</span> người</div>
-        <button id="toggle-chat" class="ghost">💬 Chat</button>
-        <button id="toggle-people" class="ghost">👥 Mọi người</button>
+        <div class="counts"><span id="peer-count">0</span> <span data-i18n="people.count"></span></div>
+        <button id="toggle-chat" class="ghost" data-i18n="toggle.chat"></button>
+        <button id="toggle-people" class="ghost" data-i18n="toggle.people"></button>
+        <button class="lang-toggle" data-lang-toggle aria-label="Switch language"></button>
       </header>
 
       <main class="stage">
         <div id="video-grid" class="video-grid"></div>
       </main>
 
-      <div id="listen-banner" class="listen-banner hidden">
-        Bạn đang ở chế độ xem (nghe). Bấm <b>“Xin phát biểu”</b> để bật mic/camera.
-      </div>
+      <div id="listen-banner" class="listen-banner hidden" data-i18n="listen.banner"></div>
 
       <footer class="controls">
-        <button id="raise-hand-btn" class="ctrl raise hidden" title="Xin phát biểu">✋</button>
-        <button id="mic-btn" class="ctrl" title="Bật/tắt mic">🎙️</button>
-        <button id="cam-btn" class="ctrl" title="Bật/tắt camera">📷</button>
-        <button id="share-btn" class="ctrl" title="Chia sẻ màn hình">🖥️</button>
-        <button id="leave-btn" class="ctrl danger" title="Rời phòng">📞</button>
+        <button id="raise-hand-btn" class="ctrl raise hidden"></button>
+        <button id="mic-btn" class="ctrl" data-i18n-title="mic.title">🎙️</button>
+        <button id="cam-btn" class="ctrl" data-i18n-title="cam.title">📷</button>
+        <button id="share-btn" class="ctrl" data-i18n-title="share.title">🖥️</button>
+        <button id="leave-btn" class="ctrl danger" data-i18n-title="leave.title">📞</button>
       </footer>
 
       <aside id="chat-panel" class="side-panel hidden">
-        <div class="panel-header">Chat</div>
+        <div class="panel-header" data-i18n="panel.chat"></div>
         <div id="chat-log" class="chat-log"></div>
         <div class="chat-input">
-          <input id="chat-input" type="text" placeholder="Tin nhắn…" maxlength="1000" />
-          <button id="chat-send">Gửi</button>
+          <input id="chat-input" type="text" data-i18n-placeholder="chat.ph" maxlength="1000" />
+          <button id="chat-send" data-i18n="chat.send"></button>
         </div>
       </aside>
 
       <aside id="people-panel" class="side-panel hidden">
-        <div class="panel-header">Mọi người</div>
+        <div class="panel-header" data-i18n="panel.people"></div>
         <div id="people-list" class="people-list"></div>
       </aside>
     </div>
