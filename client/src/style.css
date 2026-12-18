@@ -1,21 +1,21 @@
 :root {
-  --bg: #131416;
-  --bg-elev: #1d1e22;
-  --bg-elev-2: #28292e;
-  --fg: #e8eaed;
-  --muted: #9aa0a6;
-  --accent: #a8c7fa;
-  --accent-ink: #062e6f;
-  --accent-strong: #d2e3fc;
-  --accent-2: #c3b1fd;
-  --danger: #f28b82;
-  --ok: #81c995;
-  --warn: #fdd663;
-  --border: #3c4043;
+  --bg: #f5edda;
+  --bg-elev: #fbf4e4;
+  --bg-elev-2: #ecdfc2;
+  --fg: #3c2f1d;
+  --muted: #8b7a5e;
+  --accent: #b45309;
+  --accent-ink: #fff7ed;
+  --accent-strong: #9a4a06;
+  --accent-2: #d97706;
+  --danger: #b5382c;
+  --ok: #41784a;
+  --warn: #b97d1f;
+  --border: #e0d0ae;
   --radius: 16px;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.15);
-  --shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 12px rgba(0, 0, 0, 0.25);
-  --shadow-lg: 0 6px 16px rgba(0, 0, 0, 0.4), 0 24px 48px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 2px rgba(140, 105, 55, 0.14), 0 2px 6px rgba(140, 105, 55, 0.08);
+  --shadow: 0 1px 3px rgba(140, 105, 55, 0.16), 0 4px 12px rgba(140, 105, 55, 0.12);
+  --shadow-lg: 0 6px 16px rgba(140, 105, 55, 0.2), 0 24px 48px rgba(140, 105, 55, 0.16);
 }
 
 * {
@@ -65,7 +65,7 @@ code {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  background: radial-gradient(1200px 600px at 50% -10%, #1a2133 0%, var(--bg) 60%);
+  background: radial-gradient(1200px 600px at 50% -10%, #f3e5c6 0%, var(--bg) 60%);
   padding: 24px;
 }
 
@@ -134,7 +134,7 @@ button.primary {
 
 button.primary:hover {
   background: var(--accent-strong);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(168, 199, 250, 0.25);
+  box-shadow: 0 1px 2px rgba(140, 105, 55, 0.2), 0 4px 14px rgba(180, 83, 9, 0.3);
 }
 
 button.primary:active {
@@ -175,10 +175,10 @@ button.ghost:focus-visible {
 .error {
   margin-top: 14px;
   padding: 10px 12px;
-  background: rgba(255, 91, 110, 0.12);
-  border: 1px solid rgba(255, 91, 110, 0.4);
+  background: rgba(181, 56, 44, 0.1);
+  border: 1px solid rgba(181, 56, 44, 0.32);
   border-radius: 8px;
-  color: #ff8fa0;
+  color: #a52a1e;
   font-size: 13px;
 }
 
@@ -340,8 +340,8 @@ button.ghost:focus-visible {
 .listen-banner {
   text-align: center;
   padding: 10px 20px;
-  background: rgba(255, 180, 84, 0.12);
-  border-top: 1px solid rgba(255, 180, 84, 0.35);
+  background: rgba(192, 127, 26, 0.12);
+  border-top: 1px solid rgba(192, 127, 26, 0.35);
   color: var(--warn);
   font-size: 14px;
 }
@@ -373,11 +373,13 @@ button.ctrl:hover {
 button.ctrl.off {
   background: var(--danger);
   border-color: var(--danger);
+  color: #fff;
 }
 
 button.ctrl.danger {
   background: var(--danger);
   border-color: var(--danger);
+  color: #fff;
 }
 
 button.ctrl.raise {
@@ -1187,7 +1189,7 @@ button.big {
   border-radius: 12px;
   color: #fff;
   flex: none;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 2px rgba(140, 105, 55, 0.22);
 }
 
 .room-thumb.tile-blue { background: linear-gradient(135deg, #4285f4, #7aa7ff); }
@@ -1257,7 +1259,7 @@ button.small {
 .search-box:focus-within,
 .join-by-code:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(168, 199, 250, 0.16);
+  box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.16);
 }
 
 button.danger {
@@ -1270,7 +1272,7 @@ button.danger {
   gap: 6px;
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(61, 220, 132, 0.12);
+  background: rgba(63, 125, 67, 0.14);
   color: var(--ok);
   font-size: 12px;
   font-weight: 600;
