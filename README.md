@@ -1,8 +1,8 @@
 # OpenRoom
 
-**Self-hosted, open-source video meetings & online classrooms for up to 500 participants in a single room — free, on your own server.**
+**Limit by yourself.** Self-hosted video meetings on your own server — free, open source, no vendor-imposed limits.
 
-OpenRoom is a WebRTC Selective Forwarding Unit (SFU) built on [mediasoup](https://mediasoup.org/). Deploy it on your VPS or bare-metal box and run your own Zoom-style rooms: business **OTP login** for hosts, **invite codes** for guests, and a **raise-hand → approve** flow for who may speak. No per-minute fees, no data leaving your infrastructure.
+OpenRoom is a WebRTC Selective Forwarding Unit (SFU) built on [mediasoup](https://mediasoup.org/). Deploy it on your VPS or bare-metal box and run your own meeting rooms: business **OTP login** for hosts, **invite codes** for guests, and a **raise-hand → approve** flow for who may speak. No time limit, no participant cap, no per-seat fee — and no data leaving your infrastructure.
 
 > 🇻🇳 [Tài liệu tiếng Việt](#tiếng-việt) ở cuối trang.
 
@@ -17,17 +17,21 @@ OpenRoom is a WebRTC Selective Forwarding Unit (SFU) built on [mediasoup](https:
 
 The **first** time you deploy, there is no admin yet: open **`/admin`**, set the admin email and the business domain(s) allowed to host rooms (e.g. `cnsvn.com`, or `*`). From then on `/admin` is the admin dashboard. See [docs/auth.md](docs/auth.md) for the full model.
 
-## Why OpenRoom?
+## No vendor limits
 
-| | OpenRoom | Hosted services |
+"Free" team platforms aren't free — they're capped. You hit their ceiling at ~100 people and 40–60 minutes, then the meter starts.
+
+| | Free team plans | OpenRoom (self-hosted) |
 |---|---|---|
-| Cost | Free (MIT) | Per-user / per-minute |
-| Data | Stays on your server | Third-party cloud |
-| 500 in one room | ✅ active-speaker forwarding | Usually capped (25–100) |
-| Access control | ✅ OTP + invite codes + hand-raise | Locked into their model |
-| Customizable | Fully (source included) | No |
+| Meeting time | 40–60 min | **You decide** |
+| Participants | capped ~100 | **Your hardware decides** |
+| Cost | "free" → paid seats | **One fixed VPS cost** |
+| Data | vendor cloud | **Your server** |
+| Branding & control | theirs | **Yours** |
 
-The trick that makes **500 people in a single room** possible is *active-speaker forwarding*: the SFU does not mesh everyone to everyone (O(N²), impossible at scale). It forwards only the loudest N speakers' audio/video (N = 3 audio, 6 video by default) plus any screen share, and every participant sees their own preview locally. This is the same model Jitsi/Zoom use for large rooms.
+OpenRoom has no such ceilings. The only limit is the one you set — **limit by yourself**.
+
+Under the hood, *active-speaker forwarding* makes large rooms cheap: the SFU never meshes everyone to everyone (O(N²)). It forwards only the loudest N speakers (3 audio, 6 video by default) plus any screen share — the same technique Zoom/Jitsi use. So how far you scale is a question of *your* hardware, not a vendor's paywall.
 
 ## Features
 
@@ -96,12 +100,12 @@ All settings come from environment variables (see [.env.example](.env.example)):
 | `ACTIVE_SPEAKER_VIDEO_COUNT` / `_AUDIO_COUNT` | `6` / `3` | Speakers forwarded to everyone |
 | `RTC_MIN_PORT` / `RTC_MAX_PORT` | `40000` / `49999` | WebRTC media port range |
 
-## Reaching 500 participants
+## How far does your hardware go?
 
-500 in one room is **real** with OpenRoom, but it needs the right hardware and config. The full sizing math is in [docs/scaling-500.md](docs/scaling-500.md). Headlines:
+There's no hard ceiling in the software — `MAX_PEERS_PER_ROOM` defaults to 500 and is yours to change. The real limits are your CPU, RAM and (mostly) **egress bandwidth**. The full sizing math is in [docs/scaling-500.md](docs/scaling-500.md):
 
-- **Active-speaker forwarding** is what makes it possible — you never relay 500×499 streams.
-- A single room lives on **one mediasoup worker**; for 500 people plan a **16–32 vCPU / 32–64 GB RAM / ~1 Gbps** box.
+- A small class (≤50 people) runs fine on a **4 vCPU / 8 GB** VPS.
+- 500 people in one room needs real iron: **16–32 vCPU / 32–64 GB RAM / ~1 Gbps** — the same bandwidth any platform pays, just on your box.
 - Open the full `RTC_MIN_PORT…RTC_MAX_PORT` range (2 ports per participant) and set `ANNOUNCED_IP`.
 
 ## Documentation
@@ -121,7 +125,9 @@ MIT — see [LICENSE](LICENSE). Built on [mediasoup](https://mediasoup.org/) (IS
 
 ## Tiếng Việt
 
-**OpenRoom** — nền tảng họp/lớp học trực tuyến **tự host, mã nguồn mở**, chịu được **500 người trong một phòng** — miễn phí, chạy trên VPS/máy chủ của chính bạn.
+**OpenRoom** — phòng họp/lớp học trực tuyến **tự host, mã nguồn mở**. **Giới hạn — do bạn đặt.**
+
+Nền tảng "miễn phí" thực chất đều có trần: ~100 người, 40–60 phút rồi trả phí. OpenRoom **không có trần nào**: thời gian do bạn, số người do **phần cứng của bạn**, chi phí là **một VPS cố định**, dữ liệu nằm trên **máy chủ của bạn**.
 
 ### Phân quyền
 
@@ -145,4 +151,4 @@ docker compose up -d --build
 2. Trang chính → tab **Host** → đăng nhập OTP → tạo phòng → chia sẻ **mã mời**.
 3. Khách vào bằng mã mời, giơ tay xin phát biểu.
 
-Chi tiết xem [docs/auth.md](docs/auth.md), [docs/architecture.md](docs/architecture.md), và hướng dẫn mở rộng 500 người [docs/scaling-500.md](docs/scaling-500.md).
+Chi tiết xem [docs/auth.md](docs/auth.md) và [docs/architecture.md](docs/architecture.md). Khả năng mở rộng theo phần cứng của bạn: [docs/scaling-500.md](docs/scaling-500.md).
