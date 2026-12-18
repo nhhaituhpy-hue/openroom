@@ -2,6 +2,10 @@
 
 A complete guide to putting OpenRoom on a VPS so real users can join.
 
+> New here? Start with [getting-started.md](getting-started.md) — the
+> step-by-step walkthrough from deploy to your first meeting (including the
+> Resend setup for OTP and invitations).
+
 ## 1. Sizing
 
 See [capacity-planning.md](capacity-planning.md) for the full tables. For a typical small-to-medium deployment (≤ 50 concurrent), a **4 vCPU / 8 GB** VPS is plenty. For the 500-participant target, read [scaling-500.md](scaling-500.md).

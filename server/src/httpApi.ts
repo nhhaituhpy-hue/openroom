@@ -8,6 +8,7 @@ import {
   generateRoomId,
   requestOtp,
   revokeSession,
+  sendInviteEmail,
   validateSession,
   verifyOtp,
 } from './auth.js';
@@ -189,6 +190,28 @@ export async function handleApi(
     sfu.getRoom(roomId)?.close();
     logger.info(`[room] ${s.email} closed room ${roomId}`);
     return sendJson(res, 200, { ok: true });
+  }
+
+  // --- Invite by email ---------------------------------------------------
+  if (method === 'POST' && path.startsWith('/api/rooms/') && path.endsWith('/invite')) {
+    const s = validateSession(bearer(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/invite'.length);
+    const rec = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!rec) return sendJson(res, 404, { error: 'not-found' });
+    if (s.role !== 'admin' && rec.hostEmail !== s.email) return sendJson(res, 403, { error: 'forbidden' });
+    const b = await body(req);
+    if (b === null) return sendJson(res, 400, { error: 'invalid-json' });
+    const emails = (Array.isArray(b.emails) ? b.emails : [])
+      .map((e: unknown) => String(e).trim().toLowerCase())
+      .filter((e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+    if (emails.length === 0) return sendJson(res, 400, { error: 'missing-emails' });
+    if (emails.length > 100) return sendJson(res, 400, { error: 'too-many-emails' });
+    const inviteUrl = String(b.inviteUrl ?? '').trim() || `/?invite=${rec.inviteCode}`;
+    const sent = await sendInviteEmail(emails, rec.name, rec.inviteCode, inviteUrl);
+    if (!sent.ok) return sendJson(res, 502, { error: 'email-send-failed', detail: sent.error });
+    logger.info(`[room] ${s.email} emailed ${emails.length} invite(s) for room ${roomId}`);
+    return sendJson(res, 200, { ok: true, sent: emails.length });
   }
 
   // --- Invites (public) --------------------------------------------------

@@ -8,29 +8,78 @@
   </head>
   <body>
     <div id="admin-app">
-      <!-- Setup (first run) -->
+      <!-- Setup wizard (first run) -->
       <div id="setup-view" class="join-screen hidden">
-        <div class="join-card admin-card">
+        <div class="join-card admin-card setup-card">
           <button class="lang-toggle" data-lang-toggle aria-label="Switch language"></button>
-          <h1 data-i18n="admin.setup.title"></h1>
+          <h1>OpenRoom</h1>
           <p class="tagline" data-i18n="admin.setup.tagline"></p>
-          <label>
-            <span data-i18n="admin.email.label"></span>
-            <input id="setup-email" type="email" data-i18n-placeholder="admin.email.ph" />
-          </label>
-          <label>
-            <span data-i18n="admin.domains.label"></span> <span class="muted" data-i18n="admin.domains.hint"></span>
-            <input id="setup-domains" type="text" data-i18n-placeholder="admin.domains.ph" />
-          </label>
-          <label>
-            <span data-i18n="admin.resend.label"></span> <span class="muted" data-i18n="admin.resend.hint"></span>
-            <input id="setup-resend" type="password" data-i18n-placeholder="admin.resend.ph" />
-          </label>
-          <label>
-            <span data-i18n="admin.from.label"></span> <span class="muted" data-i18n="admin.from.hint"></span>
-            <input id="setup-from" type="text" data-i18n-placeholder="admin.from.ph" />
-          </label>
-          <button id="setup-submit" class="primary" data-i18n="admin.save"></button>
+
+          <div class="wizard-steps">
+            <div class="wstep" data-wstep="1"><span data-i18n="setup.step1"></span></div>
+            <div class="wstep" data-wstep="2"><span data-i18n="setup.step2"></span></div>
+            <div class="wstep" data-wstep="3"><span data-i18n="setup.step3"></span></div>
+            <div class="wstep" data-wstep="4"><span data-i18n="setup.step4"></span></div>
+          </div>
+
+          <!-- Step 1: welcome -->
+          <div class="wizard-panel" data-panel="1">
+            <h2 data-i18n="setup.welcome.title"></h2>
+            <p class="muted" data-i18n="setup.welcome.body"></p>
+            <button class="primary" data-next data-i18n="setup.next"></button>
+          </div>
+
+          <!-- Step 2: admin account -->
+          <div class="wizard-panel hidden" data-panel="2">
+            <h2 data-i18n="setup.step2.title"></h2>
+            <p class="muted" data-i18n="setup.step2.body"></p>
+            <label>
+              <span data-i18n="admin.email.label"></span>
+              <input id="setup-email" type="email" data-i18n-placeholder="admin.email.ph" />
+            </label>
+            <label>
+              <span data-i18n="admin.domains.label"></span> <span class="muted" data-i18n="admin.domains.hint"></span>
+              <input id="setup-domains" type="text" data-i18n-placeholder="admin.domains.ph" />
+            </label>
+            <button class="primary" data-next data-i18n="setup.next"></button>
+            <button class="ghost" data-back data-i18n="setup.back"></button>
+          </div>
+
+          <!-- Step 3: email (Resend) -->
+          <div class="wizard-panel hidden" data-panel="3">
+            <h2 data-i18n="setup.step3.title"></h2>
+            <p class="muted" data-i18n="setup.step3.body"></p>
+            <div class="guide-box">
+              <div class="guide-title" data-i18n="setup.guide.title"></div>
+              <ol class="guide-list">
+                <li data-i18n="setup.guide.1"></li>
+                <li data-i18n="setup.guide.2"></li>
+                <li data-i18n="setup.guide.3"></li>
+                <li data-i18n="setup.guide.4"></li>
+                <li data-i18n="setup.guide.5"></li>
+              </ol>
+            </div>
+            <label>
+              <span data-i18n="admin.resend.label"></span> <span class="muted" data-i18n="admin.resend.hint"></span>
+              <input id="setup-resend" type="password" data-i18n-placeholder="admin.resend.ph" />
+            </label>
+            <label>
+              <span data-i18n="admin.from.label"></span> <span class="muted" data-i18n="admin.from.hint"></span>
+              <input id="setup-from" type="text" data-i18n-placeholder="admin.from.ph" />
+            </label>
+            <p class="muted small" data-i18n="setup.resend.later"></p>
+            <button class="primary" data-next data-i18n="setup.next"></button>
+            <button class="ghost" data-back data-i18n="setup.back"></button>
+          </div>
+
+          <!-- Step 4: done -->
+          <div class="wizard-panel hidden" data-panel="4">
+            <h2 data-i18n="setup.step4.title"></h2>
+            <p class="muted" data-i18n="setup.step4.body"></p>
+            <button class="primary" id="setup-submit" data-i18n="setup.finish"></button>
+            <button class="ghost" data-back data-i18n="setup.back"></button>
+          </div>
+
           <div id="setup-error" class="error hidden"></div>
         </div>
       </div>

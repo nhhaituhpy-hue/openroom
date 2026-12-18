@@ -547,6 +547,120 @@ button.ctrl.raise {
   position: static;
 }
 
+/* ---- setup wizard -------------------------------------------------------- */
+
+.wizard-steps {
+  display: flex;
+  gap: 6px;
+  margin: 18px 0 20px;
+}
+
+.wstep {
+  flex: 1;
+  text-align: center;
+  padding: 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  border-radius: 8px;
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  transition: all 0.15s;
+}
+
+.wstep.active {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+
+.wstep.done {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.wizard-panel h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.wizard-panel > p {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.wizard-panel .primary,
+.wizard-panel .ghost {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.guide-box {
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.guide-title {
+  font-weight: 700;
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+
+.guide-list {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.guide-list li {
+  margin-bottom: 6px;
+}
+
+.muted.small {
+  font-size: 12px;
+}
+
+/* ---- invite email -------------------------------------------------------- */
+
+.invite-email {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.invite-email p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.invite-email input {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--fg);
+  outline: none;
+  margin-bottom: 8px;
+}
+
+.invite-email .row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.invite-email .row .ghost {
+  margin-top: 0;
+  white-space: nowrap;
+}
+
 /* ---- admin --------------------------------------------------------------- */
 
 .admin-card {

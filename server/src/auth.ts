@@ -31,11 +31,10 @@ interface SendResult {
   error?: string;
 }
 
-export async function sendOtpEmail(email: string, code: string): Promise<SendResult> {
+export async function sendEmail(to: string[], subject: string, html: string): Promise<SendResult> {
   const apiKey = config.resendApiKey || store.data.admin.resendApiKey;
   if (!apiKey) return { ok: false, error: 'resend-not-configured' };
   const from = store.data.admin.fromEmail || config.fromEmail;
-
   try {
     const resp = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -43,15 +42,7 @@ export async function sendOtpEmail(email: string, code: string): Promise<SendRes
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        from,
-        to: [email],
-        subject: 'Your OpenRoom verification code',
-        html: `<p>Your OpenRoom verification code is:</p>` +
-          `<h2 style="letter-spacing:4px">${code}</h2>` +
-          `<p>It expires in ${Math.round(config.otpTtlMs / 60000)} minutes. ` +
-          `If you didn't request this, ignore this email.</p>`,
-      }),
+      body: JSON.stringify({ from, to, subject, html }),
     });
     if (!resp.ok) {
       const text = await resp.text();
@@ -61,6 +52,37 @@ export async function sendOtpEmail(email: string, code: string): Promise<SendRes
   } catch (err) {
     return { ok: false, error: (err as Error).message };
   }
+}
+
+export async function sendOtpEmail(email: string, code: string): Promise<SendResult> {
+  return sendEmail(
+    [email],
+    'Your OpenRoom verification code',
+    `<p>Your OpenRoom verification code is:</p>` +
+      `<h2 style="letter-spacing:4px">${code}</h2>` +
+      `<p>It expires in ${Math.round(config.otpTtlMs / 60000)} minutes. ` +
+      `If you didn't request this, ignore this email.</p>`,
+  );
+}
+
+/** Email an invitation with the room name, invite code and join link. */
+export async function sendInviteEmail(
+  emails: string[],
+  roomName: string,
+  inviteCode: string,
+  inviteUrl: string,
+): Promise<SendResult> {
+  return sendEmail(
+    emails,
+    `Mời tham gia / You're invited: ${roomName}`,
+    `<h2 style="margin:0 0 12px">${roomName}</h2>` +
+      `<p>Bạn được mời tham gia một phòng họp / lớp học trực tuyến trên OpenRoom.</p>` +
+      `<p>You're invited to an online meeting / class on OpenRoom.</p>` +
+      `<p style="margin:24px 0"><a href="${inviteUrl}" style="background:#5b8cff;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">Tham gia ngay · Join now</a></p>` +
+      `<p style="color:#666">Link mời: <a href="${inviteUrl}">${inviteUrl}</a><br>Mã mời · Invite code: <b style="letter-spacing:2px">${inviteCode}</b></p>` +
+      `<p style="color:#888;font-size:13px">Nhập tên của bạn để vào phòng; muốn phát biểu hãy bấm “Xin phát biểu”.<br>` +
+      `Join with your name; click “Raise hand” when you want to speak.</p>`,
+  );
 }
 
 // --- Domain allowlist --------------------------------------------------------

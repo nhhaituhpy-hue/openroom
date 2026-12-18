@@ -109,6 +109,7 @@ class App {
     $<HTMLButtonElement>('#host-create-room').addEventListener('click', () => void this.hostCreateRoom());
     $<HTMLButtonElement>('#host-copy').addEventListener('click', () => this.copyInvite('#host-invite-url'));
     $<HTMLButtonElement>('#host-join-room').addEventListener('click', () => void this.hostJoinRoom());
+    $<HTMLButtonElement>('#invite-send').addEventListener('click', () => void this.sendInvites());
     $<HTMLInputElement>('#host-otp').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') void this.hostVerifyOtp();
     });
@@ -207,9 +208,40 @@ class App {
       $<HTMLSpanElement>('#host-invite-code').textContent = r.inviteCode;
       $<HTMLElement>('#host-invite-url').textContent = `${location.origin}/?invite=${r.inviteCode}`;
       $<HTMLElement>('#host-room-info').classList.remove('hidden');
+      $<HTMLElement>('#invite-email-box').classList.remove('hidden');
       this.showJoinError('');
     } catch {
       this.showJoinError(t('err.unreachable'));
+    }
+  }
+
+  private async sendInvites(): Promise<void> {
+    const input = $<HTMLInputElement>('#invite-emails');
+    const status = $<HTMLElement>('#invite-status');
+    const emails = input.value.split(',').map((e) => e.trim()).filter(Boolean);
+    if (emails.length === 0) {
+      status.textContent = t('invite.send.missing');
+      return;
+    }
+    if (!this.hostRoomId) return;
+    status.textContent = t('invite.send.sending');
+    try {
+      const r = await api<{ ok?: boolean; sent?: number; error?: string }>(
+        `/api/rooms/${this.hostRoomId}/invite`,
+        {
+          method: 'POST',
+          token: this.hostToken,
+          body: { emails, inviteUrl: `${location.origin}/?invite=${this.inviteCode}` },
+        },
+      );
+      if (r.error) {
+        status.textContent = t('invite.send.failed');
+        return;
+      }
+      status.textContent = t('invite.send.sent', { n: String(r.sent ?? emails.length) });
+      input.value = '';
+    } catch {
+      status.textContent = t('invite.send.failed');
     }
   }
 

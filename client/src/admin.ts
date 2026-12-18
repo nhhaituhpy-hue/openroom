@@ -9,6 +9,7 @@ const esc = (s: string): string =>
 let adminToken = localStorage.getItem('openroom:admin-token') || '';
 let lastCfg: any = null;
 let lastRooms: RoomRecord[] = [];
+let setupStep = 1;
 
 function showError(id: string, msg: string, isError = true): void {
   const el = $(id);
@@ -23,8 +24,50 @@ function show(view: string): void {
   }
 }
 
+// ---- setup wizard ---------------------------------------------------------
+
+function updateWizard(): void {
+  document.querySelectorAll('.wizard-panel').forEach((el) => {
+    (el as HTMLElement).classList.toggle('hidden', Number((el as HTMLElement).dataset.panel) !== setupStep);
+  });
+  document.querySelectorAll('.wstep').forEach((el) => {
+    const n = Number((el as HTMLElement).dataset.wstep);
+    el.classList.toggle('active', n === setupStep);
+    el.classList.toggle('done', n < setupStep);
+  });
+  showError('#setup-error', '');
+}
+
+function wizardNext(): void {
+  if (setupStep === 2) {
+    const email = $<HTMLInputElement>('#setup-email').value.trim().toLowerCase();
+    const domains = $<HTMLInputElement>('#setup-domains').value
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!email) return showError('#setup-error', t('admin.err.missing.email'));
+    if (domains.length === 0) return showError('#setup-error', t('admin.err.missing.domains'));
+  }
+  if (setupStep < 4) {
+    setupStep++;
+    updateWizard();
+  }
+}
+
+function wizardBack(): void {
+  if (setupStep > 1) {
+    setupStep--;
+    updateWizard();
+  }
+}
+
+// ---- init -----------------------------------------------------------------
+
 async function init(): Promise<void> {
   initI18n();
+  document.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', wizardNext));
+  document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', wizardBack));
+  updateWizard();
   try {
     const status = await api<{ configured?: boolean }>('/api/admin/status');
     if (!status.configured) return show('setup-view');
