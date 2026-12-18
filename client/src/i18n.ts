@@ -13,6 +13,37 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
 
     // Home (host dashboard)
     'home.search.ph': 'Search meetings…',
+    'join.headline': 'Meetings and classes on your own server.',
+    'join.card.title': 'Join a room',
+    'join.fact.1': 'Up to 500 people in one room',
+    'join.fact.2': 'Runs on your own server or VPS',
+    'join.fact.3': 'Open source, MIT licensed',
+    'home.cancel': 'Cancel',
+    'home.open': 'Open',
+    'home.code': 'Invite code',
+    'home.live.badge': 'Live',
+    'home.created': 'Created {d}',
+    'home.greet.morning': 'Good morning, {name}',
+    'home.greet.noon': 'Good afternoon, {name}',
+    'home.greet.afternoon': 'Good afternoon, {name}',
+    'home.live.people': '{n} in the room',
+    'home.greet.evening': 'Good evening, {name}',
+    'home.summary.live': '{n} happening now',
+    'home.summary.upcoming': '{n} upcoming',
+    'home.summary.none': 'Nothing scheduled. Start a meeting or plan a class.',
+    'home.search.none': 'No meetings match “{q}”.',
+    'home.search.clear': 'Clear search',
+    'home.schedule.noname': 'Give the meeting a name.',
+    'home.del.title': 'Delete “{name}”?',
+    'home.del.body': 'The invite code and link stop working, and anyone in the room is disconnected. This cannot be undone.',
+    'home.del.pending': 'Deleting…',
+    'admin.dash.title': 'Administration',
+    'admin.stat.email.on': 'Ready',
+    'admin.stat.email.off': 'Not set up',
+    'admin.chart.title': 'Last {n} days',
+    'admin.chart.sessions': 'Sessions',
+    'admin.chart.joins': 'Joins',
+    'admin.dash.lede': 'Rooms, sign-in, email and recordings for this server.',
     'home.new': 'New meeting',
     'home.schedule': 'Schedule',
     'home.join.ph': 'Enter a code or link',
@@ -159,7 +190,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'admin.dash.logout': 'Log out',
     'admin.dash.config': 'Business configuration',
     'admin.dash.rooms': 'Meeting rooms',
-    'admin.dash.refresh': '↻ Refresh',
+    'admin.dash.refresh': 'Refresh',
     'admin.cfg.email': 'Admin email',
     'admin.cfg.domains': 'Allowed domains',
     'admin.cfg.from': 'From email',
@@ -223,7 +254,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'admin.config.failed': 'Save failed.',
     'admin.test.email': 'Send test email',
     'admin.test.sending': 'Sending…',
-    'admin.test.sent': 'Test email sent ✓',
+    'admin.test.sent': 'Test email sent.',
     'admin.test.failed': 'Test failed — check Resend.',
     'admin.room.live': '● {n} online',
     'admin.room.empty': 'idle',
@@ -270,8 +301,12 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'admin.drive.guide.6': 'Copy the Client ID and Client Secret, paste them below, then click “Connect Google Drive” and approve.',
 
     // Recording controls (host)
-    'record.start': '● Record',
-    'record.stop': '■ Stop',
+    'record.start': 'Record',
+    'record.stop': 'Stop',
+    'panel.close': 'Close panel',
+    'stage.empty.title': 'Meeting room',
+    'stage.empty.host': 'Nobody has a camera on yet. Share invite code {code} so people can join.',
+    'stage.empty.guest': 'Nobody has a camera or screen share on yet.',
     'record.saving': 'Saving recording…',
     'record.saved': 'Recording saved.',
     'record.failed': 'Recording failed.',
@@ -282,6 +317,37 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
 
     // Home (host dashboard)
     'home.search.ph': 'Tìm cuộc họp…',
+    'join.headline': 'Họp và học trực tuyến trên máy chủ của bạn.',
+    'join.card.title': 'Vào phòng',
+    'join.fact.1': 'Tối đa 500 người trong một phòng',
+    'join.fact.2': 'Chạy trên máy chủ hoặc VPS của bạn',
+    'join.fact.3': 'Mã nguồn mở, giấy phép MIT',
+    'home.cancel': 'Hủy',
+    'home.open': 'Mở phòng',
+    'home.code': 'Mã mời',
+    'home.live.badge': 'Đang họp',
+    'home.created': 'Tạo ngày {d}',
+    'home.greet.morning': 'Chào buổi sáng, {name}',
+    'home.greet.noon': 'Chào buổi trưa, {name}',
+    'home.greet.afternoon': 'Chào buổi chiều, {name}',
+    'home.live.people': '{n} người trong phòng',
+    'home.greet.evening': 'Chào buổi tối, {name}',
+    'home.summary.live': '{n} phòng đang diễn ra',
+    'home.summary.upcoming': '{n} cuộc họp sắp tới',
+    'home.summary.none': 'Chưa có lịch nào. Bắt đầu một cuộc họp hoặc lên lịch buổi học.',
+    'home.search.none': 'Không có cuộc họp nào khớp “{q}”.',
+    'home.search.clear': 'Xóa tìm kiếm',
+    'home.schedule.noname': 'Hãy đặt tên cho cuộc họp.',
+    'home.del.title': 'Xóa “{name}”?',
+    'home.del.body': 'Mã mời và link sẽ ngừng hoạt động, người đang trong phòng sẽ bị ngắt kết nối. Không thể hoàn tác.',
+    'home.del.pending': 'Đang xóa…',
+    'admin.dash.title': 'Quản trị',
+    'admin.stat.email.on': 'Sẵn sàng',
+    'admin.stat.email.off': 'Chưa cấu hình',
+    'admin.chart.title': '{n} ngày gần nhất',
+    'admin.chart.sessions': 'Phiên',
+    'admin.chart.joins': 'Lượt tham gia',
+    'admin.dash.lede': 'Phòng họp, đăng nhập, email và bản ghi của máy chủ này.',
     'home.new': 'Cuộc họp mới',
     'home.schedule': 'Lên lịch',
     'home.join.ph': 'Nhập mã hoặc link',
@@ -422,7 +488,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'admin.dash.logout': 'Đăng xuất',
     'admin.dash.config': 'Cấu hình doanh nghiệp',
     'admin.dash.rooms': 'Phòng học / họp',
-    'admin.dash.refresh': '↻ Làm mới',
+    'admin.dash.refresh': 'Làm mới',
     'admin.cfg.email': 'Email quản trị',
     'admin.cfg.domains': 'Domain cho phép',
     'admin.cfg.from': 'From email',
@@ -486,7 +552,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'admin.config.failed': 'Lưu thất bại.',
     'admin.test.email': 'Gửi email thử',
     'admin.test.sending': 'Đang gửi…',
-    'admin.test.sent': 'Đã gửi email thử ✓',
+    'admin.test.sent': 'Đã gửi email thử.',
     'admin.test.failed': 'Gửi thử thất bại — kiểm tra Resend.',
     'admin.room.live': '● {n} đang họp',
     'admin.room.empty': 'trống',
@@ -533,8 +599,12 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'admin.drive.guide.6': 'Copy Client ID và Client Secret, dán vào ô bên dưới, rồi bấm “Kết nối Google Drive” và chấp nhận.',
 
     // Recording controls (host)
-    'record.start': '● Ghi hình',
-    'record.stop': '■ Dừng',
+    'record.start': 'Ghi hình',
+    'record.stop': 'Dừng',
+    'panel.close': 'Đóng bảng',
+    'stage.empty.title': 'Phòng họp',
+    'stage.empty.host': 'Chưa ai bật camera. Gửi mã mời {code} để mọi người vào phòng.',
+    'stage.empty.guest': 'Chưa ai bật camera hoặc chia sẻ màn hình.',
     'record.saving': 'Đang lưu bản ghi…',
     'record.saved': 'Đã lưu bản ghi.',
     'record.failed': 'Ghi hình thất bại.',
@@ -571,11 +641,18 @@ function applyStatic(): void {
     (el as HTMLInputElement).placeholder = t(el.getAttribute('data-i18n-placeholder')!);
   });
   document.querySelectorAll('[data-i18n-title]').forEach((el) => {
-    el.setAttribute('title', t(el.getAttribute('data-i18n-title')!));
+    const label = t(el.getAttribute('data-i18n-title')!);
+    el.setAttribute('title', label);
+    el.setAttribute('aria-label', label);
   });
+  document.documentElement.lang = current;
   document.querySelectorAll('[data-lang-toggle]').forEach((el) => {
-    el.textContent = current === 'en' ? 'Tiếng Việt' : 'English';
-    el.setAttribute('title', current === 'en' ? 'Switch to Vietnamese' : 'Chuyển sang tiếng Anh');
+    el.innerHTML =
+      `<span class="lt-opt${current === 'en' ? ' on' : ''}">EN</span>` +
+      `<span class="lt-opt${current === 'vi' ? ' on' : ''}">VI</span>`;
+    const label = current === 'en' ? 'Chuyển sang tiếng Việt' : 'Switch to English';
+    el.setAttribute('title', label);
+    el.setAttribute('aria-label', label);
   });
 }
 

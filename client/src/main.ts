@@ -143,6 +143,7 @@ class App {
 
     $<HTMLButtonElement>('#toggle-chat').addEventListener('click', () => this.togglePanel('chat-panel'));
     $<HTMLButtonElement>('#toggle-people').addEventListener('click', () => this.togglePanel('people-panel'));
+    document.querySelectorAll('[data-close-panel]').forEach((b) => b.addEventListener('click', () => this.togglePanel(null)));
 
     const chatInput = $<HTMLInputElement>('#chat-input');
     $<HTMLButtonElement>('#chat-send').addEventListener('click', () => this.sendChat());
@@ -153,8 +154,19 @@ class App {
     $<HTMLAudioElement>('#remote-audio').srcObject = this.remoteAudioStream;
   }
 
-  private togglePanel(id: string): void {
-    $<HTMLElement>(`#${id}`).classList.toggle('hidden');
+  // One side panel at a time; the stage reserves room for it so nothing is covered.
+  private togglePanel(id: string | null): void {
+    for (const name of ['chat-panel', 'people-panel']) {
+      const el = $<HTMLElement>(`#${name}`);
+      if (name === id) el.classList.toggle('hidden');
+      else el.classList.add('hidden');
+    }
+    const chatOpen = !$<HTMLElement>('#chat-panel').classList.contains('hidden');
+    const peopleOpen = !$<HTMLElement>('#people-panel').classList.contains('hidden');
+    $<HTMLElement>('#meeting-body').classList.toggle('has-panel', chatOpen || peopleOpen);
+    $<HTMLButtonElement>('#toggle-chat').setAttribute('aria-pressed', String(chatOpen));
+    $<HTMLButtonElement>('#toggle-people').setAttribute('aria-pressed', String(peopleOpen));
+    if (chatOpen) $<HTMLInputElement>('#chat-input').focus();
   }
 
   private showTab(mode: 'guest' | 'host'): void {
@@ -325,13 +337,13 @@ class App {
       this.socket = io(SIGNALING_URL, { transports: ['websocket', 'polling'], reconnectionAttempts: 5 });
 
       const ack = await new Promise<any>((resolve, reject) => {
-        const t = setTimeout(() => reject(new Error(t('conn.timeout'))), 15000);
+        const timer = setTimeout(() => reject(new Error(t('conn.timeout'))), 15000);
         this.socket.once('connect_error', (err) => {
-          clearTimeout(t);
+          clearTimeout(timer);
           reject(new Error(t('conn.unreachable', { msg: err.message })));
         });
         this.socket.emit('join', payload, (resp: any) => {
-          clearTimeout(t);
+          clearTimeout(timer);
           resolve(resp);
         });
       });
@@ -348,7 +360,7 @@ class App {
       this.bindSignaling();
       this.showMeeting();
 
-      $<HTMLSpanElement>('#room-label').textContent = this.roomName ? `· ${this.roomName}` : '';
+      $<HTMLSpanElement>('#room-label').textContent = this.roomName;
       if (this.selfRole === 'host' && this.inviteCode) {
         $<HTMLElement>('#invite-bar').classList.remove('hidden');
         $<HTMLElement>('#invite-code-display').textContent = this.inviteCode;
@@ -390,6 +402,7 @@ class App {
   }
 
   private showMeeting(): void {
+    this.showJoinError('');
     $<HTMLDivElement>('#join-screen').classList.add('hidden');
     $<HTMLDivElement>('#meeting-screen').classList.remove('hidden');
   }
@@ -912,6 +925,7 @@ class App {
     this.renderGrid();
     this.renderPeople();
     $<HTMLSpanElement>('#peer-count').textContent = String(this.peers.size);
+    $<HTMLSpanElement>('#people-count').textContent = String(this.peers.size);
 
     const isListener = this.selfRole === 'guest' && !this.selfCanSpeak;
     const raiseBtn = $<HTMLButtonElement>('#raise-hand-btn');
@@ -928,20 +942,23 @@ class App {
       raiseBtn.disabled = false;
     }
 
-    $<HTMLButtonElement>('#mic-btn').innerHTML = icon(this.micMuted ? 'mic-off' : 'mic');
-    $<HTMLButtonElement>('#cam-btn').innerHTML = icon(this.camOff ? 'video-off' : 'video');
-    $<HTMLButtonElement>('#mic-btn').classList.toggle('off', this.micMuted);
-    $<HTMLButtonElement>('#cam-btn').classList.toggle('off', this.camOff);
-    $<HTMLButtonElement>('#share-btn').classList.toggle('off', this.sharing);
+    // Show what is actually being sent: no producer means the device is off.
+    const micOff = this.micMuted || !this.micProducer;
+    const camOff = this.camOff || !this.webcamProducer;
+    $<HTMLButtonElement>('#mic-btn').innerHTML = icon(micOff ? 'mic-off' : 'mic');
+    $<HTMLButtonElement>('#cam-btn').innerHTML = icon(camOff ? 'video-off' : 'video');
+    $<HTMLButtonElement>('#mic-btn').classList.toggle('off', micOff);
+    $<HTMLButtonElement>('#cam-btn').classList.toggle('off', camOff);
+    $<HTMLButtonElement>('#share-btn').classList.toggle('on', this.sharing);
 
     const recBtn = $<HTMLButtonElement>('#record-btn');
     recBtn.classList.toggle('hidden', this.selfRole !== 'host');
     recBtn.classList.toggle('on', this.recStatus === 'recording');
-    if (this.recStatus === 'recording') recBtn.textContent = t('record.stop');
-    else if (this.recStatus === 'saving') recBtn.textContent = t('record.saving');
-    else if (this.recStatus === 'saved') recBtn.textContent = t('record.saved');
-    else if (this.recStatus === 'failed') recBtn.textContent = t('record.failed');
-    else recBtn.textContent = t('record.start');
+    // Every state has an icon, so the button still reads when the label is hidden on phones.
+    const recIcons = { idle: 'circle', recording: 'square', saving: 'refresh-cw', saved: 'check', failed: 'alert-triangle' };
+    const recKey = this.recStatus === 'recording' ? 'stop' : this.recStatus === 'idle' ? 'start' : this.recStatus;
+    recBtn.innerHTML = `${icon(recIcons[this.recStatus], 16)}<span class="btn-label">${t(`record.${recKey}`)}</span>`;
+    recBtn.title = t(`record.${recKey}`);
   }
 
   private renderGrid(): void {
@@ -963,6 +980,21 @@ class App {
     for (const v of webcams) {
       const dominant = v.peerId === this.dominantId;
       frag.appendChild(this.buildVideoTile(v.consumerId, this.peerName(v.peerId), new MediaStream([v.track]), v.paused, dominant));
+    }
+
+    // Nobody has a camera or screen on: show who is here instead of a blank stage.
+    if (!frag.childElementCount) {
+      const empty = document.createElement('div');
+      empty.className = 'stage-empty';
+      const hint =
+        this.selfRole === 'host' && this.inviteCode
+          ? t('stage.empty.host', { code: this.inviteCode })
+          : t('stage.empty.guest');
+      empty.innerHTML =
+        `<div class="tile-avatar">${this.avatar(this.displayName || t('you'))}</div>` +
+        `<p class="stage-empty-title">${esc(this.roomName || t('stage.empty.title'))}</p>` +
+        `<p class="muted">${esc(hint)}</p>`;
+      frag.appendChild(empty);
     }
 
     grid.replaceChildren(frag);
@@ -1042,8 +1074,8 @@ class App {
 
     row.innerHTML =
       `<span class="person-avatar">${this.avatar(name)}</span>` +
-      `<span class="person-name">${esc(name)}</span>` +
-      `<span class="person-meta">${badges}</span>${actions}`;
+      `<span class="person-main"><span class="person-name" title="${esc(name)}">${esc(name)}</span>` +
+      `<span class="person-meta">${badges}</span></span>${actions}`;
 
     row.querySelector('[data-approve]')?.addEventListener('click', (e) => {
       this.approveSpeak((e.currentTarget as HTMLElement).dataset.approve!);

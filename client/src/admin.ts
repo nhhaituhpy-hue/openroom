@@ -1,5 +1,5 @@
 import { api } from './api';
-import { t, initI18n } from './i18n';
+import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import './style.css';
 
@@ -28,6 +28,12 @@ function show(view: string): void {
     $<HTMLElement>(`#${v}`).classList.toggle('hidden', v !== view);
   }
 }
+
+const locale = (): string => (lang() === 'vi' ? 'vi-VN' : 'en-US');
+const fmtDateTime = (ts: number): string =>
+  new Date(ts).toLocaleString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const chip = (ok: boolean, text: string): string =>
+  `<span class="${ok ? 'live-badge' : 'warn-badge'}">${icon(ok ? 'check' : 'alert-triangle', 13)}${text}</span>`;
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -201,14 +207,16 @@ function renderDashboard(): void {
   $<HTMLElement>('#stat-rooms').textContent = String(st.totalRooms ?? '—');
   $<HTMLElement>('#stat-live').textContent = String(st.liveRooms ?? '—');
   $<HTMLElement>('#stat-peers').textContent = String(st.livePeers ?? '—');
-  $<HTMLElement>('#stat-email').textContent = cfg.resendConfigured ? '✓' : '—';
+  const emailStat = $<HTMLElement>('#stat-email');
+  emailStat.textContent = t(cfg.resendConfigured ? 'admin.stat.email.on' : 'admin.stat.email.off');
+  emailStat.classList.toggle('is-warn', !cfg.resendConfigured);
 
   $<HTMLDivElement>('#dash-config').innerHTML = `
     <div class="config-row"><span class="k">${t('admin.cfg.email')}</span><span>${esc(cfg.email ?? '')}</span></div>
     <div class="config-row"><span class="k">${t('admin.cfg.domains')}</span><span>${esc((cfg.allowedDomains ?? []).join(', '))}</span></div>
     <div class="config-row"><span class="k">${t('admin.cfg.from')}</span><span>${esc(cfg.fromEmail ?? '')}</span></div>
-    <div class="config-row"><span class="k">${t('admin.cfg.resend')}</span><span class="inline-ico">${icon(cfg.resendConfigured ? 'check' : 'alert-triangle', 14)}<span>${cfg.resendConfigured ? t('admin.cfg.resend.on') : t('admin.cfg.resend.off')}</span></span></div>
-    <div class="config-row"><span class="k">Google Drive</span><span>${cfg.driveMode === 'oauth' ? t('admin.drive.on.oauth') : cfg.driveMode === 'service-account' ? t('admin.drive.on.sa') : t('admin.drive.off')}</span></div>
+    <div class="config-row"><span class="k">${t('admin.cfg.resend')}</span>${chip(!!cfg.resendConfigured, cfg.resendConfigured ? t('admin.cfg.resend.on') : t('admin.cfg.resend.off'))}</div>
+    <div class="config-row"><span class="k">Google Drive</span>${cfg.driveMode === 'oauth' ? chip(true, t('admin.drive.on.oauth')) : cfg.driveMode === 'service-account' ? chip(true, t('admin.drive.on.sa')) : `<span class="idle-badge">${t('admin.drive.off')}</span>`}</div>
   `;
   renderRooms(lastRooms);
   renderAnalytics(lastAnalytics);
@@ -227,21 +235,36 @@ function renderAnalytics(an: any): void {
     chart.innerHTML = '';
     return;
   }
-  const W = 640;
-  const H = 140;
-  const pad = 6;
+  // Draw at the container's real width so labels are never scaled or squashed.
+  const W = Math.max(480, Math.round(chart.clientWidth));
+  const H = 190;
+  const base = H - 30;
+  const top = 22;
   const maxVal = Math.max(1, ...daily.map((d) => Math.max(d.sessions, d.joins)));
-  const slot = (W - pad * 2) / daily.length;
-  const bw = Math.max(2, slot * 0.35);
-  let bars = '';
+  const slot = W / daily.length;
+  const bw = Math.min(18, Math.max(4, slot * 0.28));
+  const scale = (v: number): number => (v / maxVal) * (base - top);
+  let marks = `<line class="axis" x1="0" x2="${W}" y1="${base + 0.5}" y2="${base + 0.5}"/>`;
   daily.forEach((d, i) => {
-    const x = pad + i * slot;
-    const h1 = (d.sessions / maxVal) * (H - 24);
-    const h2 = (d.joins / maxVal) * (H - 24);
-    bars += `<rect x="${x.toFixed(1)}" y="${(H - h1).toFixed(1)}" width="${bw.toFixed(1)}" height="${h1.toFixed(1)}" fill="#5b8cff" rx="1"/>`;
-    bars += `<rect x="${(x + bw + 1).toFixed(1)}" y="${(H - h2).toFixed(1)}" width="${bw.toFixed(1)}" height="${h2.toFixed(1)}" fill="#7c5bff" rx="1"/>`;
+    const cx = i * slot + slot / 2;
+    const [y, m, day] = String(d.date).split('-').map(Number);
+    const label = new Date(y, m - 1, day).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' });
+    marks += `<text class="tick" x="${cx.toFixed(1)}" y="${H - 9}" text-anchor="middle">${label}</text>`;
+    const series: Array<[number, string, number]> = [
+      [d.sessions, 'bar-a', cx - bw - 1],
+      [d.joins, 'bar-b', cx + 1],
+    ];
+    for (const [v, cls, x] of series) {
+      if (!v) continue;
+      const h = Math.max(3, scale(v));
+      marks += `<rect class="${cls}" x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3"/>`;
+      marks += `<text class="val" x="${(x + bw / 2).toFixed(1)}" y="${(base - h - 5).toFixed(1)}" text-anchor="middle">${v}</text>`;
+    }
   });
-  chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}</svg>`;
+  chart.innerHTML =
+    `<div class="chart-head"><span class="chart-title">${t('admin.chart.title', { n: String(daily.length) })}</span>` +
+    `<span class="chart-legend"><span><i class="lg-a"></i>${t('admin.chart.sessions')}</span><span><i class="lg-b"></i>${t('admin.chart.joins')}</span></span></div>` +
+    `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${t('admin.chart.title', { n: String(daily.length) })}">${marks}</svg>`;
 }
 
 function renderSessions(meetings: any[]): void {
@@ -256,7 +279,7 @@ function renderSessions(meetings: any[]): void {
       <div class="session-row">
         <span class="s-name">${esc(m.roomName)}</span>
         <span class="s-meta">${esc(m.hostEmail)}</span>
-        <span class="s-meta">${new Date(m.createdAt).toLocaleString()}</span>
+        <span class="s-meta">${fmtDateTime(m.createdAt)}</span>
         <span class="s-meta">${t('admin.session.min', { n: String(m.durationMin ?? 0) })}</span>
         <span class="s-meta">${t('admin.session.peak')} ${m.peakPeers ?? 0}</span>
         <span class="s-meta">${t('admin.session.joins')} ${m.joins ?? 0}</span>
@@ -277,8 +300,8 @@ function renderRecordings(recordings: any[]): void {
       <div class="room-row">
         <span class="r-name">${esc(r.fileName)}</span>
         <span class="r-host">${esc(r.roomName)}</span>
-        <span class="muted">${formatSize(r.size)} · ${new Date(r.uploadedAt).toLocaleString()}</span>
-        ${r.driveId ? `<span class="live-badge">Drive ✓</span>` : ''}
+        <span class="r-host">${formatSize(r.size)} · ${fmtDateTime(r.uploadedAt)}</span>
+        ${r.driveId ? `<span class="live-badge">${icon('check', 12)} Drive</span>` : ''}
         <button data-dlrec="${esc(r.id)}">${t('admin.recording.download')}</button>
         <button class="close" data-delrec="${esc(r.id)}">${t('admin.recording.delete')}</button>
       </div>`,
@@ -330,7 +353,7 @@ function renderRooms(rooms: RoomRecord[]): void {
         <span class="r-code">${esc(r.inviteCode)}</span>
         <span class="r-host">${esc(r.hostEmail)}</span>
         ${status}
-        <span class="muted">${new Date(r.createdAt).toLocaleString()}</span>
+        <span class="r-host">${fmtDateTime(r.createdAt)}</span>
         <button data-copy="${esc(r.inviteCode)}">${t('admin.copy')}</button>
         <button class="close" data-close="${esc(r.roomId)}">${t('admin.close')}</button>
       </div>`;
@@ -485,6 +508,15 @@ $<HTMLButtonElement>('#dash-logout').addEventListener('click', () => {
 // Re-render the dashboard when the language changes.
 document.addEventListener('openroom:lang', () => {
   if (lastCfg) renderDashboard();
+});
+
+// The chart is drawn in real pixels, so redraw it when the layout width changes.
+let resizeRaf = 0;
+window.addEventListener('resize', () => {
+  cancelAnimationFrame(resizeRaf);
+  resizeRaf = requestAnimationFrame(() => {
+    if (lastAnalytics) renderAnalytics(lastAnalytics);
+  });
 });
 
 void init();

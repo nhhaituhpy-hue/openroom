@@ -444,7 +444,9 @@ export async function handleApi(
       const inDay = meetings.filter((m) => m.createdAt >= dayStart && m.createdAt < dayEnd);
       const joins = inDay.reduce((a, m) => a + m.joins, 0);
       const peak = inDay.reduce((a, m) => Math.max(a, m.peakPeers), 0);
-      daily.push({ date: new Date(dayStart).toISOString().slice(0, 10), sessions: inDay.length, joins, peak });
+      const d = new Date(dayStart);
+      const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      daily.push({ date, sessions: inDay.length, joins, peak });
     }
     return sendJson(res, 200, { totalSessions: meetings.length, totalJoins, totalMinutes, daily });
   }

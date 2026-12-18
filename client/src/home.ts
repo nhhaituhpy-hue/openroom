@@ -1,5 +1,5 @@
 import { api } from './api';
-import { t, initI18n } from './i18n';
+import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import './style.css';
 
@@ -22,14 +22,17 @@ interface Room {
   peers: number;
 }
 
+type Status = 'live' | 'upcoming' | 'past';
+
 const token = localStorage.getItem(TOKEN_KEY) ?? '';
 const email = localStorage.getItem(EMAIL_KEY) ?? '';
 
 let allRooms: Room[] = [];
 let query = '';
+let loaded = false;
+let pendingDelete: Room | null = null;
 
-initI18n();
-document.addEventListener('openroom:lang', () => render());
+const locale = (): string => (lang() === 'vi' ? 'vi-VN' : 'en-US');
 
 function logout(): void {
   void api('/api/auth/logout', { method: 'POST', token }).finally(() => {
@@ -58,73 +61,140 @@ function startOfDay(d: Date): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
-const TILE_COLORS = ['tile-blue', 'tile-green', 'tile-purple', 'tile-pink', 'tile-amber', 'tile-teal'];
-
-function tileColor(name: string): string {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return TILE_COLORS[h % TILE_COLORS.length];
+function statusOf(r: Room, now: number): Status {
+  if (r.peers > 0) return 'live';
+  if (r.scheduledAt && r.scheduledAt > now) return 'upcoming';
+  return 'past';
 }
 
-function fmtTime(ts: number): string {
+function clock(ts: number): string {
+  return new Date(ts).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+}
+
+function dayDiff(ts: number): number {
+  return Math.round((startOfDay(new Date(ts)) - startOfDay(new Date())) / 86_400_000);
+}
+
+function dayLabel(ts: number): string {
+  const diff = dayDiff(ts);
+  if (diff === 0) return t('home.today');
+  if (diff === 1) return t('home.tomorrow');
+  const weekday = new Date(ts).toLocaleDateString(locale(), { weekday: 'long' });
+  return weekday.charAt(0).toUpperCase() + weekday.slice(1);
+}
+
+// The stamp carries the calendar date; the meta line carries the weekday and time.
+function dateStamp(ts: number): string {
   const d = new Date(ts);
-  const now = new Date();
-  const hh = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  const dayDiff = Math.round((startOfDay(d) - startOfDay(now)) / 86_400_000);
-  if (dayDiff === 0) return `${t('home.today')} · ${hh}`;
-  if (dayDiff === 1) return `${t('home.tomorrow')} · ${hh}`;
-  if (dayDiff > 1) return `${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} · ${hh}`;
-  return `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} · ${hh}`;
+  const month = lang() === 'vi' ? `Thg ${d.getMonth() + 1}` : d.toLocaleDateString('en-US', { month: 'short' });
+  return `
+    <div class="date-stamp">
+      <span class="ds-top">${esc(month)}</span>
+      <span class="ds-num">${d.getDate()}</span>
+    </div>`;
 }
 
-function roomCard(r: Room): string {
-  const live = r.peers > 0;
-  const meta = r.scheduledAt ? fmtTime(r.scheduledAt) : t('home.instant');
-  const tileIcon = r.scheduledAt ? 'calendar' : 'video';
+function displayName(): string {
+  const local = email.split('@')[0];
+  return local.charAt(0).toUpperCase() + local.slice(1);
+}
+
+function agendaItem(r: Room, status: Status): string {
+  const when = r.scheduledAt
+    ? `${dayLabel(r.scheduledAt)} · ${clock(r.scheduledAt)}`
+    : t('home.instant');
+  // One filled button per screen region: only a live room or today's meeting gets it.
+  const soon = status === 'live' || (status === 'upcoming' && dayDiff(r.scheduledAt as number) === 0);
+  const joinClass = soon ? 'primary' : status === 'upcoming' ? 'tonal' : 'ghost';
+  const joinLabel = status === 'past' ? t('home.open') : t('home.join');
+  const joinIcon = status === 'past' ? 'video' : 'log-in';
+  const name = esc(r.name);
   return `
-    <div class="room-card">
-      <div class="room-card-head">
-        <span class="room-thumb ${tileColor(r.name)}">${icon(tileIcon, 18)}</span>
-        <div class="room-title" title="${esc(r.name)}">${esc(r.name)}</div>
-        ${live ? `<span class="live-badge"><span class="dot"></span>${r.peers}</span>` : ''}
+    <article class="agenda-item is-${status}">
+      ${dateStamp(r.scheduledAt ?? r.createdAt)}
+      <div class="room-body">
+        <div class="room-title-line">
+          <h3 class="room-title" title="${name}">${name}</h3>
+          ${status === 'live' ? `<span class="live-badge" title="${t('home.live.people', { n: String(r.peers) })}"><span class="dot"></span>${t('home.live.badge')}${icon('users', 13)}${r.peers}</span>` : ''}
+        </div>
+        <div class="room-meta">
+          <span class="ico">${icon(r.scheduledAt ? 'clock' : 'video', 14)}${esc(when)}</span>
+          <span class="code-chip" title="${t('home.code')}">${esc(r.inviteCode)}</span>
+        </div>
+        ${r.description ? `<p class="room-desc">${esc(r.description)}</p>` : ''}
       </div>
-      <div class="room-meta muted">${esc(meta)}</div>
-      ${r.description ? `<div class="room-desc muted">${esc(r.description)}</div>` : ''}
       <div class="room-actions">
-        <button class="primary small" data-join="${esc(r.inviteCode)}">${icon('log-in', 14)}<span>${t('home.join')}</span></button>
-        <button class="ghost icon-only" data-copy="${esc(r.inviteUrl)}" title="${t('home.copy')}">${icon('copy', 16)}</button>
-        <button class="ghost icon-only danger" data-del="${esc(r.roomId)}" title="${t('home.delete')}">${icon('trash-2', 16)}</button>
+        <button class="${joinClass} compact" data-join="${esc(r.inviteCode)}">${icon(joinIcon, 16)}<span>${joinLabel}</span></button>
+        <button class="ghost icon-only" data-copy="${esc(r.inviteCode)}" title="${t('home.copy')}" aria-label="${t('home.copy')}: ${name}">${icon('copy', 18)}</button>
+        <button class="ghost icon-only quiet-danger" data-del="${esc(r.roomId)}" title="${t('home.delete')}" aria-label="${t('home.delete')}: ${name}">${icon('trash-2', 18)}</button>
       </div>
-    </div>`;
+    </article>`;
+}
+
+function renderIntro(live: number, upcoming: number): void {
+  const now = new Date();
+  const h = now.getHours();
+  const part = h < 11 ? 'morning' : h < 13 ? 'noon' : h < 18 ? 'afternoon' : 'evening';
+  $('#today-line').textContent = now.toLocaleDateString(locale(), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  $('#greeting').textContent = t(`home.greet.${part}`, { name: displayName() });
+  const bits: string[] = [];
+  if (live) bits.push(t('home.summary.live', { n: String(live) }));
+  if (upcoming) bits.push(t('home.summary.upcoming', { n: String(upcoming) }));
+  $('#summary-line').textContent = !loaded ? '' : bits.length ? bits.join(' · ') : t('home.summary.none');
 }
 
 function render(): void {
   const container = $('#rooms-container');
-  const q = query.toLowerCase();
-  const list = allRooms.filter(
-    (r) => r.name.toLowerCase().includes(q) || (r.description ?? '').toLowerCase().includes(q),
-  );
   const now = Date.now();
-  const live = list.filter((r) => r.peers > 0);
-  const upcoming = list
-    .filter((r) => r.peers === 0 && r.scheduledAt && r.scheduledAt > now)
-    .sort((a, b) => (a.scheduledAt as number) - (b.scheduledAt as number));
-  const past = list
-    .filter((r) => r.peers === 0 && (!r.scheduledAt || r.scheduledAt <= now))
-    .sort((a, b) => b.createdAt - a.createdAt);
+  const counts = { live: 0, upcoming: 0 };
+  for (const r of allRooms) {
+    const s = statusOf(r, now);
+    if (s !== 'past') counts[s]++;
+  }
+  renderIntro(counts.live, counts.upcoming);
+  if (!loaded) return;
 
-  const section = (title: string, items: Room[]): string =>
-    items.length ? `<h2 class="section-title">${title}</h2><div class="room-grid">${items.map(roomCard).join('')}</div>` : '';
+  const q = query.trim().toLowerCase();
+  const list = allRooms.filter(
+    (r) =>
+      !q ||
+      r.name.toLowerCase().includes(q) ||
+      (r.description ?? '').toLowerCase().includes(q) ||
+      r.inviteCode.toLowerCase().includes(q),
+  );
+  const by = (s: Status): Room[] => list.filter((r) => statusOf(r, now) === s);
+  const live = by('live');
+  const upcoming = by('upcoming').sort((a, b) => (a.scheduledAt as number) - (b.scheduledAt as number));
+  const past = by('past').sort((a, b) => (b.scheduledAt ?? b.createdAt) - (a.scheduledAt ?? a.createdAt));
 
-  let html = section(t('home.live'), live) + section(t('home.upcoming'), upcoming) + section(t('home.past'), past);
+  const section = (title: string, items: Room[], status: Status): string =>
+    items.length
+      ? `<div class="section-head-row"><h2 class="section-title">${title}</h2><span class="section-count">${items.length}</span></div>
+         <div class="agenda">${items.map((r) => agendaItem(r, status)).join('')}</div>`
+      : '';
 
-  if (!live.length && !upcoming.length && !past.length) {
-    html = `
-      <div class="empty-state">
-        <div class="empty-icon">${icon('video', 34)}</div>
-        <p>${t('home.empty')}</p>
-        <button id="empty-new" class="primary">${icon('video', 16)}<span>${t('home.new')}</span></button>
-      </div>`;
+  let html =
+    section(t('home.live'), live, 'live') +
+    section(t('home.upcoming'), upcoming, 'upcoming') +
+    section(t('home.past'), past, 'past');
+
+  if (!html) {
+    html = q
+      ? `<div class="empty-state">
+           <div class="empty-icon">${icon('search', 30)}</div>
+           <p>${t('home.search.none', { q: esc(query.trim()) })}</p>
+           <button id="clear-search" class="ghost">${t('home.search.clear')}</button>
+         </div>`
+      : `<div class="empty-state">
+           <div class="empty-icon">${icon('video', 30)}</div>
+           <p>${t('home.empty')}</p>
+           <button id="empty-new" class="primary">${icon('video', 18)}<span>${t('home.new')}</span></button>
+         </div>`;
   }
 
   container.innerHTML = html;
@@ -136,16 +206,25 @@ function render(): void {
   );
   container.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((b) =>
     b.addEventListener('click', () => {
-      void navigator.clipboard?.writeText(b.dataset.copy ?? '');
-      const original = b.title;
+      void navigator.clipboard?.writeText(`${location.origin}/?invite=${b.dataset.copy}`);
+      const original = b.innerHTML;
+      b.innerHTML = icon('check', 18);
       b.title = t('home.copied');
-      setTimeout(() => (b.title = original), 1200);
+      setTimeout(() => {
+        b.innerHTML = original;
+        b.title = t('home.copy');
+      }, 1400);
     }),
   );
   container.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) =>
-    b.addEventListener('click', () => void deleteRoom(b.dataset.del ?? '')),
+    b.addEventListener('click', () => askDelete(b.dataset.del ?? '')),
   );
   $('#empty-new')?.addEventListener('click', () => void createInstant());
+  $('#clear-search')?.addEventListener('click', () => {
+    $<HTMLInputElement>('#search').value = '';
+    query = '';
+    render();
+  });
 }
 
 async function loadRooms(): Promise<void> {
@@ -154,15 +233,15 @@ async function loadRooms(): Promise<void> {
   try {
     const r = await api<{ rooms?: Room[]; error?: string }>('/api/rooms', { token });
     if (r.error) throw new Error(r.error);
-    allRooms = r.rooms ?? [];
+    allRooms = Array.isArray(r.rooms) ? r.rooms : [];
+    loaded = true;
     render();
   } catch {
-    // Error widget that offers a retry (Lucian #090 pattern: recovery as a continuation of the task).
     container.innerHTML = `
       <div class="error-widget">
-        <div class="empty-icon">${icon('alert-triangle', 26)}</div>
+        <div class="empty-icon">${icon('alert-triangle', 28)}</div>
         <p>${t('home.load.error')}</p>
-        <button id="retry" class="primary">${icon('refresh-cw', 16)}<span>${t('home.retry')}</span></button>
+        <button id="retry" class="primary">${icon('refresh-cw', 18)}<span>${t('home.retry')}</span></button>
       </div>`;
     $('#retry')?.addEventListener('click', () => void loadRooms());
   }
@@ -179,8 +258,10 @@ async function createRoom(opts: { name?: string; scheduledAt?: number; descripti
 }
 
 async function createInstant(): Promise<void> {
-  const btn = $('#new-meeting');
+  const btn = $<HTMLButtonElement>('#new-meeting');
+  if (btn.disabled) return;
   btn.disabled = true;
+  showError('');
   const code = await createRoom({ name: t('home.instant.name') });
   if (code) location.href = `/?invite=${code}`;
   else {
@@ -189,15 +270,34 @@ async function createInstant(): Promise<void> {
   }
 }
 
-async function deleteRoom(roomId: string): Promise<void> {
-  if (!confirm(t('home.delete.confirm'))) return;
+function askDelete(roomId: string): void {
+  const room = allRooms.find((x) => x.roomId === roomId);
+  if (!room) return;
+  pendingDelete = room;
+  $('#confirm-title').textContent = t('home.del.title', { name: room.name });
+  $('#confirm-status').textContent = '';
+  $<HTMLButtonElement>('#confirm-ok').disabled = false;
+  $<HTMLDialogElement>('#confirm-dialog').showModal();
+}
+
+async function confirmDelete(): Promise<void> {
+  const room = pendingDelete;
+  if (!room) return;
+  const ok = $<HTMLButtonElement>('#confirm-ok');
+  const status = $('#confirm-status');
+  ok.disabled = true;
+  status.textContent = t('home.del.pending');
   try {
-    const r = await api<{ ok?: boolean; error?: string }>(`/api/rooms/${roomId}`, { method: 'DELETE', token });
-    if (r.error) return showError(t('home.delete.error'));
-    allRooms = allRooms.filter((x) => x.roomId !== roomId);
+    const r = await api<{ ok?: boolean; error?: string }>(`/api/rooms/${room.roomId}`, { method: 'DELETE', token });
+    if (r.error) throw new Error(r.error);
+    allRooms = allRooms.filter((x) => x.roomId !== room.roomId);
+    pendingDelete = null;
+    $<HTMLDialogElement>('#confirm-dialog').close();
     render();
+    $('#new-meeting').focus();
   } catch {
-    showError(t('home.delete.error'));
+    ok.disabled = false;
+    status.textContent = t('home.delete.error');
   }
 }
 
@@ -209,18 +309,27 @@ function openSchedule(): void {
   const next = new Date(Date.now() + 3_600_000);
   next.setMinutes(0, 0, 0);
   $<HTMLInputElement>('#sched-date').value = localDate(next);
-  $<HTMLInputElement>('#sched-time').value = `${String(next.getHours()).padStart(2, '0')}:${String(next.getMinutes()).padStart(2, '0')}`;
+  $<HTMLInputElement>('#sched-date').min = localDate(new Date());
+  $<HTMLInputElement>('#sched-time').value = `${String(next.getHours()).padStart(2, '0')}:00`;
   $<HTMLInputElement>('#sched-name').value = '';
   $<HTMLTextAreaElement>('#sched-desc').value = '';
-  $<HTMLElement>('#sched-status').textContent = '';
+  $('#sched-status').textContent = '';
+  $<HTMLButtonElement>('#sched-submit').disabled = false;
   $<HTMLDialogElement>('#schedule-dialog').showModal();
 }
 
 async function scheduleMeeting(): Promise<void> {
-  const status = $<HTMLElement>('#sched-status');
-  const name = $<HTMLInputElement>('#sched-name').value.trim() || t('home.instant.name');
+  const status = $('#sched-status');
+  const submit = $<HTMLButtonElement>('#sched-submit');
+  if (submit.disabled) return;
+  const name = $<HTMLInputElement>('#sched-name').value.trim();
   const date = $<HTMLInputElement>('#sched-date').value;
   const time = $<HTMLInputElement>('#sched-time').value;
+  if (!name) {
+    status.textContent = t('home.schedule.noname');
+    $('#sched-name').focus();
+    return;
+  }
   if (!date || !time) {
     status.textContent = t('home.schedule.missing');
     return;
@@ -230,6 +339,7 @@ async function scheduleMeeting(): Promise<void> {
     status.textContent = t('home.schedule.past');
     return;
   }
+  submit.disabled = true;
   status.textContent = t('home.schedule.creating');
   const desc = $<HTMLTextAreaElement>('#sched-desc').value.trim();
   const code = await createRoom({ name, scheduledAt: dt.getTime(), description: desc });
@@ -237,31 +347,40 @@ async function scheduleMeeting(): Promise<void> {
     $<HTMLDialogElement>('#schedule-dialog').close();
     await loadRooms();
   } else {
+    submit.disabled = false;
     status.textContent = t('home.schedule.error');
   }
 }
 
+function joinByCode(): void {
+  const code = extractCode($<HTMLInputElement>('#join-code').value);
+  if (code) location.href = `/?invite=${code}`;
+  else $('#join-code').focus();
+}
+
+function closeOnBackdrop(dialog: HTMLDialogElement): void {
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+}
+
 function bind(): void {
-  $<HTMLElement>('#avatar').textContent = email.charAt(0).toUpperCase();
-  $<HTMLElement>('#avatar').title = email;
+  $('#avatar').textContent = email.charAt(0).toUpperCase();
+  $('#avatar').title = email;
   $('#logout').addEventListener('click', logout);
   $('#new-meeting').addEventListener('click', () => void createInstant());
   $('#schedule').addEventListener('click', openSchedule);
   $('#sched-submit').addEventListener('click', () => void scheduleMeeting());
-  $('#sched-cancel').addEventListener('click', () => $<HTMLDialogElement>('#schedule-dialog').close());
-  const dialog = $<HTMLDialogElement>('#schedule-dialog');
-  dialog.addEventListener('click', (e) => {
-    if (e.target === dialog) dialog.close();
-  });
-  $('#join-btn').addEventListener('click', () => {
-    const code = extractCode($<HTMLInputElement>('#join-code').value);
-    if (code) location.href = `/?invite=${code}`;
-  });
-  $<HTMLInputElement>('#join-code').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      const code = extractCode($<HTMLInputElement>('#join-code').value);
-      if (code) location.href = `/?invite=${code}`;
-    }
+  for (const id of ['#sched-cancel', '#sched-dismiss']) {
+    $(id).addEventListener('click', () => $<HTMLDialogElement>('#schedule-dialog').close());
+  }
+  $('#confirm-cancel').addEventListener('click', () => $<HTMLDialogElement>('#confirm-dialog').close());
+  $('#confirm-ok').addEventListener('click', () => void confirmDelete());
+  closeOnBackdrop($<HTMLDialogElement>('#schedule-dialog'));
+  closeOnBackdrop($<HTMLDialogElement>('#confirm-dialog'));
+  $('#join-btn').addEventListener('click', joinByCode);
+  $('#join-code').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') joinByCode();
   });
   $<HTMLInputElement>('#search').addEventListener('input', () => {
     query = $<HTMLInputElement>('#search').value;
@@ -272,7 +391,7 @@ function bind(): void {
 async function revealAdminLink(): Promise<void> {
   try {
     const me = await api<{ role?: string }>('/api/auth/me', { token });
-    if (me.role === 'admin') $<HTMLElement>('#admin-link').classList.remove('hidden');
+    if (me.role === 'admin') $('#admin-link').classList.remove('hidden');
   } catch {
     /* non-admin / offline — leave hidden */
   }
@@ -281,7 +400,10 @@ async function revealAdminLink(): Promise<void> {
 if (!token || !email) {
   location.replace('/?tab=host');
 } else {
+  initI18n();
+  document.addEventListener('openroom:lang', () => render());
   bind();
+  render();
   void loadRooms();
   void revealAdminLink();
 }

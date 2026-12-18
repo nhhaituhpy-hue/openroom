@@ -10,9 +10,9 @@
     <div id="admin-app">
       <!-- Setup wizard (first run) -->
       <div id="setup-view" class="join-screen hidden">
+        <button class="lang-toggle" data-lang-toggle></button>
         <div class="join-card admin-card setup-card">
-          <button class="lang-toggle" data-lang-toggle aria-label="Switch language"></button>
-          <h1>OpenRoom</h1>
+          <h1><span class="brand"><span class="brand-mark" data-icon="video"></span>OpenRoom</span></h1>
           <p class="tagline" data-i18n="admin.setup.tagline"></p>
 
           <div class="wizard-steps">
@@ -86,8 +86,8 @@
 
       <!-- Admin login -->
       <div id="login-view" class="join-screen hidden">
+        <button class="lang-toggle" data-lang-toggle></button>
         <div class="join-card admin-card">
-          <button class="lang-toggle" data-lang-toggle aria-label="Switch language"></button>
           <h1 data-i18n="admin.login.title"></h1>
           <p class="tagline" data-i18n="admin.login.tagline"></p>
           <label>
@@ -108,24 +108,30 @@
 
       <!-- Dashboard -->
       <div id="dash-view" class="hidden">
-        <header class="topbar">
-          <div class="brand">OpenRoom Admin</div>
-          <div class="spacer"></div>
-          <button class="lang-toggle" data-lang-toggle aria-label="Switch language"></button>
-          <button id="dash-logout" class="ghost" data-i18n="admin.dash.logout"></button>
+        <header class="home-topbar">
+          <div class="bar-inner">
+            <a class="brand" href="/home"><span class="brand-mark" data-icon="video"></span>OpenRoom</a>
+            <div class="bar-end">
+              <a class="ghost compact" href="/home"><span class="ico" data-icon="layout-grid"></span><span data-i18n="admin.dash.rooms"></span></a>
+              <button class="lang-toggle" data-lang-toggle></button>
+              <button id="dash-logout" class="ghost icon-only" data-icon="log-out" data-i18n-title="admin.dash.logout"></button>
+            </div>
+          </div>
         </header>
         <main class="admin-main">
+          <h1 class="admin-title" data-i18n="admin.dash.title"></h1>
+          <p class="admin-lede" data-i18n="admin.dash.lede"></p>
           <section class="stats-row">
-            <div class="stat-card"><div class="stat-num" id="stat-rooms">—</div><div class="stat-label" data-i18n="admin.stat.rooms"></div></div>
-            <div class="stat-card"><div class="stat-num" id="stat-live">—</div><div class="stat-label" data-i18n="admin.stat.live"></div></div>
-            <div class="stat-card"><div class="stat-num" id="stat-peers">—</div><div class="stat-label" data-i18n="admin.stat.peers"></div></div>
-            <div class="stat-card"><div class="stat-num" id="stat-email">—</div><div class="stat-label" data-i18n="admin.stat.email"></div></div>
+            <div class="stat-card"><span class="stat-ico" data-icon="layout-grid"></span><div class="stat-num" id="stat-rooms">—</div><div class="stat-label" data-i18n="admin.stat.rooms"></div></div>
+            <div class="stat-card"><span class="stat-ico" data-icon="radio"></span><div class="stat-num" id="stat-live">—</div><div class="stat-label" data-i18n="admin.stat.live"></div></div>
+            <div class="stat-card"><span class="stat-ico" data-icon="users"></span><div class="stat-num" id="stat-peers">—</div><div class="stat-label" data-i18n="admin.stat.peers"></div></div>
+            <div class="stat-card"><span class="stat-ico" data-icon="mail"></span><div class="stat-num" id="stat-email">—</div><div class="stat-label" data-i18n="admin.stat.email"></div></div>
           </section>
 
           <section class="admin-section">
             <div class="section-head">
               <h2 data-i18n="admin.dash.config"></h2>
-              <button id="config-edit" class="ghost" data-i18n="admin.config.edit"></button>
+              <button id="config-edit" class="ghost compact"><span class="ico" data-icon="edit"></span><span data-i18n="admin.config.edit"></span></button>
             </div>
             <div id="dash-config" class="config-grid"></div>
             <div id="config-edit-form" class="hidden edit-form">
@@ -149,7 +155,7 @@
                 <label><span data-i18n="admin.drive.clientSecret.label"></span><input id="cfg-drive-secret" type="password" /></label>
                 <div class="row">
                   <button id="drive-connect" class="primary" data-i18n="admin.drive.connect"></button>
-                  <button id="drive-disconnect" class="ghost" data-i18n="admin.drive.disconnect"></button>
+                  <button id="drive-disconnect" class="ghost compact" data-i18n="admin.drive.disconnect"></button>
                   <span id="drive-status" class="muted small"></span>
                 </div>
               </div>
@@ -157,12 +163,12 @@
               <label><span data-i18n="admin.drive.sa.label"></span><textarea id="cfg-drive-sa" rows="4"></textarea></label>
               <div class="row">
                 <button id="config-save" class="primary" data-i18n="admin.config.save"></button>
-                <button id="config-cancel" class="ghost" data-i18n="admin.config.cancel"></button>
+                <button id="config-cancel" class="ghost compact" data-i18n="admin.config.cancel"></button>
                 <span id="config-status" class="muted small"></span>
               </div>
             </div>
             <div class="test-row">
-              <button id="test-email" class="ghost" data-i18n="admin.test.email"></button>
+              <button id="test-email" class="ghost compact" data-i18n="admin.test.email"></button>
               <span id="test-email-status" class="muted small"></span>
             </div>
           </section>
@@ -170,7 +176,7 @@
           <section class="admin-section">
             <div class="section-head">
               <h2 data-i18n="admin.dash.rooms"></h2>
-              <button id="dash-refresh" class="ghost" data-i18n="admin.dash.refresh"></button>
+              <button id="dash-refresh" class="ghost compact"><span class="ico" data-icon="refresh-cw"></span><span data-i18n="admin.dash.refresh"></span></button>
             </div>
             <div id="dash-rooms" class="rooms-table"></div>
           </section>

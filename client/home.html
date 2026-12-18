@@ -9,41 +9,50 @@
   <body>
     <div id="home" class="home">
       <header class="home-topbar">
-        <div class="brand"><span class="brand-mark" data-icon="video"></span>OpenRoom</div>
-        <div class="search-box">
-          <span class="ico muted" data-icon="search"></span>
-          <input id="search" type="text" data-i18n-placeholder="home.search.ph" autocomplete="off" />
+        <div class="bar-inner">
+          <a class="brand" href="/home"><span class="brand-mark" data-icon="video"></span>OpenRoom</a>
+          <label class="search-box">
+            <span class="ico" data-icon="search"></span>
+            <input id="search" type="search" data-i18n-placeholder="home.search.ph" autocomplete="off" />
+          </label>
+          <div class="bar-end">
+            <a id="admin-link" class="ghost compact hidden" href="/admin"><span class="ico" data-icon="settings"></span><span data-i18n="home.admin"></span></a>
+            <button class="lang-toggle" data-lang-toggle></button>
+            <div class="avatar" id="avatar"></div>
+            <button id="logout" class="ghost icon-only" data-icon="log-out" data-i18n-title="home.logout"></button>
+          </div>
         </div>
-        <div class="spacer"></div>
-        <a id="admin-link" class="ghost hidden" href="/admin"><span class="ico" data-icon="settings"></span><span data-i18n="home.admin"></span></a>
-        <button class="lang-toggle" data-lang-toggle aria-label="Switch language"></button>
-        <div class="avatar" id="avatar"></div>
-        <button id="logout" class="ghost" data-i18n="home.logout"></button>
       </header>
 
       <main class="home-main">
-        <div class="home-hero">
+        <section class="home-intro">
+          <p class="eyebrow" id="today-line"></p>
+          <h1 id="greeting"></h1>
+          <p class="summary" id="summary-line"></p>
+        </section>
+
+        <section class="quick">
           <button id="new-meeting" class="primary big"><span class="ico" data-icon="video"></span><span data-i18n="home.new"></span></button>
           <button id="schedule" class="ghost big"><span class="ico" data-icon="calendar"></span><span data-i18n="home.schedule"></span></button>
           <div class="join-by-code">
-            <span class="ico muted" data-icon="log-in"></span>
-            <input id="join-code" type="text" data-i18n-placeholder="home.join.ph" autocomplete="off" />
-            <button id="join-btn" class="ghost" data-i18n="home.join.btn"></button>
+            <span class="ico" data-icon="link"></span>
+            <input id="join-code" type="text" data-i18n-placeholder="home.join.ph" autocomplete="off" spellcheck="false" />
+            <button id="join-btn" class="tonal compact" data-i18n="home.join.btn"></button>
           </div>
-        </div>
+        </section>
 
-        <div id="home-error" class="error hidden"></div>
+        <div id="home-error" class="error hidden" role="alert"></div>
         <div id="rooms-container"></div>
       </main>
 
       <dialog id="schedule-dialog">
         <div class="dialog-head">
           <h2 data-i18n="home.schedule.title"></h2>
-          <button id="sched-cancel" class="ghost icon-only" aria-label="Close">&#215;</button>
+          <button id="sched-cancel" class="ghost icon-only" data-icon="x" data-i18n-title="home.cancel"></button>
         </div>
         <label>
           <span data-i18n="home.schedule.name"></span>
-          <input id="sched-name" type="text" maxlength="120" />
+          <input id="sched-name" type="text" maxlength="120" autofocus />
         </label>
         <div class="dialog-grid">
           <label>
@@ -60,8 +69,19 @@
           <textarea id="sched-desc" rows="2" maxlength="500"></textarea>
         </label>
         <div class="dialog-actions">
+          <span id="sched-status" class="muted note" role="status"></span>
+          <button id="sched-dismiss" class="ghost" data-i18n="home.cancel"></button>
           <button id="sched-submit" class="primary" data-i18n="home.schedule.submit"></button>
-          <span id="sched-status" class="muted small"></span>
+        </div>
+      </dialog>
+
+      <dialog id="confirm-dialog" class="confirm">
+        <h2 id="confirm-title"></h2>
+        <p class="muted" data-i18n="home.del.body"></p>
+        <div class="dialog-actions">
+          <span id="confirm-status" class="muted note" role="status"></span>
+          <button id="confirm-cancel" class="ghost" data-i18n="home.cancel" autofocus></button>
+          <button id="confirm-ok" class="danger-solid" data-i18n="home.delete"></button>
         </div>
       </dialog>
     </div>

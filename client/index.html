@@ -9,90 +9,118 @@
   <body>
     <!-- Join screen -->
     <div id="join-screen" class="join-screen">
-      <div class="join-card">
-        <button class="lang-toggle" data-lang-toggle aria-label="Switch language"></button>
-        <h1>OpenRoom</h1>
-        <p class="tagline" data-i18n="tagline"></p>
-
-        <div class="mode-tabs">
-          <button id="tab-guest" class="mode-tab active"><span class="ico" data-icon="graduation-cap"></span><span data-i18n="tab.guest"></span></button>
-          <button id="tab-host" class="mode-tab"><span class="ico" data-icon="presentation"></span><span data-i18n="tab.host"></span></button>
-        </div>
-
-        <!-- Guest -->
-        <div id="guest-form">
-          <label>
-            <span data-i18n="guest.code.label"></span>
-            <input id="guest-code" type="text" data-i18n-placeholder="guest.code.ph" autocomplete="off" />
-          </label>
-          <label>
-            <span data-i18n="guest.name.label"></span>
-            <input id="guest-name" type="text" data-i18n-placeholder="guest.name.ph" maxlength="60" />
-          </label>
-          <button id="guest-join" class="primary" data-i18n="guest.join"></button>
-        </div>
-
-        <!-- Host -->
-        <div id="host-form" class="hidden">
-          <div id="host-step-email">
-            <label>
-              <span data-i18n="host.email.label"></span>
-              <input id="host-email" type="email" data-i18n-placeholder="host.email.ph" autocomplete="email" />
-            </label>
-            <button id="host-send-otp" class="primary" data-i18n="host.sendOtp"></button>
-          </div>
-
-          <div id="host-step-otp" class="hidden">
-            <p class="muted" data-i18n="host.otp.hint"></p>
-            <label>
-              <span data-i18n="host.otp.label"></span>
-              <input id="host-otp" type="text" inputmode="numeric" data-i18n-placeholder="host.otp.ph" maxlength="6" />
-            </label>
-            <button id="host-verify" class="primary" data-i18n="host.verify"></button>
-            <button id="host-resend" class="ghost" data-i18n="host.resend"></button>
-          </div>
-
-          <div id="host-step-room" class="hidden">
-            <p data-i18n="host.loggedIn"></p>
-            <button id="host-create-room" class="primary" data-i18n="host.createRoom"></button>
-            <div id="host-room-info" class="hidden room-info">
-              <div class="room-info-line"><span data-i18n="room.inviteCode"></span> <b id="host-invite-code"></b></div>
-              <div class="room-info-line">
-                <span data-i18n="room.inviteUrl"></span> <code id="host-invite-url"></code>
-                <button id="host-copy" class="ghost" data-i18n="room.copy"></button>
-              </div>
-              <button id="host-join-room" class="primary" data-i18n="room.joinNow"></button>
+      <button class="lang-toggle" data-lang-toggle></button>
+      <div class="join-shell">
+        <section class="join-aside">
+          <div class="brand"><span class="brand-mark" data-icon="video"></span>OpenRoom</div>
+          <h1 class="join-headline" data-i18n="join.headline"></h1>
+          <p class="tagline" data-i18n="tagline"></p>
+          <ul class="fact-list">
+            <li><span class="ico" data-icon="users"></span><span data-i18n="join.fact.1"></span></li>
+            <li><span class="ico" data-icon="server"></span><span data-i18n="join.fact.2"></span></li>
+            <li><span class="ico" data-icon="code"></span><span data-i18n="join.fact.3"></span></li>
+          </ul>
+          <div class="preview" aria-hidden="true">
+            <div class="pv-grid">
+              <div class="pv-tile speaking"><span class="pv-avatar pv-a">H</span></div>
+              <div class="pv-tile"><span class="pv-avatar pv-b">M</span></div>
+              <div class="pv-tile"><span class="pv-avatar pv-c">T</span></div>
+              <div class="pv-tile"><span class="pv-avatar pv-d">L</span></div>
             </div>
-            <div id="invite-email-box" class="invite-email hidden">
-              <p data-i18n="invite.send.title"></p>
-              <input id="invite-emails" type="text" data-i18n-placeholder="invite.send.ph" />
-              <div class="row">
-                <button id="invite-send" class="ghost" data-i18n="invite.send.btn"></button>
-                <span id="invite-status" class="muted small"></span>
-              </div>
+            <div class="pv-dock">
+              <span data-icon="mic"></span>
+              <span data-icon="video"></span>
+              <span data-icon="monitor"></span>
+              <span data-icon="hand"></span>
+              <span class="pv-end" data-icon="phone-off"></span>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div id="join-error" class="error hidden"></div>
+        <div class="join-card">
+          <h2 class="card-title" data-i18n="join.card.title"></h2>
+
+          <div class="mode-tabs">
+            <button id="tab-guest" class="mode-tab active"><span class="ico" data-icon="graduation-cap"></span><span data-i18n="tab.guest"></span></button>
+            <button id="tab-host" class="mode-tab"><span class="ico" data-icon="presentation"></span><span data-i18n="tab.host"></span></button>
+          </div>
+
+          <!-- Guest -->
+          <div id="guest-form">
+            <label>
+              <span data-i18n="guest.code.label"></span>
+              <input id="guest-code" type="text" data-i18n-placeholder="guest.code.ph" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+            </label>
+            <label>
+              <span data-i18n="guest.name.label"></span>
+              <input id="guest-name" type="text" data-i18n-placeholder="guest.name.ph" maxlength="60" autocomplete="name" />
+            </label>
+            <button id="guest-join" class="primary block" data-i18n="guest.join"></button>
+          </div>
+
+          <!-- Host -->
+          <div id="host-form" class="hidden">
+            <div id="host-step-email">
+              <label>
+                <span data-i18n="host.email.label"></span>
+                <input id="host-email" type="email" data-i18n-placeholder="host.email.ph" autocomplete="email" />
+              </label>
+              <button id="host-send-otp" class="primary block" data-i18n="host.sendOtp"></button>
+            </div>
+
+            <div id="host-step-otp" class="hidden">
+              <p class="muted note" data-i18n="host.otp.hint"></p>
+              <label>
+                <span data-i18n="host.otp.label"></span>
+                <input id="host-otp" type="text" inputmode="numeric" autocomplete="one-time-code" data-i18n-placeholder="host.otp.ph" maxlength="6" />
+              </label>
+              <button id="host-verify" class="primary block" data-i18n="host.verify"></button>
+              <button id="host-resend" class="ghost block" data-i18n="host.resend"></button>
+            </div>
+
+            <div id="host-step-room" class="hidden">
+              <p data-i18n="host.loggedIn"></p>
+              <button id="host-create-room" class="primary block" data-i18n="host.createRoom"></button>
+              <div id="host-room-info" class="hidden room-info">
+                <div class="room-info-line"><span data-i18n="room.inviteCode"></span> <b id="host-invite-code"></b></div>
+                <div class="room-info-line">
+                  <span data-i18n="room.inviteUrl"></span> <code id="host-invite-url"></code>
+                  <button id="host-copy" class="ghost compact" data-i18n="room.copy"></button>
+                </div>
+                <button id="host-join-room" class="primary block" data-i18n="room.joinNow"></button>
+              </div>
+              <div id="invite-email-box" class="invite-email hidden">
+                <p data-i18n="invite.send.title"></p>
+                <input id="invite-emails" type="text" data-i18n-placeholder="invite.send.ph" />
+                <div class="row">
+                  <button id="invite-send" class="ghost compact" data-i18n="invite.send.btn"></button>
+                  <span id="invite-status" class="muted note"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="join-error" class="error hidden" role="status"></div>
+        </div>
       </div>
     </div>
 
     <!-- Meeting screen -->
     <div id="meeting-screen" class="meeting-screen hidden">
       <header class="topbar">
-        <div class="brand">OpenRoom <span id="room-label" class="muted"></span></div>
+        <div class="brand"><span class="brand-mark" data-icon="video"></span><span class="brand-name">OpenRoom</span><span id="room-label" class="room-label"></span></div>
         <div id="invite-bar" class="invite-bar hidden">
           <span data-i18n="invite.code"></span> <b id="invite-code-display"></b>
-          <button id="invite-copy" class="ghost" data-i18n="room.copy"></button>
+          <button id="invite-copy" class="ghost compact icon-only" data-icon="copy" data-i18n-title="room.copy"></button>
         </div>
         <div class="spacer"></div>
         <div class="counts"><span id="peer-count">0</span> <span data-i18n="people.count"></span></div>
-        <button id="toggle-chat" class="ghost"><span class="ico" data-icon="message-square"></span><span data-i18n="toggle.chat"></span></button>
-        <button id="toggle-people" class="ghost"><span class="ico" data-icon="users"></span><span data-i18n="toggle.people"></span></button>
-        <button class="lang-toggle" data-lang-toggle aria-label="Switch language"></button>
+        <button id="toggle-chat" class="ghost compact" data-i18n-title="toggle.chat"><span class="ico" data-icon="message-square"></span><span class="btn-label" data-i18n="toggle.chat"></span></button>
+        <button id="toggle-people" class="ghost compact" data-i18n-title="toggle.people"><span class="ico" data-icon="users"></span><span class="btn-label" data-i18n="toggle.people"></span><span id="people-count" class="count-badge"></span></button>
+        <button class="lang-toggle" data-lang-toggle></button>
       </header>
 
+      <div id="meeting-body" class="meeting-body">
       <main class="stage">
         <div id="video-grid" class="video-grid"></div>
       </main>
@@ -109,7 +137,7 @@
       </footer>
 
       <aside id="chat-panel" class="side-panel hidden">
-        <div class="panel-header" data-i18n="panel.chat"></div>
+        <div class="panel-header"><span data-i18n="panel.chat"></span><button class="ghost icon-only" data-close-panel data-icon="x" data-i18n-title="panel.close"></button></div>
         <div id="chat-log" class="chat-log"></div>
         <div class="chat-input">
           <input id="chat-input" type="text" data-i18n-placeholder="chat.ph" maxlength="1000" />
@@ -118,9 +146,10 @@
       </aside>
 
       <aside id="people-panel" class="side-panel hidden">
-        <div class="panel-header" data-i18n="panel.people"></div>
+        <div class="panel-header"><span data-i18n="panel.people"></span><button class="ghost icon-only" data-close-panel data-icon="x" data-i18n-title="panel.close"></button></div>
         <div id="people-list" class="people-list"></div>
       </aside>
+      </div>
     </div>
 
     <audio id="remote-audio" autoplay playsinline></audio>
