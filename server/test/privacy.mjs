@@ -184,6 +184,29 @@ test('an operational clock retained during deletion expires once no longer neede
   assert.equal(store.data.meetings.finished.clock, undefined);
 });
 
+for (const mode of ['purge', 'expiry']) {
+  test(`${mode} removes the first join timestamp from a reused room on disk`, t => {
+    const roomId = `reused-${mode}`, inviteCode = `invite-${mode}`;
+    const createdAt = Date.now() - 3 * day;
+    let now = createdAt;
+    t.mock.method(Date, 'now', () => now);
+    store.data.rooms[inviteCode] = { roomId, inviteCode, name: 'Room', hostEmail: email, createdAt };
+    meetings.createMeeting(roomId, inviteCode, 'Room', email);
+    store.retain(1, true);
+    now += day;
+    meetings.logMeetingEvent(roomId, 'joined', 'Guest', 'guest');
+    assert.equal(store.data.meetings[roomId].createdAt, now, 'new report starts at first join');
+    now += 2 * day;
+    store.retain(1, mode === 'purge');
+    const cleared = JSON.parse(fs.readFileSync(file)).meetings[roomId];
+    assert.equal(cleared.historyCleared, true);
+    assert.equal(cleared.createdAt, createdAt);
+    meetings.logMeetingEvent(roomId, 'joined', 'Next', 'guest');
+    assert.equal(store.data.meetings[roomId].createdAt, now);
+    assert.equal(store.data.meetings[roomId].joins, 1);
+  });
+}
+
 test('a policy change cannot be authorized with a session revoked while reading the body', async () => {
   const { Readable } = await import('node:stream');
   const req = Readable.from((async function* () {

@@ -199,7 +199,10 @@ class Store {
         const inProgress = c?.since != null || !!c?.pause;
         const expired = last <= cutoff && c?.since == null;
         if (purge || (expired && (!m.historyCleared || (c && !inProgress)))) {
+          // A reused report starts at its first join. Only the room's creation time may survive.
+          const room = previous.rooms[m.inviteCode];
           next.meetings[id] = { ...m, historyCleared: true, joins: 0, peakPeers: 0,
+            createdAt: room?.roomId === id ? room.createdAt : 0,
             events: [], uniqueNames: [], elapsedBaseline: undefined,
             clock: c && inProgress ? { ...c, history: [] } : undefined };
           changed = true;
