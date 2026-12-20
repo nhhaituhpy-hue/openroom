@@ -573,8 +573,7 @@ textarea {
   margin-top: 8px;
 }
 
-.join-card > .primary,
-.wizard-panel :is(.primary, .ghost) {
+.join-card > .primary {
   width: 100%;
 }
 
@@ -718,99 +717,23 @@ textarea {
 :is(.join-card, .edit-form) [aria-invalid="true"] { border-color: var(--accent); }
 #cfg-domains { font: inherit; font-size: 15px; }
 
-.mail-card { display: grid; gap: 16px; }
-.mail-card h1 { overflow-wrap: anywhere; }
-.mail-card .muted { font-size: 13px; margin: 6px 0 16px; }
-.mail-card .primary { margin-top: 20px; }
-.mail-card a { color: var(--accent-ink); justify-self: start; }
-#mail-result { color: var(--ink-2); font-size: 14px; }
-#mail-result:empty { display: none; }
-
-.wizard-steps {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  margin: 6px 0 24px;
-  counter-reset: step;
+.owner-card .brand { margin-bottom: 14px; }
+@media (min-width: 760px) and (max-height: 760px) {
+  #setup-view { padding-block: 12px; }
+  #setup-view .owner-card { padding: 20px 28px; }
+  #setup-view label { margin-bottom: 10px; }
+  #setup-view .tagline { margin-bottom: 14px; }
 }
-
-.wstep {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  color: var(--ink-3);
-  font-size: 12px;
-  font-weight: 600;
-  text-align: center;
-  counter-increment: step;
-}
-
-.wstep::before {
-  content: counter(step);
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--surface);
-  border: 1.5px solid var(--line-strong);
-  color: var(--ink-2);
-  font-size: 13px;
-}
-
-.wstep::after {
-  content: '';
-  position: absolute;
-  top: 14px;
-  left: -50%;
-  width: 100%;
-  height: 1.5px;
-  background: var(--line-strong);
-}
-
-.wstep:first-child::after {
-  display: none;
-}
-
-.wstep.active {
-  color: var(--ink);
-}
-
-.wstep.active::before {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-}
-
-.wstep.done {
-  color: var(--ok);
-}
-
-.wstep.done::before {
-  content: '\2713';
-  background: var(--ok-soft);
-  border-color: var(--ok);
-  color: var(--ok);
-}
-
-.wstep.done::after,
-.wstep.active::after {
-  background: var(--ok);
-}
-
-.wizard-panel h2 {
-  margin-bottom: 8px;
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 600;
-}
-
-.wizard-panel > p {
-  margin-bottom: 18px;
-  font-size: 14px;
-}
+.owner-card h1 { font-size: clamp(25px, 4vw, 32px); line-height: 1.2; }
+.owner-step { color: var(--accent-ink); font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.owner-note { margin-top: 18px; color: var(--ink-2); font-size: 13px; }
+#owner-enroll .edit-form { margin-top: 14px; }
+#owner-enroll .muted { margin-top: 6px; }
+#password-login .primary, #login-send, #owner-mail { margin-top: 12px; }
+.drive-advanced { margin: 18px 0; }
+.drive-advanced summary { cursor: pointer; color: var(--accent-ink); font-weight: 600; }
+#mail-settings { scroll-margin-top: 86px; }
+#owner-blocked { overflow-wrap: anywhere; }
 
 .guide-box,
 #config-edit-form {
@@ -2713,6 +2636,11 @@ dialog h2 {
   .preview {
     display: none;
   }
+}
+
+@media (max-width: 400px) {
+  #dash-view .bar-inner { flex-wrap: wrap; gap: 6px; padding-block: 6px; }
+  #dash-view .bar-end { margin-left: auto; }
 }
 
 @media (max-width: 720px) {

@@ -60,14 +60,15 @@
 
           <!-- Host -->
           <div id="host-form" class="hidden">
+            <a class="ghost block" id="owner-access" href="/admin" data-i18n="owner.access"></a>
             <div id="host-step-email">
               <label>
                 <span data-i18n="host.email.label"></span>
                 <input id="host-email" type="email" data-i18n-placeholder="host.email.ph" autocomplete="email" />
               </label>
               <button id="host-send-otp" class="primary block" data-i18n="host.sendOtp"></button>
-              <a id="oidc-login" class="ghost block hidden" href="/api/auth/oidc/start" referrerpolicy="no-referrer" data-i18n="oidc.login"></a>
             </div>
+            <a id="oidc-login" class="ghost block hidden" href="/api/auth/oidc/start" referrerpolicy="no-referrer" data-i18n="oidc.login"></a>
 
             <div id="host-step-otp" class="hidden">
               <p class="muted note" data-i18n="host.otp.hint"></p>

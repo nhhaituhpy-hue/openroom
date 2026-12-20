@@ -49,10 +49,7 @@ export const config = {
   dataDir: process.env.DATA_DIR || path.join(process.cwd(), 'data'),
   // Where meeting recordings are stored (dataDir/recordings by default).
   recordingsDir: process.env.RECORDINGS_DIR || path.join(process.env.DATA_DIR || path.join(process.cwd(), 'data'), 'recordings'),
-  // First-run mail setup is opt-in. The vault key is never entered in a browser.
-  mailSetupOrigin: process.env.MAIL_SETUP_ORIGIN || '',
-  mailSetupTo: process.env.MAIL_SETUP_TO || '',
-  mailSetupToken: process.env.MAIL_SETUP_TOKEN || '',
+  // Optional external key; required to keep reading an existing mail.vault.
   mailVaultKey: process.env.MAIL_VAULT_KEY || '',
   resendApiKey: process.env.RESEND_API_KEY || '',
   driveClientId: process.env.DRIVE_CLIENT_ID || '',

@@ -6,7 +6,7 @@ Mặc định không dùng STUN/TURN. Nếu mạng chặn luồng trực tiếp,
 
 ## Bật dịch vụ
 
-1. Dùng `.env` của bản triển khai, **không** dùng bản thử. Đặt `ANNOUNCED_IP` là IPv4 công khai của máy. Nếu dùng NAT 1:1, đặt `TURN_LISTEN_IP` là IPv4 thực trên card mạng, chuyển tiếp nguyên số cổng và kiểm tra máy truy cập được chính IP công khai của SFU (hairpin NAT). Nếu không, dùng máy TURN riêng do bạn quản lý. Đồng bộ đồng hồ.
+1. Dùng `.env` của bản triển khai, **không** dùng bản thử. Đặt `ANNOUNCED_IP` là IPv4 công khai của máy. Nếu dùng NAT 1:1, đặt `TURN_LISTEN_IP` là IPv4 thực trên card mạng (Compose cũng dùng IP này cho RTC nếu không đặt `RTC_BIND_IP`), chuyển tiếp nguyên số cổng và kiểm tra máy truy cập được chính IP công khai của SFU (hairpin NAT). Nếu không, dùng máy TURN riêng do bạn quản lý. Đồng bộ đồng hồ.
 2. Tạo khóa **một lần** trong phiên shell riêng, tắt truy vết lệnh, không thêm khóa trùng. Bảo vệ `.env`, bản sao lưu và quyền truy cập Docker. Không in cấu hình Compose đã thay biến, ghi nhật ký nội dung báo hiệu hoặc dùng biến `VITE_`.
 
 ```sh
@@ -31,7 +31,7 @@ docker compose --profile turn ps
 | 443; 80 chỉ khi cần | TCP | Trình duyệt tới proxy HTTPS; chuyển hướng/cấp chứng chỉ |
 | 3478 | UDP **và** TCP | Trình duyệt tới coturn; TCP ở đây không phải TLS |
 | 50000–50255 | UDP | SFU tới cổng relay của coturn; chỉ cho phép IP nguồn thực của SFU |
-| `RTC_MIN_PORT`–`RTC_MAX_PORT` (mặc định 40000–49999) | UDP **và** TCP | Media trực tiếp và từ relay tới SFU; nếu chỉ dùng relay thì giới hạn nguồn là relay |
+| `RTC_MIN_PORT`–`RTC_MAX_PORT` (Compose mặc định 52400–52431) | UDP **và** TCP | Media trực tiếp và từ relay tới SFU; nếu chỉ dùng relay thì giới hạn nguồn là relay |
 
 Các dải cổng phải còn trống và không chồng nhau. Không mở 5349 (không có TURN TLS/DTLS), CLI hoặc cổng Node 3000. coturn chỉ cho phép IP SFU đã công bố, **không** giới hạn theo cổng đích; giới hạn UDP đi từ relay tới dải RTC của SFU và cô lập các dịch vụ khác. Dự trù băng thông và cổng: tối đa 256 lượt cấp phát đồng thời, 8 cho mỗi tên xác thực; mỗi trình duyệt có thể cần nhiều lượt. Không phải cam kết cho 256 người. Chỉ gửi liên kết mời cho người tin cậy.
 

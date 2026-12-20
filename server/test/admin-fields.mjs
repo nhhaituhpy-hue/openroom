@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import fs from 'node:fs';
@@ -26,7 +27,7 @@ async function submit(fields, session) {
   });
   return [response.status, (await response.json()).error];
 }
-const valid = { adminEmail, fromEmail, allowedDomains: ['example.com'] };
+const valid = { name: 'Workshop', password: randomBytes(24).toString('hex'), adminEmail, fromEmail, allowedDomains: ['example.com'] };
 const invalid = [
   ...['a@b', 'Name <a@-example.com>', 'a@ex..com', 'a..b@example.com', 'a@example.com\r\nBcc: b@example.com',
     'Name <a@example.com> extra', '<a@example.com>', 'a@example.com, b@example.com', 12, null]

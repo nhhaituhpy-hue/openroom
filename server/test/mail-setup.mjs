@@ -1,150 +1,134 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
-import http from 'node:http';
+import { createCipheriv, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import dns from 'node:dns/promises';
+import tls from 'node:tls';
+import net from 'node:net';
+import { EventEmitter } from 'node:events';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openroom-mail-'));
-const origin = 'https://class.example.test:9443';
-const token = randomBytes(32).toString('hex');
-const key = 're_' + randomBytes(24).toString('hex');
-const vaultKey = randomBytes(32).toString('hex');
-Object.assign(process.env, {
-  DATA_DIR: dir, RESEND_API_KEY: '', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '', LOG_OTP: '0',
-  MAIL_SETUP_ORIGIN: origin, MAIL_SETUP_TO: 'check@example.test', MAIL_SETUP_TOKEN: token,
-  MAIL_VAULT_KEY: vaultKey, FROM_EMAIL: 'Class <mail@example.test>',
-});
-const { handleApi } = await import('../dist/httpApi.js');
-const server = http.createServer(async (req, res) => {
-  if (!await handleApi(req, res, {})) { res.writeHead(404); res.end(); }
-});
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
-const form = 'application/x-www-form-urlencoded';
-async function post(headers = {}, fields = { token, key }, url = '/api/setup-mail') {
-  const body = new URLSearchParams(fields).toString();
-  return new Promise((resolve, reject) => {
-    const req = http.request({ hostname: '127.0.0.1', port: server.address().port, path: url, method: 'POST',
-      headers: { host: new URL(origin).host, 'content-type': form, 'x-openroom': '1', ...headers },
-    }, res => {
-      let text = '';
-      res.on('data', c => { text += c; });
-      res.on('end', () => {
-        assert.ok(!text.includes(key) && !text.includes(token));
-        assert.equal(res.headers['cache-control'], 'no-store');
-        resolve(res.statusCode);
-      });
-    });
-    req.on('error', reject);
-    req.end(body);
-  });
-}
-
-test('only setup-mail accepts missing Origin and form parameters; explicit foreign origins fail', async t => {
-  const send = t.mock.method(globalThis, 'fetch', async () => new Response('not accepted', { status: 403 }));
-  assert.equal(await post(), 422);
-  assert.equal(await post({ origin, 'content-type': form + '; charset=UTF-8' }), 422);
-  assert.equal(await post({ 'content-type': form + ';charset=utf-8' }), 422);
-  assert.equal(await post({ origin: 'https://another.example.test' }), 403);
-  assert.equal(await post({ origin: 'null' }), 403);
-  assert.equal(await post({ host: 'other.example.test' }), 403);
-  assert.equal(await post({ 'sec-fetch-site': 'cross-site' }), 403);
-  assert.equal(await post({ 'x-openroom': '0' }), 403);
-  assert.equal(await post({ 'content-type': form + '-other' }), 415);
-  assert.equal(await post({}, { key, token: 'wrong' }), 403);
-  assert.equal(await post({}, { key, token, to: 'other@example.test' }), 400);
-  assert.equal(await post({}, {}, '/api/admin/setup'), 403);
-  assert.equal(send.mock.callCount(), 3);
-  assert.equal(fs.existsSync(path.join(dir, 'mail.vault')), false);
-});
-
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openroom-upgrade-'));
+after(() => fs.rmSync(dir, { recursive: true, force: true }));
+const vaultKey = randomBytes(32);
+Object.assign(process.env, { DATA_DIR: dir, RESEND_API_KEY: '', MAIL_VAULT_KEY: vaultKey.toString('hex'),
+  SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '', LOG_OTP: '0' });
 const { config } = await import('../dist/config.js');
-const { store } = await import('../dist/store.js');
-const file = path.join(dir, 'mail.vault');
+const { effectiveMail, deliverMail } = await import('../dist/mailTransport.js');
+const { saveMailSettings, readMailSettings } = await import('../dist/mailVault.js');
+const { sendEmail } = await import('../dist/auth.js');
+const from = 'sender@example.test';
+const to = ['owner@example.test'];
+const apiKey = 're_' + randomBytes(24).toString('hex');
+const draft = { provider: 'resend', from, apiKey };
+const smtp = { provider: 'smtp', from, host: 'smtp.example.test', port: 465, user: 'user', password: randomBytes(24).toString('hex') };
 
-test('disabled by default, with an existing provider, demo or claimed admin', async t => {
-  const send = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 500 }));
-  const from = config.fromEmail;
-  for (const bad of ['one@example.test, two@example.test', 'OpenRoom no-reply@example.com', 'Name <bad@-example.com>']) {
-    config.fromEmail = bad;
-    try { assert.equal(await post(), 410); } finally { config.fromEmail = from; }
-  }
-  for (const [name, value] of Object.entries({ smtpHost: 'smtp.example.test', smtpUser: 'set', smtpPass: 'set',
-    resendApiKey: 'set', mailSetupTo: '', mailVaultKey: '', mailSetupToken: '', logOtp: true })) {
-    const before = config[name];
-    config[name] = value;
-    try { assert.equal(await post(), 410); } finally { config[name] = before; }
-  }
-  store.data.admin.configured = true;
-  try { assert.equal(await post(), 410); } finally { store.data.admin.configured = false; }
-  assert.equal(send.mock.callCount(), 0);
+test('preserve SMTP > environment Resend > legacy vault; explicit off and corrupt overrides never fall through', async t => {
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', vaultKey, nonce);
+  cipher.setAAD(Buffer.from('openroom:resend:v1'));
+  const encrypted = Buffer.concat([cipher.update(apiKey), cipher.final()]);
+  const legacy = Buffer.concat([nonce, cipher.getAuthTag(), encrypted]);
+  const file = path.join(dir, 'mail.vault');
+  fs.writeFileSync(file, legacy, { mode: 0o600 });
+  const send = t.mock.method(globalThis, 'fetch', async () => Response.json({ id: 'accepted' }));
+  assert.equal(effectiveMail().provider, 'resend');
+  assert.ok((await sendEmail(to, 'fixture', 'body')).ok);
+  assert.ok(send.mock.calls[0].arguments[1].headers.Authorization === `Bearer ${apiKey}`);
+  config.resendApiKey = randomBytes(32).toString('hex');
+  assert.ok((await sendEmail(to, 'fixture', 'body')).ok);
+  assert.ok(send.mock.calls[1].arguments[1].headers.Authorization === `Bearer ${config.resendApiKey}`);
+  config.smtpHost = 'internal';
+  assert.equal(effectiveMail().provider, 'smtp');
+  saveMailSettings(draft);
+  assert.equal(effectiveMail().provider, 'resend');
+  assert.ok(!fs.existsSync(path.join(dir, 'mail-settings.key')));
+  config.mailVaultKey = randomBytes(32).toString('hex');
+  assert.equal(effectiveMail().provider, 'none');
+  assert.equal(effectiveMail().source, 'locked');
+  config.mailVaultKey = vaultKey.toString('hex');
+  assert.ok(readMailSettings().apiKey === apiKey);
+  saveMailSettings({ provider: 'none' });
+  assert.equal(effectiveMail().provider, 'none');
+  assert.ok(!(await sendEmail(to, 'fixture', 'body')).ok);
+  assert.ok(fs.readFileSync(file).equals(legacy));
+  assert.equal(send.mock.callCount(), 2);
 });
 
-test('provider failures and malformed confirmations never publish a key', async t => {
-  let attempt = 0;
-  t.mock.method(globalThis, 'fetch', async () => {
-    if (++attempt === 1) throw new Error(key);
-    if (attempt === 2) return new Response(key, { status: 401 });
-    if (attempt === 3) return Response.json({ id: null });
-    return new Response('not JSON');
-  });
-  for (let i = 0; i < 4; i++) {
-    assert.equal(await post(), 422);
-    assert.ok(!fs.existsSync(file));
+test('no SMTP connection for private, mixed, reserved or mapped DNS results', async t => {
+  const connect = t.mock.method(tls, 'connect', () => { throw new Error('unexpected'); });
+  let address;
+  t.mock.method(dns, 'lookup', async () => [{ address: '93.184.216.34' }, { address }]);
+  for (address of ['127.0.0.1', '10.0.0.1', '172.16.1.1', '192.168.1.1', '100.64.0.1', '169.254.169.254',
+    '198.18.0.1', '224.0.0.1', '::1', '::ffff:127.0.0.1', 'fe80::1', 'fc00::1', '2001:db8::1', '2002:7f00::1']) {
+    assert.ok(!(await deliverMail(smtp, to, 'fixture', 'body')).ok);
   }
+  assert.equal(connect.mock.callCount(), 0);
 });
 
-test('recheck admin and vault after the provider responds; existing state wins', async t => {
-  t.mock.method(globalThis, 'fetch', async () => {
-    if (!store.data.admin.configured && !fs.existsSync(file)) store.data.admin.configured = true;
-    return Response.json({ id: 'accepted' });
-  });
-  try { assert.equal(await post(), 410); } finally { store.data.admin.configured = false; }
-  assert.ok(!fs.existsSync(file));
-  fs.writeFileSync(file, 'unreadable', { mode: 0o600 });
-  try {
-    assert.equal(await post(), 410);
-    assert.equal(fs.readFileSync(file, 'utf8'), 'unreadable');
-  } finally { fs.unlinkSync(file); }
+test('pin the checked address; verify original TLS name; authenticate only after TLS for both ports', async t => {
+  const address = '93.184.216.34';
+  const lookup = t.mock.method(dns, 'lookup', async () => [{ address, family: 4 }]);
+  const connections = [];
+  const writes = [];
+  function connect(options, ready, secure) {
+    connections.push({ options, secure });
+    const socket = new EventEmitter();
+    socket.end = socket.destroy = socket.setTimeout = () => socket;
+    socket.write = line => {
+      const command = line.split(/[ \r]/)[0];
+      writes.push({ command, secure });
+      const code = ({ AUTH: 334, STARTTLS: 220, DATA: 354, QUIT: 221 })[command] ??
+        (line.trim() === Buffer.from(smtp.user).toString('base64') ? 334 :
+          line.trim() === Buffer.from(smtp.password).toString('base64') ? 235 : 250);
+      setImmediate(() => socket.emit('data', Buffer.from(`${code} OK\r\n`)));
+      return true;
+    };
+    setImmediate(() => {
+      ready();
+      if (!options.socket) setImmediate(() => socket.emit('data', Buffer.from('220 ready\r\n')));
+    });
+    return socket;
+  }
+  t.mock.method(tls, 'connect', (options, ready) => connect(options, ready, true));
+  t.mock.method(net, 'connect', (options, ready) => connect(options, ready, false));
+  for (const port of [465, 587]) assert.ok((await deliverMail({ ...smtp, port }, to, 'fixture', 'body')).ok);
+  assert.equal(lookup.mock.callCount(), 2);
+  assert.equal(connections.length, 3);
+  for (const { options, secure } of connections) {
+    if (!options.socket) assert.equal(options.host, address);
+    if (secure) {
+      assert.equal(options.servername, smtp.host);
+      assert.equal(options.rejectUnauthorized, true);
+    }
+  }
+  assert.deepEqual(writes.filter(w => !w.secure).map(w => w.command), ['EHLO', 'STARTTLS']);
+  assert.equal(writes.filter(w => w.command === 'AUTH').length, 2);
 });
 
-test('only one submission sends; verify first, encrypt once, reload without bootstrap and never overwrite', async t => {
-  let release, started;
-  const start = new Promise(resolve => { started = resolve; });
-  const timeout = setTimeout(() => { started(); release(); }, 5000);
-  t.after(() => clearTimeout(timeout));
-  const gate = new Promise(resolve => { release = resolve; });
-  const send = t.mock.method(globalThis, 'fetch', async (url, req) => {
-    started();
-    await gate;
-    assert.equal(url, 'https://api.resend.com/emails');
-    assert.equal(req.redirect, 'error');
-    const data = JSON.parse(req.body);
-    assert.deepEqual(data.to, ['check@example.test']);
-    assert.equal(data.from, process.env.FROM_EMAIL);
-    assert.ok(req.headers.Authorization === `Bearer ${key}` && !req.body.includes(key));
-    return Response.json({ id: 'accepted' });
+test('a failed STARTTLS handshake cannot fall back to plaintext or leak credentials', async t => {
+  t.mock.method(dns, 'lookup', async () => [{ address: '93.184.216.34', family: 4 }]);
+  const commands = [];
+  t.mock.method(net, 'connect', (_, ready) => {
+    const socket = new EventEmitter();
+    socket.destroy = () => socket;
+    socket.write = line => {
+      const command = line.split(/[ \r]/)[0];
+      commands.push(command);
+      const code = command === 'EHLO' ? 250 : 220;
+      setImmediate(() => socket.emit('data', Buffer.from(`${code} OK\r\n`)));
+    };
+    setImmediate(() => { ready(); setImmediate(() => socket.emit('data', Buffer.from('220 ready\r\n'))); });
+    return socket;
   });
-  const first = post({ origin, 'content-type': form + '; charset=UTF-8' });
-  await start;
-  assert.ok(!fs.existsSync(file));
-  try { assert.equal(await post(), 409); } finally { release(); }
-  assert.equal(await first, 200);
-  assert.equal(await post(), 410);
-  assert.equal(send.mock.callCount(), 1);
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-  assert.ok(!fs.readFileSync(file).includes(key));
-  assert.ok(!JSON.stringify(store.data).includes(key));
-  const { spawnSync } = await import('node:child_process');
-  const check = `import { config } from './dist/config.js';
-    import { mailKey } from './dist/mailVault.js';
-    if (mailKey() !== process.env.EXPECTED) process.exit(2);`;
-  for (const [vault, existing, expected] of [[vaultKey, '', key], ['', '', ''], ['', 'operator', 'operator']]) {
-    const r = spawnSync(process.execPath, ['--input-type=module', '-e', check], { cwd: new URL('../', import.meta.url),
-      env: { ...process.env, MAIL_SETUP_TOKEN: '', MAIL_VAULT_KEY: vault, RESEND_API_KEY: existing, EXPECTED: expected } });
-    assert.equal(r.status, 0);
-    assert.ok(!r.stdout.includes(key) && !r.stderr.includes(key));
-  }
+  t.mock.method(tls, 'connect', () => {
+    const socket = new EventEmitter();
+    socket.destroy = () => socket;
+    setImmediate(() => socket.emit('error', new Error(smtp.password)));
+    return socket;
+  });
+  const result = await deliverMail({ ...smtp, port: 587 }, to, 'fixture', 'body');
+  assert.ok(!result.ok && !JSON.stringify(result).includes(smtp.password));
+  assert.deepEqual(commands, ['EHLO', 'STARTTLS']);
 });

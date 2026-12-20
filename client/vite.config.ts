@@ -24,7 +24,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(process.cwd(), 'index.html'),
-        setupMail: resolve(process.cwd(), 'setup-mail.html'),
         admin: resolve(process.cwd(), 'admin.html'),
         home: resolve(process.cwd(), 'home.html'),
       },

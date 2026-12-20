@@ -21,7 +21,7 @@ export function fieldFeedback(id: string, validate: (value: string) => string) {
     return !message;
   }
   show('');
-  input.addEventListener('blur', () => { if (input.value && !error.textContent) check(); });
+  // Blur fires before click; inserting text then can move the submit button out from under the pointer.
   input.addEventListener('input', () => { if (error.textContent) check(); });
   return { input, check, show };
 }

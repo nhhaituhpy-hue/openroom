@@ -1,7 +1,7 @@
-import { allowedDomain, mailbox, sender } from './adminFields.js';
+import { setupOpen, passwordWork, hashPassword, verifyPassword } from './owner.js';
+import { allowedDomain, mailbox, sender, strongPassword } from './adminFields.js';
 import fs from 'node:fs';
-import { mailKey } from './mailVault.js';
-import { setupMail } from './setupMail.js';
+import { effectiveMail, mailSettings } from './mailSettings.js';
 import { handleOidc, oidcSettings } from './oidc.js';
 import { sameOrigin, sessionCookie, setSessionCookie } from './browserSession.js';
 import {pipeline} from 'node:stream/promises';
@@ -17,10 +17,10 @@ import { store } from './store.js';
 import { closeMeeting, createMeeting, reportClock, status } from './sessions.js';
 import { buildOAuthUrl, exchangeCodeForToken, uploadToDrive, uploadWithRefreshToken } from './drive.js';
 import {
+  issueSession,
   generateRoomId,
   requestOtp,
   revokeSession,
-  sendEmail,
   sendInviteEmail,
   validateSession,
   verifyOtp,
@@ -37,6 +37,7 @@ function sendJson(res: http.ServerResponse, status: number, obj: unknown): true 
 function readBody(req: http.IncomingMessage): Promise<any> {
   return new Promise((resolve, reject) => {
     let data = '';
+    req.setEncoding('utf8');
     req.on('data', (c) => {
       data += c;
       if (data.length > 1_000_000) {
@@ -75,15 +76,12 @@ let pendingDriveOauth: { state: string; redirectUri: string; active: () => boole
 let driveGeneration = 0;
 
 function mailStatus() {
-  const resendConfigured = !!mailKey();
-  return {
-    emailProvider: config.smtpHost ? 'smtp' : resendConfigured ? 'resend' : 'none',
-    resendConfigured,
-  };
+  const { provider } = effectiveMail();
+  return { emailProvider: provider, resendConfigured: provider === 'resend' };
 }
 
 function adminStatus() {
-  const { email, allowedDomains, fromEmail, driveFolderId } = store.data.admin;
+  const { email, allowedDomains, driveFolderId } = store.data.admin;
   let driveMode = 'none';
   try {
     if (readRefreshToken()) driveMode = 'oauth';
@@ -92,7 +90,8 @@ function adminStatus() {
     driveMode = 'locked'; // No fallback to a different destination if the vault cannot open.
   }
   const driveConnected = driveMode === 'oauth' || driveMode === 'service-account';
-  return { email, allowedDomains, fromEmail, ...mailStatus(), driveFolderId, driveMode,
+  return { email, name: store.data.admin.name, hasPassword: !!store.data.admin.passwordHash,
+    allowedDomains, fromEmail: effectiveMail().from, ...mailStatus(), driveFolderId, driveMode,
     driveConnected, driveConfigured: driveConnected, oauthReady: oauthReady() };
 }
 
@@ -163,10 +162,7 @@ export async function handleApi(
   sfu: SfuManager,
 ): Promise<boolean> {
   res.setHeader('Cache-Control', 'no-store');
-  if (req.url === '/api/setup-mail') {
-    const result = await setupMail(req);
-    return sendJson(res, result, { ok: result === 200 });
-  }
+  if (req.url === '/api/setup-mail') return sendJson(res, 410, { error: 'gone' });
   if (req.method !== 'GET' && (!sameOrigin(req) || req.headers['x-openroom'] !== '1')) {
     return sendJson(res, 403, { error: 'csrf' });
   }
@@ -175,14 +171,21 @@ export async function handleApi(
   const method = req.method ?? 'GET';
   if (path.startsWith('/api/auth/oidc/')) return handleOidc(req, res, url);
 
+  if (path === '/api/admin/mail' || path === '/api/admin/mail/test') {
+    await mailSettings(req, res);
+    return true;
+  }
+
   // --- Admin ------------------------------------------------------------
   if (method === 'GET' && path === '/api/admin/status') {
+    const mail = mailStatus();
     return sendJson(res, 200, {
       configured: store.data.admin.configured,
       oidc: !!oidcSettings(),
-      allowedDomains: store.data.admin.allowedDomains,
-      fromEmail: store.data.admin.fromEmail,
-      ...mailStatus(),
+      setupOpen: setupOpen(),
+      hasPassword: !!store.data.admin.passwordHash,
+      otp: mail.emailProvider !== 'none' || config.logOtp,
+      ...mail,
     });
   }
 
@@ -190,26 +193,60 @@ export async function handleApi(
     if (store.data.admin.configured) return sendJson(res, 403, { error: 'already-configured' });
     const b = await body(req);
     if (b === null) return sendJson(res, 400, { error: 'invalid-json' });
-    if (!onlyFields(b, ['adminEmail', 'allowedDomains', 'fromEmail'])) {
+    if (!setupOpen()) return sendJson(res, 403, { error: 'setup-closed' });
+    if (!onlyFields(b, ['adminEmail', 'name', 'password', 'allowedDomains', 'fromEmail'])) {
       return sendJson(res, 400, { error: 'unsupported-config-field' });
     }
     const email = typeof b.adminEmail === 'string' ? b.adminEmail.trim().toLowerCase() : '';
     if (!mailbox(email)) return sendJson(res, 400, { error: 'invalid-admin-email' });
-    const domains = parseDomains(b.allowedDomains ?? []);
+    const domains = b.allowedDomains === undefined ? [] : parseDomains(b.allowedDomains);
     if (!domains) return sendJson(res, 400, { error: 'invalid-allowed-domains' });
-    if (!domains.length) return sendJson(res, 400, { error: 'missing-allowed-domains' });
-    const fromEmail = parseSender(b.fromEmail);
-    if (!fromEmail) return sendJson(res, 400, { error: 'invalid-from-email' });
+    if (b.allowedDomains !== undefined && !domains.length) return sendJson(res, 400, { error: 'missing-allowed-domains' });
+    const fromEmail = b.fromEmail === undefined && mailStatus().emailProvider === 'none' ? '' : parseSender(b.fromEmail);
+    if (fromEmail === undefined) return sendJson(res, 400, { error: 'invalid-from-email' });
 
-    store.commitAdmin({
-      configured: true,
-      email,
-      allowedDomains: domains,
-      fromEmail,
-      setupAt: Date.now(),
-      driveFolderId: '',
-    });
-    logger.info(`[admin] setup complete: admin=${email} domains=${domains.join(',')}`);
+    const name = typeof b.name === 'string' ? b.name.trim() : '';
+    if (!name || name.length > 80 || /[\x00-\x1f\x7f]/.test(name)) return sendJson(res, 400, { error: 'invalid-name' });
+    if (!strongPassword(b.password)) return sendJson(res, 400, { error: 'weak-password' });
+    const passwordHash = await passwordWork(() => hashPassword(b.password));
+    if (!passwordHash) return sendJson(res, 429, { error: 'rate-limited' });
+    if (!setupOpen()) return sendJson(res, 403, { error: 'setup-closed' });
+    store.commitAdmin({ configured: true, email, name, passwordHash, allowedDomains: domains,
+      fromEmail, setupAt: Date.now(), driveFolderId: '' });
+    setSessionCookie(res, issueSession(email, 'admin'));
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (method === 'POST' && path === '/api/auth/password') {
+    const b = await body(req);
+    const admin = store.data.admin;
+    if (!onlyFields(b, ['email', 'password']) || typeof b.email !== 'string' || typeof b.password !== 'string' ||
+        b.password.length > 256 || !admin.configured || !admin.passwordHash) {
+      return sendJson(res, 401, { error: 'invalid-login' });
+    }
+    const hash = admin.passwordHash;
+    const verified = await passwordWork(() => verifyPassword(b.password, hash));
+    if (verified === undefined) return sendJson(res, 429, { error: 'rate-limited' });
+    if (!verified || b.email.trim().toLowerCase() !== admin.email || store.data.admin.passwordHash !== hash) {
+      return sendJson(res, 401, { error: 'invalid-login' });
+    }
+    revokeSession(sessionCookie(req));
+    setSessionCookie(res, issueSession(admin.email, 'admin'));
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // Legacy instances enroll once from a verified OTP/OIDC admin session, never via claim.
+  if (method === 'POST' && path === '/api/admin/password') {
+    const session = validateSession(sessionCookie(req));
+    if (!session || session.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    const b = await body(req);
+    if (store.data.admin.passwordHash) return sendJson(res, 409, { error: 'already-configured' });
+    if (!onlyFields(b, ['password']) || !strongPassword(b.password)) return sendJson(res, 400, { error: 'weak-password' });
+    const passwordHash = await passwordWork(() => hashPassword(b.password));
+    if (!passwordHash) return sendJson(res, 429, { error: 'rate-limited' });
+    if (validateSession(sessionCookie(req)) !== session) return sendJson(res, 401, { error: 'unauthorized' });
+    if (store.data.admin.passwordHash) return sendJson(res, 409, { error: 'already-configured' });
+    store.commitAdmin({ ...store.data.admin, passwordHash });
     return sendJson(res, 200, { ok: true });
   }
 
@@ -450,7 +487,6 @@ export async function handleApi(
     if (b.allowedDomains !== undefined) {
       const domains = parseDomains(b.allowedDomains);
       if (!domains) return sendJson(res, 400, { error: 'invalid-allowed-domains' });
-      if (!domains.length) return sendJson(res, 400, { error: 'missing-allowed-domains' });
       admin.allowedDomains = domains;
     }
     if (b.fromEmail !== undefined) {
@@ -461,18 +497,6 @@ export async function handleApi(
     if (b.driveFolderId !== undefined) admin.driveFolderId = String(b.driveFolderId).trim();
     store.commitAdmin(admin);
     return sendJson(res, 200, { ok: true, ...adminStatus() });
-  }
-
-  if (method === 'POST' && path === '/api/admin/test-email') {
-    const s = validateSession(sessionCookie(req));
-    if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
-    const sent = await sendEmail(
-      [store.data.admin.email],
-      'OpenRoom email test',
-      '<p>Email đang hoạt động bình thường. / Email delivery is working.</p>',
-    );
-    if (!sent.ok) return sendJson(res, 502, { error: 'email-send-failed', detail: sent.error });
-    return sendJson(res, 200, { ok: true });
   }
 
   if (method === 'GET' && path === '/api/admin/stats') {

@@ -185,6 +185,8 @@ class App {
       $('#join-error').dataset.i18n = 'oidc.failed';
     }
     void api('/api/admin/status').then(status => {
+      if (status.configured === false) return location.replace('/admin');
+      if (status.otp === false) $('#host-step-email').classList.add('hidden');
       if (status.oidc) $('#oidc-login').classList.remove('hidden');
     }).catch(() => {});
     const roomId = params.get('room');

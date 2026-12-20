@@ -104,7 +104,7 @@ try {
   await start();
   checkSnapshot();
   assert.equal((await request('auth/me', `__Host-openroom=${legacy}`)).status, 401);
-  assert.equal((await request('admin/setup', '', { adminEmail: admin, allowedDomains: ['example.test'] })).status, 200);
+  assert.equal((await request('admin/setup', '', { name: 'Workshop', password: randomBytes(24).toString('hex'), adminEmail: admin, allowedDomains: ['example.test'] })).status, 200);
   const a = await login(admin);
   const h = await login(host);
   checkSnapshot(a, h);

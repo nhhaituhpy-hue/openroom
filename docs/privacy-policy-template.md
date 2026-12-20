@@ -20,8 +20,8 @@
   stored on this server for [retention period, e.g. 30 days].
   Tên hiển thị, thời gian vào/ra, tin nhắn và lịch sử phòng có thể được lưu
   trên máy chủ này trong [thời gian lưu, ví dụ 30 ngày].
-- Hosts sign in by email code. Guest participants need no account.
-  Chủ phòng đăng nhập bằng mã gửi qua email. Khách không cần tài khoản.
+- The administrator signs in with a password. Other hosts use [email codes / organization sign-in]. Guests need no account.
+  Quản trị viên dùng mật khẩu. Các chủ phòng khác dùng [mã gửi qua email / tài khoản tổ chức]. Khách không cần tài khoản.
 
 ## Recording / Ghi hình
 Recording only happens when the host starts it and participants are told.

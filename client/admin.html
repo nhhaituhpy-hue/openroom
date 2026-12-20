@@ -8,77 +8,43 @@
   </head>
   <body>
     <div id="admin-app">
-      <!-- Setup wizard (first run) -->
-      <div id="setup-view" class="join-screen hidden">
+      <main id="setup-view" class="join-screen hidden">
         <button class="lang-toggle" data-lang-toggle></button>
-        <div class="join-card admin-card setup-card">
-          <h1><span class="brand"><span class="brand-mark" data-icon="video"></span>OpenRoom</span></h1>
-          <p class="tagline" data-i18n="admin.setup.tagline"></p>
-
-          <div class="wizard-steps">
-            <div class="wstep" data-wstep="1"><span data-i18n="setup.step1"></span></div>
-            <div class="wstep" data-wstep="2"><span data-i18n="setup.step2"></span></div>
-            <div class="wstep" data-wstep="3"><span data-i18n="setup.step3"></span></div>
-            <div class="wstep" data-wstep="4"><span data-i18n="setup.step4"></span></div>
-          </div>
-
-          <!-- Step 1: welcome -->
-          <div class="wizard-panel" data-panel="1">
-            <h2 data-i18n="setup.welcome.title"></h2>
-            <p class="muted" data-i18n="setup.welcome.body"></p>
-            <button class="primary" data-next data-i18n="setup.next"></button>
-          </div>
-
-          <!-- Step 2: admin account -->
-          <div class="wizard-panel hidden" data-panel="2">
-            <h2 data-i18n="setup.step2.title"></h2>
-            <p class="muted" data-i18n="setup.step2.body"></p>
+        <section class="join-card admin-card owner-card">
+          <div class="brand"><span class="brand-mark" data-icon="video"></span>OpenRoom</div>
+          <div id="owner-blocked" class="hidden" role="alert" data-i18n="owner.closed"></div>
+          <form id="owner-form" class="hidden" method="post" novalidate>
+            <p class="owner-step" data-i18n="owner.step1"></p>
+            <h1 data-i18n="owner.start"></h1>
+            <p class="tagline" data-i18n="owner.intro"></p>
+            <label>
+              <span data-i18n="owner.name"></span>
+              <input id="setup-name" type="text" autocomplete="name" aria-describedby="setup-name-example" required />
+              <small class="field-example" id="setup-name-example" data-i18n="example.name"></small>
+            </label>
             <label>
               <span data-i18n="admin.email.label"></span>
-              <input id="setup-email" type="email" data-i18n-placeholder="admin.email.ph" autocapitalize="none" spellcheck="false" aria-describedby="setup-email-example" />
+              <input id="setup-email" type="email" autocomplete="username" aria-describedby="setup-email-example" required />
               <small class="field-example" id="setup-email-example" data-i18n="example.email"></small>
             </label>
             <label>
-              <span data-i18n="admin.domains.label"></span> <span class="muted" data-i18n="admin.domains.hint"></span>
-              <textarea id="setup-domains" rows="2" data-i18n-placeholder="admin.domains.ph" autocapitalize="none" spellcheck="false" aria-describedby="setup-domains-example"></textarea>
-              <small class="field-example" id="setup-domains-example" data-i18n="example.domains"></small>
+              <span data-i18n="owner.password"></span>
+              <input id="setup-password" type="password" autocomplete="new-password" aria-describedby="setup-password-example" required />
+              <small class="field-example" id="setup-password-example" data-i18n="example.password"></small>
             </label>
-            <button class="primary" data-next data-i18n="setup.next"></button>
-            <button class="ghost" data-back data-i18n="setup.back"></button>
+            <button id="setup-submit" class="primary block" data-i18n="owner.create"></button>
+            <p id="setup-error" class="error hidden" role="alert"></p>
+          </form>
+          <div id="owner-optional" class="hidden">
+            <p class="owner-step" data-i18n="owner.step2"></p>
+            <h1 data-i18n="owner.ready" tabindex="-1"></h1>
+            <p class="tagline" data-i18n="owner.optional"></p>
+            <button id="owner-skip" class="primary block" data-i18n="owner.skip"></button>
+            <button id="owner-mail" class="ghost block" data-i18n="owner.configure"></button>
+            <p id="claim-reminder" class="owner-note" data-i18n="admin.claim.reminder"></p>
           </div>
-
-          <!-- Step 3: email -->
-          <div class="wizard-panel hidden" data-panel="3">
-            <h2 data-i18n="setup.step3.title"></h2>
-            <p class="muted" data-i18n="setup.step3.body"></p>
-            <div class="guide-box">
-              <div class="guide-title" data-i18n="setup.guide.title"></div>
-              <ol class="guide-list">
-                <li data-i18n="setup.guide.1"></li>
-                <li data-i18n="setup.guide.2"></li>
-                <li data-i18n="setup.guide.3"></li>
-              </ol>
-            </div>
-            <label>
-              <span data-i18n="admin.from.label"></span> <span class="muted" data-i18n="admin.from.hint"></span>
-              <input id="setup-from" type="text" data-i18n-placeholder="admin.from.ph" autocapitalize="none" spellcheck="false" aria-describedby="setup-from-example" />
-              <small class="field-example" id="setup-from-example" data-i18n="example.from"></small>
-            </label>
-            <button class="primary" data-next data-i18n="setup.next"></button>
-            <button class="ghost" data-back data-i18n="setup.back"></button>
-          </div>
-
-          <!-- Step 4: done -->
-          <div class="wizard-panel hidden" data-panel="4">
-            <h2 data-i18n="setup.step4.title"></h2>
-            <p class="muted" data-i18n="setup.step4.body"></p>
-            <button class="primary" id="setup-submit" data-i18n="setup.finish"></button>
-            <button class="ghost" data-back data-i18n="setup.back"></button>
-          </div>
-
-          <div id="setup-error" class="error hidden"></div>
-        </div>
-      </div>
+        </section>
+      </main>
 
       <!-- Admin login -->
       <div id="login-view" class="join-screen hidden">
@@ -86,12 +52,21 @@
         <div class="join-card admin-card">
           <h1 data-i18n="admin.login.title"></h1>
           <p class="tagline" data-i18n="admin.login.tagline"></p>
-          <p id="claim-reminder" class="guide-box hidden" role="status" data-i18n="admin.claim.reminder"></p>
+          <form id="login-form" novalidate method="post">
           <label>
             <span data-i18n="admin.email.label"></span>
-            <input id="login-email" type="email" data-i18n-placeholder="admin.email.ph" autocapitalize="none" spellcheck="false" aria-describedby="login-email-example" />
+            <input id="login-email" type="email" autocomplete="username" data-i18n-placeholder="admin.email.ph" autocapitalize="none" spellcheck="false" aria-describedby="login-email-example" />
             <small class="field-example" id="login-email-example" data-i18n="example.email"></small>
           </label>
+          <div id="password-login" class="hidden">
+            <label>
+              <span data-i18n="owner.password"></span>
+              <input id="login-password" type="password" autocomplete="current-password" aria-describedby="login-password-example" required />
+              <small class="field-example" id="login-password-example" data-i18n="example.login"></small>
+            </label>
+            <button id="password-submit" class="primary block" data-i18n="owner.signin"></button>
+          </div>
+          </form>
           <div id="login-otp-row" class="hidden">
             <label>
               <span data-i18n="host.otp.label"></span>
@@ -99,7 +74,7 @@
               <small class="field-example" id="login-otp-example" data-i18n="example.otp"></small>
             </label>
           </div>
-          <button id="login-send" class="primary" data-i18n="admin.login.send"></button>
+          <button id="login-send" class="ghost block hidden" data-i18n="admin.login.send"></button>
           <a id="oidc-login" class="ghost block hidden" href="/api/auth/oidc/start" referrerpolicy="no-referrer" data-i18n="oidc.login"></a>
           <button id="login-verify" class="primary hidden" data-i18n="admin.login.verify"></button>
           <div id="login-error" class="error hidden"></div>
@@ -120,8 +95,23 @@
         </header>
         <main class="admin-main">
           <h1 class="admin-title" data-i18n="admin.dash.title"></h1>
-          <p class="admin-lede" data-i18n="admin.dash.lede"></p>
+          <p class="admin-lede" id="owner-greeting"></p>
           <section id="admin-room"></section>
+          <section id="mail-settings" class="admin-section"></section>
+          <section id="owner-enroll" class="admin-section hidden">
+            <h2 data-i18n="owner.enroll"></h2>
+            <p class="muted" data-i18n="owner.upgrade"></p>
+            <form id="enroll-form" class="edit-form" novalidate method="post">
+            <label>
+              <span data-i18n="owner.password"></span>
+              <input id="enroll-password" type="password" autocomplete="new-password" aria-describedby="enroll-password-example" required />
+              <small class="field-example" id="enroll-password-example" data-i18n="example.password"></small>
+            </label>
+              <button id="enroll-save" class="primary" data-i18n="owner.save"></button>
+              <span id="enroll-error" role="alert"></span>
+            </form>
+          </section>
+          <p id="owner-saved" class="guide-box hidden" role="status" data-i18n="owner.saved"></p>
           <section class="stats-row">
             <div class="stat-card"><span class="stat-ico" data-icon="layout-grid"></span><div class="stat-num" id="stat-rooms">—</div><div class="stat-label" data-i18n="admin.stat.rooms"></div></div>
             <div class="stat-card"><span class="stat-ico" data-icon="radio"></span><div class="stat-num" id="stat-live">—</div><div class="stat-label" data-i18n="admin.stat.live"></div></div>
@@ -140,12 +130,9 @@
                 <span data-i18n="admin.domains.label"></span>
                 <textarea id="cfg-domains" rows="2" autocapitalize="none" spellcheck="false" aria-describedby="cfg-domains-example"></textarea>
                 <small class="field-example" id="cfg-domains-example" data-i18n="example.domains"></small>
+                <small class="field-example" data-i18n="owner.domains"></small>
               </label>
-              <label>
-                <span data-i18n="admin.from.label"></span>
-                <input id="cfg-from" type="text" autocapitalize="none" spellcheck="false" aria-describedby="cfg-from-example" />
-                <small class="field-example" id="cfg-from-example" data-i18n="example.from"></small>
-              </label>
+              <details class="drive-advanced"><summary data-i18n="owner.drive"></summary>
               <div class="drive-oauth-box">
                 <div class="guide-box">
                   <div class="guide-title" data-i18n="admin.drive.guide.title"></div>
@@ -171,15 +158,12 @@
                 <small class="field-example" id="cfg-drive-folder-example" data-i18n="example.folder"></small>
               </label>
               <p class="muted small" data-i18n="admin.drive.sa.hint"></p>
+              </details>
               <div class="row">
                 <button id="config-save" class="primary" data-i18n="admin.config.save"></button>
                 <button id="config-cancel" class="ghost compact" data-i18n="admin.config.cancel"></button>
                 <span id="config-status" class="muted small"></span>
               </div>
-            </div>
-            <div class="test-row">
-              <button id="test-email" class="ghost compact" data-i18n="admin.test.email"></button>
-              <span id="test-email-status" class="muted small"></span>
             </div>
           </section>
 

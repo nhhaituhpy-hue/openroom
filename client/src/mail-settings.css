@@ -1,0 +1,21 @@
+#mail-settings { overflow-wrap: anywhere; }
+#mail-settings [hidden] { display: none !important; }
+#mail-settings .section-head, #mail-settings .mail-line { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+#mail-settings .section-head { margin-bottom: 10px; }
+#mail-settings p { margin: 8px 0; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+#mail-settings p:empty { display: none; }
+#mail-settings .mail-actions { margin-top: 14px; }
+#mail-settings button { min-height: 44px; height: auto; padding-block: 8px; }
+#mail-settings form { margin-bottom: 0; }
+#mail-settings .mail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); column-gap: 18px; }
+#mail-settings label { min-width: 0; }
+#mail-settings select { display: block; margin-top: 6px; min-height: 44px; padding: 8px 12px; width: 100%; font: inherit; font-size: 15px; font-weight: 400; border: 1px solid var(--field-line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); }
+#mail-settings select:focus-visible { outline: none; box-shadow: var(--ring); border-color: var(--accent); }
+#mail-settings #mail-notice { margin: 14px 0 0; color: var(--ok); }
+#mail-settings #mail-notice.error { color: var(--danger-hover); }
+#mail-settings #mail-notice[data-pending] { color: var(--ink-2); }
+#mail-settings .mail-sender { font-size: 14px; min-width: 0; }
+@media (max-width: 540px) {
+  #mail-settings .mail-actions button { flex: 1 1 100%; }
+  #mail-settings :is(input, select) { font-size: 16px; }
+}

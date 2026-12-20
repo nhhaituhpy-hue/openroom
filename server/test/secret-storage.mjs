@@ -19,6 +19,7 @@ Object.assign(process.env, {
 const { store } = await import('../dist/store.js');
 const auth = await import('../dist/auth.js');
 const { config } = await import('../dist/config.js');
+const { handleApi } = await import('../dist/httpApi.js');
 Object.assign(store.data.admin, { configured: true, email, allowedDomains: ['example.test'] });
 
 test('demo OTP and session survive a save only in memory; logout revokes', async t => {
@@ -146,7 +147,6 @@ test('corrupt store neither reopens setup nor leaks JSON fragments', async () =>
   store.save();
 });
 
-const { handleApi } = await import('../dist/httpApi.js');
 async function api(method, url, body, token) {
   const req = Readable.from(body ? [JSON.stringify(body)] : []);
   const headers = { host: 'localhost', origin: 'http://localhost', 'x-openroom': '1' };
@@ -173,7 +173,7 @@ async function login() {
 
 test('admin routes reject credentials before mutation and show only provider status', async () => {
   store.data.admin.configured = false;
-  const setup = { adminEmail: email, allowedDomains: ['example.test'] };
+  const setup = { name: 'Workshop', password: crypto.randomBytes(24).toString('hex'), adminEmail: email, allowedDomains: ['example.test'] };
   const secret = crypto.randomUUID();
   const keys = ['resendApiKey', 'driveClientSecret', 'driveRefreshToken', 'driveServiceAccount', 'driveClientId', 'smtpPass'];
   for (const key of keys) assert.equal((await api('POST', 'admin/setup', { ...setup, [key]: secret })).status, 400);
