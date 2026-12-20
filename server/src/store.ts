@@ -44,6 +44,9 @@ export interface OtpRecord {
 export interface RoomRecord {
   roomId: string;
   inviteCode: string;
+  inviteExpiresAt?: number; // absent on legacy rooms
+  inviteRevoked?: boolean;
+  waitingRoom?: boolean;
   hostEmail: string;
   name: string;
   createdAt: number;

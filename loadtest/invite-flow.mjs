@@ -1,0 +1,193 @@
+// A disposable, loopback-only integration test. No mail, OTP or external server.
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { io } from 'socket.io-client';
+
+const dir = mkdtempSync(join(tmpdir(), 'openroom-invites-'));
+const port = '31012';
+const base = `http://127.0.0.1:${port}`;
+const key = () => randomBytes(32).toString('hex');
+const owner = key(), other = key(), admin = key();
+const session = (email, role = 'host') => ({ email, role, expiresAt: Date.now() + 600000 });
+const hostEmail = 'owner@example.test';
+const legacy = { roomId: 'legacy', inviteCode: 'LEGACY', name: 'Old', hostEmail, createdAt: Date.now() };
+writeFileSync(join(dir, 'openroom.json'), JSON.stringify({
+  sessions: { [owner]: session(hostEmail), [other]: session('other@example.test'), [admin]: session('admin@example.test', 'admin') },
+  rooms: { LEGACY: legacy },
+  meetings: { legacy: { ...legacy, roomName: legacy.name, closedAt: null, peakPeers: 0, joins: 0, uniqueNames: [], events: [] } },
+}), { mode: 0o600 });
+
+let child;
+const clients = [];
+async function start() {
+  child = spawn(process.execPath, [fileURLToPath(new URL('../server/dist/index.js', import.meta.url))], {
+    env: { DATA_DIR: dir, HOST: '127.0.0.1', PORT: port, ANNOUNCED_IP: '127.0.0.1',
+      RTC_MIN_PORT: '53200', RTC_MAX_PORT: '53240', MEDIA_WORKERS: '1' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  await new Promise((resolve, reject) => {
+    child.once('exit', () => reject(new Error('Test server exited before listening')));
+    child.stdout.on('data', chunk => { if (chunk.includes('OpenRoom listening')) resolve(); });
+  });
+}
+async function stop() {
+  for (const c of clients.splice(0)) c.close();
+  if (child && child.exitCode === null && !child.signalCode) {
+    const done = once(child, 'exit');
+    child.kill();
+    await done;
+  }
+}
+function client() {
+  const socket = io(base, { transports: ['websocket'], reconnection: false, forceNew: true });
+  clients.push(socket);
+  return socket;
+}
+const eventOnce = (socket, event) => once(socket, event, { signal: AbortSignal.timeout(5000) });
+const request = (socket, event, data = {}) => socket.timeout(3000).emitWithAck(event, data);
+const guest = (socket, inviteCode) => request(socket, 'join', { inviteCode, displayName: 'Visitor' });
+const host = (socket, roomId, token = owner) => request(socket, 'join', { roomId, role: 'host', token, displayName: 'Teacher' });
+async function api(path, body, token = owner) {
+  const response = await fetch(`${base}/api/${path}`, {
+    method: body ? 'POST' : 'GET', body: JSON.stringify(body),
+    headers: token ? { authorization: `Bearer ${token}`, 'content-type': 'application/json' } : {},
+  });
+  return { ...await response.json(), status: response.status };
+}
+const lookup = code => api(`invites/${code}`, undefined, null);
+
+try {
+  await start();
+  assert.equal((await guest(client(), legacy.inviteCode)).canSpeak, false);
+  const expiring = await api('rooms', { inviteExpiresAt: Date.now() + 400 });
+  assert.equal((await lookup(expiring.inviteCode)).valid, true);
+  await sleep(450);
+  assert.equal((await lookup(expiring.inviteCode)).status, 404, 'expired link no longer resolves');
+  assert.equal((await guest(client(), expiring.inviteCode)).error, 'invalid-invite');
+  assert.equal((await host(client(), expiring.roomId)).ok, true);
+  assert.equal((await api('rooms', { inviteExpiresAt: -1 })).status, 400);
+  assert.equal((await api('rooms', { inviteExpiresAt: 'tomorrow' })).status, 400);
+  console.log('PASS expiry, legacy guest, host access');
+
+  const manage = (room, action, options = {}, actor = owner) => api(`rooms/${room.roomId}/access`, {
+    inviteCode: room.inviteCode, action, ...options,
+  }, actor);
+  const normal = await api('rooms', {});
+  const listener = client();
+  assert.equal((await guest(listener, normal.inviteCode)).canSpeak, false);
+  assert.equal((await manage(normal, 'revoke', {}, other)).status, 403);
+  assert.equal((await manage(normal, 'revoke', {}, null)).status, 401);
+  assert.equal((await manage(normal, 'revoke')).ok, true);
+  assert.equal((await lookup(normal.inviteCode)).status, 404);
+  assert.equal((await guest(client(), normal.inviteCode)).error, 'invalid-invite');
+  assert.equal((await request(listener, 'produce')).error, 'not-authorized', 'existing listener stays joined');
+  assert.equal((await host(client(), normal.roomId)).ok, true);
+  const replacement = await manage(normal, 'rotate', { inviteExpiresAt: Date.now() + 3600000 }, admin);
+  assert.ok(replacement.ok && replacement.inviteCode !== normal.inviteCode);
+  assert.equal((await manage(normal, 'revoke')).status, 409, 'stale tab cannot revoke new link');
+  await stop();
+  await start();
+  assert.equal((await guest(client(), normal.inviteCode)).error, 'invalid-invite');
+  assert.equal((await guest(client(), replacement.inviteCode)).canSpeak, false);
+  assert.equal((await guest(client(), legacy.inviteCode)).canSpeak, false);
+  console.log('PASS revocation, rotation, authorization, persisted restart');
+
+  const locked = await api('rooms', { waitingRoom: true });
+  const publicInfo = await lookup(locked.inviteCode);
+  assert.equal(publicInfo.valid, true);
+  assert.ok(!publicInfo.roomId && !publicInfo.name, 'waiting invite does not reveal room details');
+  assert.equal((await api(`invites/${locked.inviteCode}`)).roomId, locked.roomId);
+  const visitor = client();
+  const before = (await (await fetch(base + '/health')).json()).rooms;
+  assert.deepEqual(Object.keys(await guest(visitor, locked.inviteCode)), ['waiting'], 'no roster, clock or router');
+  assert.equal((await (await fetch(base + '/health')).json()).rooms, before, 'no router for waiting guest');
+  assert.equal((await request(visitor, 'createTransport', { direction: 'recv' })).error, 'not-joined');
+  assert.equal((await request(visitor, 'produce')).error, 'not-joined');
+  assert.equal((await guest(visitor, locked.inviteCode)).error, 'already-joined');
+  const teacher = client();
+  const joined = await host(teacher, locked.roomId);
+  assert.equal(joined.peers.length, 1);
+  assert.equal(joined.waiting.length, 1, 'late host sees pending requests');
+  const decision = { id: joined.waiting[0].id, admit: true };
+  assert.equal((await request(visitor, 'waiting:decide', decision)).error, 'forbidden');
+  const elsewhere = client();
+  await host(elsewhere, legacy.roomId);
+  assert.equal((await request(elsewhere, 'waiting:decide', decision)).error, 'not-waiting');
+  const result = eventOnce(visitor, 'admission');
+  assert.equal((await request(teacher, 'waiting:decide', decision)).ok, true);
+  const [admitted] = await result;
+  assert.equal(admitted.roomName, locked.name);
+  assert.ok(admitted.ok && admitted.routerRtpCapabilities && !admitted.canSpeak && !admitted.waiting);
+  assert.equal((await request(visitor, 'produce')).error, 'not-authorized');
+  assert.equal((await request(teacher, 'waiting:decide', decision)).error, 'not-waiting');
+  const denied = client();
+  const queued = eventOnce(teacher, 'waiting:add');
+  assert.equal((await guest(denied, locked.inviteCode)).waiting, true);
+  const [{ id }] = await queued;
+  const rejected = eventOnce(denied, 'admission');
+  assert.equal((await request(teacher, 'waiting:decide', { id, admit: false })).ok, true);
+  assert.equal((await rejected)[0].error, 'rejected');
+  assert.equal((await request(denied, 'createTransport', { direction: 'send' })).error, 'not-joined');
+  console.log('PASS waiting guest isolation, admission, rejection and scope');
+
+  const cancelled = client();
+  const adding = eventOnce(teacher, 'waiting:add');
+  await guest(cancelled, locked.inviteCode);
+  const [original] = await adding;
+  const removing = eventOnce(teacher, 'waiting:remove');
+  cancelled.close();
+  assert.equal((await removing)[0].id, original.id);
+  assert.equal((await request(teacher, 'waiting:decide', { id: original.id, admit: true })).error, 'not-waiting');
+
+  const invalidate = client();
+  const watch = eventOnce(teacher, 'waiting:add');
+  assert.equal((await guest(invalidate, locked.inviteCode)).waiting, true);
+  const [stale] = await watch;
+  const removed = eventOnce(teacher, 'waiting:remove');
+  const invalidated = eventOnce(invalidate, 'admission');
+  const rotated = await manage(locked, 'rotate', { waitingRoom: false });
+  assert.equal(rotated.waitingRoom, false, 'host can turn waiting off on the replacement link');
+  assert.equal((await removed)[0].id, stale.id);
+  assert.equal((await invalidated)[0].error, 'invalid-invite');
+  assert.equal((await request(teacher, 'waiting:decide', { ...stale, admit: true })).error, 'not-waiting');
+  assert.equal((await guest(client(), rotated.inviteCode)).canSpeak, false);
+  const guarded = await api('rooms', { waitingRoom: true });
+  const stillWaiting = client();
+  const revoked = eventOnce(stillWaiting, 'admission');
+  assert.equal((await guest(stillWaiting, guarded.inviteCode)).waiting, true);
+  assert.equal((await manage(guarded, 'revoke')).ok, true);
+  assert.equal((await revoked)[0].error, 'invalid-invite');
+  const short = await api('rooms', { waitingRoom: true, inviteExpiresAt: Date.now() + 500 });
+  const timeout = client();
+  const expired = eventOnce(timeout, 'admission');
+  assert.equal((await guest(timeout, short.inviteCode)).waiting, true);
+  assert.equal((await expired)[0].error, 'invalid-invite');
+  assert.equal((await request(timeout, 'produce')).error, 'not-joined');
+  console.log('PASS pending expiration and rotation');
+
+  await stop();
+  await start();
+  const malformed = client();
+  for (let i = 0; i < 10; i++) assert.equal((await request(malformed, 'join', { role: 'host', displayName: 'Test' })).error, 'unauthorized');
+  assert.equal((await request(malformed, 'join', { role: 'host', displayName: 'Test' })).error, 'rate-limited');
+  await stop();
+  await start();
+  const attempts = client();
+  for (let i = 0; i < 10; i++) assert.equal((await guest(attempts, 'INVALID')).error, 'invalid-invite');
+  assert.equal((await guest(attempts, legacy.inviteCode)).error, 'rate-limited');
+  for (let i = 0; i < 10; i++) assert.equal((await lookup('INVALID')).status, 404);
+  assert.equal((await lookup(legacy.inviteCode)).status, 429);
+  assert.equal((await guest(client(), legacy.inviteCode)).error, 'rate-limited', 'fresh socket shares address budget');
+  assert.equal((await host(client(), legacy.roomId)).ok, true, 'valid host retains control');
+  console.log('PASS join and lookup throttling');
+} finally {
+  await stop();
+  rmSync(dir, { recursive: true, force: true });
+}

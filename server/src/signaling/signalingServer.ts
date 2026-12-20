@@ -7,6 +7,9 @@ import { Peer } from '../sfu/Peer.js';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
 import { store } from '../store.js';
+import { allowInvite } from '../joinLimit.js';
+import { WaitingRoom } from './WaitingRoom.js';
+import { activeInvite, inviteEvents } from '../invites.js';
 import { validateSession } from '../auth.js';
 import { logMeetingEvent, touchMeetingPeak, status, pause, resume, stop } from '../sessions.js';
 import type { ChatMessage, PeerRole } from '../types.js';
@@ -31,6 +34,17 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     maxHttpBufferSize: 4e6,
   });
 
+  const lobby = new WaitingRoom((roomId, event, data) => {
+    for (const p of sfu.getRoom(roomId)?.listPeers() ?? []) {
+      if (p.role === 'host') io.to(p.id).emit(event, data);
+    }
+  });
+  inviteEvents.on('changed', (roomId: string) => {
+    lobby.invalidate(roomId);
+    for (const p of sfu.getRoom(roomId)?.listPeers() ?? []) {
+      if (p.role === 'host') io.to(p.id).emit('invite:changed');
+    }
+  });
   const boundRooms = new Set<string>();
 
   function bindRoom(room: Room): void {
@@ -95,43 +109,76 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
     let peerToken = '';
     let joining = false;
+    let cancelWaiting: (() => void) | undefined;
+    let generation = 0;
+    socket.on('waiting:decide', (data: any, ack: Ack) => {
+      if (!roomId || peer?.role !== 'host' || !validateSession(peerToken) ||
+          sfu.getRoom(roomId)?.getPeer(socket.id) !== peer) return ackErr(ack, 'forbidden');
+      if (typeof data?.admit !== 'boolean' || !lobby.decide(roomId, data.id, data.admit)) {
+        return ackErr(ack, 'not-waiting');
+      }
+      ack?.({ ok: true });
+    });
     const onBreak = () => !!(roomId && store.data.meetings[roomId]?.clock?.pause);
     socket.on('join', async (data: any, ack: Ack) => {
       if (peer || joining) return ackErr(ack,'already-joined');
       joining = true;
+      const attempt = generation;
       try {
         const displayName = String(data?.displayName ?? '')
           .trim()
           .slice(0, config.maxDisplayNameLength);
-        if (!displayName) return ackErr(ack, 'missing-display-name');
+        const deny = (reason: string) => ackErr(ack,
+          allowInvite(socket.request, false, socket) ? reason : 'rate-limited');
+        if (!displayName) return deny('missing-display-name');
 
         const role: PeerRole = data?.role === 'host' ? 'host' : 'guest';
         let targetRoomId: string | null = null;
         let email = '';
+        let inviteCode = '';
 
         if (role === 'host') {
           const session = validateSession(data?.token);
-          if (!session) return ackErr(ack, 'unauthorized');
+          if (!session) return deny('unauthorized');
           const rawRoomId = String(data?.roomId ?? '').trim();
-          if (!ROOM_ID_RE.test(rawRoomId)) return ackErr(ack, 'invalid-room-id');
+          if (!ROOM_ID_RE.test(rawRoomId)) return deny('invalid-room-id');
           const rec = Object.values(store.data.rooms).find((r) => r.roomId === rawRoomId);
-          if (!rec) return ackErr(ack, 'room-not-found');
+          if (!rec) return deny('room-not-found');
           if (session.role !== 'admin' && rec.hostEmail !== session.email)
-            return ackErr(ack, 'forbidden');
+            return deny('forbidden');
           peerToken = data.token;
           targetRoomId = rawRoomId;
           email = session.email;
         } else {
-          const inviteCode = String(data?.inviteCode ?? '').trim().toUpperCase();
-          const rec = store.data.rooms[inviteCode];
+          inviteCode = String(data?.inviteCode ?? '').trim().toUpperCase();
+          const rec = activeInvite(inviteCode);
+          if (!allowInvite(socket.request, !!rec, socket)) return ackErr(ack, 'rate-limited');
           if (!rec) return ackErr(ack, 'invalid-invite');
           targetRoomId = rec.roomId;
+          if (rec.waitingRoom) {
+            const pending = lobby.enqueue(rec.roomId, displayName, inviteCode);
+            if (!pending) return ackErr(ack, 'room-full');
+            cancelWaiting = pending.cancel;
+            ack?.({ waiting: true });
+            ack = result => socket.emit('admission', result);
+            data = null; // do not retain the untrusted join payload while waiting
+            const error = await pending.result;
+            cancelWaiting = undefined;
+            if (!socket.connected || generation !== attempt) return;
+            if (error) return ackErr(ack, error);
+            if (activeInvite(inviteCode) !== rec) return ackErr(ack, 'invalid-invite');
+          }
         }
 
         const room = await sfu.getOrCreateRoom(targetRoomId!);
-        if (!socket.connected || !store.data.meetings[targetRoomId!] || store.data.meetings[targetRoomId!].closedAt) {
+        if (sfu.getRoom(targetRoomId!) !== room) return ackErr(ack, 'room-not-found');
+        if (!socket.connected || generation !== attempt || !store.data.meetings[targetRoomId!] || store.data.meetings[targetRoomId!].closedAt) {
           if (!room.peerCount) room.close();
           return ackErr(ack, 'room-not-found');
+        }
+        if (role === 'guest' && activeInvite(inviteCode)?.roomId !== targetRoomId) {
+          if (!room.peerCount) room.close();
+          return ackErr(ack, 'invalid-invite');
         }
         if (room.peerCount >= config.maxPeersPerRoom) return ackErr(ack, 'room-full');
 
@@ -149,6 +196,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         ack?.({
           ok: true,
           selfId: peer.id,
+          roomName: store.data.meetings[targetRoomId!].roomName,
+          ...(role === 'host' ? { waiting: lobby.list(targetRoomId!) } : {}),
           role,
           canSpeak: peer.canSpeak,
           peers: room.listPeers().map((p) => p.publicInfo()),
@@ -393,6 +442,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     });
 
     const onLeave = (): void => {
+      generation++;
+      cancelWaiting?.();
       if (roomId && peer) {
         const room = sfu.getRoom(roomId);
         room?.removePeer(peer.id);

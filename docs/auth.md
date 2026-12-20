@@ -16,6 +16,8 @@ For an internet deployment, configure a verified sender and an API key for [Rese
 
 A host may approve an existing hand or grant permission from the list. Approval never opens a microphone or camera. The guest chooses which device to start. Revocation closes guest producers. A new guest connection requires a new grant. A room invite is not proof of identity; share it as a private access link.
 
+See [Guest access · Quyền tham gia](invites.md) for expiry, revocation, rate limits and the optional waiting room. Admission is separate from permission to speak.
+
 ## Credentials and storage
 
 Default OTP settings: six digits, five minutes, five attempts and a 30-second request cooldown per address. Login sessions default to seven days. The browser stores the bearer token in local storage. Protect the browser profile and the server data directory. With `LOG_OTP=1` or `DEBUG=1` codes can appear both in logs and API responses. See [security](../SECURITY.md).
@@ -33,6 +35,7 @@ Default OTP settings: six digits, five minutes, five attempts and a 30-second re
 | `POST /api/rooms` | Bearer | Create a room → invite code |
 | `GET /api/rooms` | Bearer | List my rooms (admin: all) |
 | `DELETE /api/rooms/:id` | Bearer | Close a room (owner or admin) |
+| `POST /api/rooms/:id/access` | Bearer | Revoke or replace the current invite (owner or admin) |
 | `GET /api/invites/:code` | — | Validate an invite code |
 
 ## socket.io signaling additions
