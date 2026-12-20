@@ -516,6 +516,7 @@ class App {
       this.dominantId = ack.dominant ?? null;
       this.bindSignaling();
       this.showMeeting();
+      $('#recording-notice').hidden = !ack.recording;
       const label=$<HTMLElement>('#room-label');
       label.textContent = label.title = this.roomName;
       const host = this.selfRole==='host';
@@ -681,6 +682,9 @@ class App {
     this.socket.on('disconnect', (reason: string) => {
       if (reason === 'io client disconnect') return; // we left on purpose
       this.reconnect();
+    });
+    this.socket.on('recording:state', (active: boolean) => {
+      $('#recording-notice').hidden = !active;
     });
     this.socket.on('meeting:ended', () => {
       this.leave(); this.showJoinError(t('break.ended'));
@@ -1029,9 +1033,27 @@ class App {
     return v;
   }
 
+  private announcing = false;
+
   private async toggleRecording(): Promise<void> {
     if (this.recStatus === 'recording') await this.stopRecording();
-    else if (!this.recRun && !this.unsaved && !this.rest.paused && this.socket.connected) await this.startRecording();
+    else if (!this.announcing && !this.recRun && !this.unsaved && !this.rest.paused && this.socket.connected) {
+      if (!confirm(t('record.consent'))) return;
+      const socket = this.socket, epoch = this.epoch;
+      this.announcing = true;
+      try {
+        // Never begin capture without an acknowledged room-wide notice.
+        const ack = await socket.timeout(8000).emitWithAck('recording:set', { active: true });
+        if (epoch !== this.epoch || !socket.connected || this.rest.paused) return;
+        if (!ack?.ok) throw new Error('notice rejected');
+        await this.startRecording();
+      } catch {
+        if (epoch === this.epoch) this.setRecStatus('failed');
+      } finally {
+        this.announcing = false;
+        if (!this.recRun && socket.connected) socket.emit('recording:set', { active: false });
+      }
+    }
   }
 
   private async startRecording(): Promise<void> {
@@ -1174,6 +1196,7 @@ class App {
   }
 
   private clearRecording():void {
+    if (this.recCanvas && this.socket.connected) this.socket.emit('recording:set', { active: false });
     if(this.recInterval) window.clearInterval(this.recInterval);
     this.recInterval=null;this.recCanvas=null;
     this.recVideos.forEach(v=>v.srcObject=null);this.recVideos.clear();

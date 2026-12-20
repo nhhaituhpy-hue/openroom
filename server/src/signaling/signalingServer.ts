@@ -32,6 +32,17 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
   });
 
   const boundRooms = new Set<string>();
+  // One recording host stopping must not hide another host's notice.
+  const recorders = new Map<string, Set<string>>();
+  function setRecording(id: string, peerId: string, active: boolean): void {
+    const peers = recorders.get(id) ?? new Set<string>();
+    const before = peers.size > 0;
+    if (active) peers.add(peerId);
+    else peers.delete(peerId);
+    if (peers.size) recorders.set(id, peers);
+    else recorders.delete(id);
+    if (before !== (peers.size > 0)) io.to(id).emit('recording:state', !before);
+  }
 
   function bindRoom(room: Room): void {
     if (boundRooms.has(room.id)) return;
@@ -76,6 +87,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     });
     room.on('closed', () => {
       boundRooms.delete(room.id);
+      recorders.delete(room.id);
       if (store.data.meetings[room.id]?.closedAt || !Object.values(store.data.rooms).some(r => r.roomId === room.id)) {
         io.to(room.id).emit('meeting:ended');
         io.in(room.id).disconnectSockets(true);
@@ -154,6 +166,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           peers: room.listPeers().map((p) => p.publicInfo()),
           ...room.speakerState,
           clock: status(targetRoomId!),
+          recording: recorders.has(targetRoomId!),
           routerRtpCapabilities: room.router.rtpCapabilities,
           forwardPolicy: config.forwardPolicy,
           activeSpeakerVideoCount: config.activeSpeakerVideoCount,
@@ -175,6 +188,16 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       } finally { joining = false; }
     });
 
+    socket.on('recording:set', (data: any, ack: Ack) => {
+      // Expired credentials must never prevent a host from clearing their own notice.
+      if (!roomId || peer?.role !== 'host' || sfu.getRoom(roomId)?.getPeer(peer.id) !== peer ||
+          typeof data?.active !== 'boolean' || (data.active && (onBreak() || !validateSession(peerToken)))) {
+        return ackErr(ack, 'forbidden');
+      }
+      setRecording(roomId, peer.id, data.active);
+      ack?.({ ok: true });
+    });
+
     for (const action of ['pause','resume'] as const) {
       socket.on(`meeting:${action}`, (data: any, ack: Ack) => {
         if (!roomId || peer?.role !== 'host' || !validateSession(peerToken)) return ackErr(ack,'forbidden');
@@ -186,7 +209,10 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         } catch (err) {
           return ackErr(ack, (err as NodeJS.ErrnoException).code ? 'save-failed' : 'invalid-break');
         }
-        if (action === 'pause') for (const p of room.listPeers()) p.releaseMedia();
+        if (action === 'pause') {
+          if (recorders.delete(roomId)) io.to(roomId).emit('recording:state', false);
+          for (const p of room.listPeers()) p.releaseMedia();
+        }
         const clock = status(roomId);
         io.to(roomId).emit('meeting:state',clock);
         ack?.({ok:true,clock});
@@ -395,6 +421,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     const onLeave = (): void => {
       if (roomId && peer) {
         const room = sfu.getRoom(roomId);
+        if (peer.role === 'host') setRecording(roomId, peer.id, false);
         room?.removePeer(peer.id);
         void socket.leave(roomId);
         if (peer.role === 'host' && room && !room.listPeers().some(p => p.role === 'host')) {

@@ -11,6 +11,7 @@ async function main(): Promise<void> {
   const sfu = new SfuManager();
   await sfu.init();
   recover();
+  store.retain();
   setInterval(() => {
     try { checkpoint(); } catch (e) { logger.error('Clock checkpoint failed', e); }
   }, 30_000).unref();

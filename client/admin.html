@@ -200,6 +200,30 @@
             <div class="section-head"><h2 data-i18n="admin.recordings.title"></h2></div>
             <div id="dash-recordings" class="rooms-table"></div>
           </section>
+
+          <section id="privacy-section" class="admin-section" hidden>
+            <div class="section-head"><h2 data-i18n="privacy.title"></h2></div>
+            <p id="privacy-help" class="muted" data-i18n="privacy.help"></p>
+            <form id="privacy-form" class="edit-form">
+              <label><span data-i18n="privacy.days"></span>
+                <input id="retention-days" type="number" min="0" max="3650" required aria-describedby="privacy-help" />
+              </label>
+              <button class="primary" data-i18n="admin.config.save"></button>
+              <button id="purge-history" type="button" class="ghost danger" data-i18n="privacy.delete"></button>
+            </form>
+            <p id="privacy-status" role="status"></p>
+            <dialog class="confirm" id="privacy-dialog" aria-labelledby="privacy-heading" aria-describedby="privacy-scope">
+              <h2 id="privacy-heading" data-i18n="privacy.delete"></h2>
+              <p id="privacy-scope" data-i18n="privacy.scope"></p>
+              <p id="privacy-error" role="alert"></p>
+              <div class="dialog-actions">
+                <button class="ghost" id="privacy-cancel" autofocus data-i18n="admin.config.cancel"></button>
+                <button class="danger-solid" id="privacy-confirm" data-i18n="privacy.confirm"></button>
+              </div>
+            </dialog>
+            <h3 data-i18n="privacy.audit"></h3>
+            <div id="download-audit" class="sessions-table"></div>
+          </section>
         </main>
       </div>
     </div>

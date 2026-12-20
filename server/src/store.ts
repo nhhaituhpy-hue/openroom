@@ -59,6 +59,8 @@ export interface MeetingEvent {
 
 /** History of a meeting/class session (for stats, tracking and management). */
 export interface MeetingRecord {
+  historyCleared?: boolean;
+  elapsedBaseline?: number;
   roomId: string;
   inviteCode: string;
   roomName: string;
@@ -88,6 +90,8 @@ export interface RecordingRecord {
 }
 
 interface StateShape {
+  downloads: { ts: number; email: string; recordingId: string }[];
+  retentionDays: number;
   admin: AdminConfig;
   sessions: Record<string, Session>;
   otp: Record<string, OtpRecord>;
@@ -97,6 +101,8 @@ interface StateShape {
 }
 
 const DEFAULT_STATE: StateShape = {
+  downloads: [],
+  retentionDays: 0,
   admin: {
     configured: false,
     email: '',
@@ -131,6 +137,8 @@ class Store {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8')) as Partial<StateShape>;
       return {
         admin: { ...DEFAULT_STATE.admin, ...(raw.admin ?? {}) },
+        downloads: raw.downloads ?? [],
+        retentionDays: raw.retentionDays ?? 0,
         sessions: raw.sessions ?? {},
         otp: raw.otp ?? {},
         rooms: raw.rooms ?? {},
@@ -168,8 +176,55 @@ class Store {
     return this.state;
   }
 
+  // Keep a minimal operational row for reusable invites: signaling and
+  // break recovery require a clock even when there is no reportable history.
+  retain(days = this.state.retentionDays, purge = false): void {
+    const previous = this.state;
+    const next = { ...previous, retentionDays: days };
+    let changed = days !== previous.retentionDays;
+    if (purge || days > 0) {
+      const cutoff = purge ? Infinity : Date.now() - days * 86_400_000;
+      next.downloads = previous.downloads.filter(d => d.ts > cutoff);
+      changed ||= next.downloads.length !== previous.downloads.length;
+      next.meetings = { ...previous.meetings };
+      for (const [id, m] of Object.entries(previous.meetings)) {
+        const c = m.clock;
+        const last = m.closedAt ?? Math.max(m.createdAt, m.events.at(-1)?.ts ?? 0,
+          c?.pause?.at ?? 0, c?.history.at(-1)?.end ?? 0);
+        if (m.closedAt != null && last <= cutoff) {
+          delete next.meetings[id];
+          changed = true;
+          continue;
+        }
+        const inProgress = c?.since != null || !!c?.pause;
+        const expired = last <= cutoff && c?.since == null;
+        if (purge || (expired && (!m.historyCleared || (c && !inProgress)))) {
+          next.meetings[id] = { ...m, historyCleared: true, joins: 0, peakPeers: 0,
+            events: [], uniqueNames: [], elapsedBaseline: undefined,
+            clock: c && inProgress ? { ...c, history: [] } : undefined };
+          changed = true;
+          continue;
+        }
+        const events = m.events.filter(e => e.ts > cutoff);
+        const history = c?.history.filter(h => h.end > cutoff);
+        const uniqueNames = [...new Set(events.filter(e => e.type === 'joined').map(e => e.displayName))];
+        if (events.length !== m.events.length || history?.length !== c?.history.length ||
+            uniqueNames.length !== m.uniqueNames.length || uniqueNames.some((name, i) => name !== m.uniqueNames[i])) {
+          next.meetings[id] = { ...m, events, uniqueNames,
+            clock: c && history ? { ...c, history } : undefined };
+          changed = true;
+        }
+      }
+    }
+    if (!changed) return;
+    this.state = next;
+    try { this.save(); }
+    catch (err) { this.state = previous; throw err; }
+  }
+
   /** Drop expired sessions and OTP records. Call opportunistically. */
   prune(): void {
+    this.retain();
     const now = Date.now();
     let dirty = false;
     for (const [k, s] of Object.entries(this.state.sessions)) {
