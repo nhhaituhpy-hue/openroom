@@ -50,6 +50,7 @@ Use the [deployment guide](docs/deployment.md), **not the demo file**. Set up HT
 | Record a lesson, manage WebM parts or export to Drive | [Recording and storage](docs/recording.md) |
 | Understand the media path or plan a larger room | [Architecture](docs/architecture.md) · [Capacity](docs/capacity-planning.md) |
 | Report a problem or propose a change | [Support](SUPPORT.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) |
+| Verify an image or inspect an SBOM | [Release checks and review status](docs/release-security.md#english) |
 
 ## What has been tested?
 
