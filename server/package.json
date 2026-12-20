@@ -16,7 +16,7 @@
     "socket.io": "^4.8.4"
   },
   "devDependencies": {
-    "@types/node": "^22.10.2",
+    "@types/node": "^26.6.12",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   },
