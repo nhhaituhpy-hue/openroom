@@ -336,3 +336,32 @@ test('access revoked on a retry aborts a held download', async t => {
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(saved, []);
 });
+
+test('opening playback uses the current sticky bar height, including a wrapped mobile toolbar', async t => {
+  const { get, action } = await libraryFixture(t);
+  const bar = { offsetHeight: 107 };
+  get('dash-view').querySelector = selector => selector === '.home-topbar' ? bar : null;
+  const panel = get('library-player');
+  const offsets = new Map();
+  panel.style = { setProperty: (name, value) => offsets.set(name, value) };
+  const alignments = [];
+  panel.scrollIntoView = options => alignments.push(options.block);
+  for (const height of [107, 65]) {
+    bar.offsetHeight = height;
+    action('play').onclick();
+    assert.equal(offsets.get('--library-bar'), `${height}px`);
+  }
+  assert.deepEqual(alignments, ['start', 'start']);
+});
+
+test('the wrapping status text follows filtering and clearing, including the default option', async t => {
+  const { get } = await libraryFixture(t);
+  const status = get('library-status');
+  const label = get('library-status-text');
+  assert.equal(label.textContent, 'All statuses');
+  status.value = 'unverified';
+  get('library-filters').oninput();
+  assert.equal(label.textContent, 'Drive not verified');
+  get('library-reset').onclick();
+  assert.equal(label.textContent, 'All statuses');
+});

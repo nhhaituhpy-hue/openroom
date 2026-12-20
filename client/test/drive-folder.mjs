@@ -17,7 +17,7 @@ const root = { id: '1Ab-C_X', name: '<b>Lớp A</b>' };
 function setup(t) {
   const elements = new Map();
   const element = () => ({
-    value: '', dataset: {}, textContent: '', children: [],
+    value: '', dataset: {}, textContent: '', children: [], selectedOptions: [],
     append(node) { this.children.push(node); }, replaceChildren() { this.children = []; },
     getAttribute(key) { return this[key]; }, setAttribute(key, value) { this[key] = value; },
     removeAttribute(key) { delete this[key]; }, after(node) { elements.set(node.id, node); },
@@ -81,6 +81,7 @@ const submit = get => get('drive-folder-form').onsubmit({ preventDefault() {} })
 function choose(get, value) {
   const select = get('drive-folder-choice');
   select.value = value;
+  select.selectedOptions = get('drive-folder-list').children.filter(option => option.value === value);
   select.onchange();
 }
 
@@ -106,6 +107,7 @@ test('Change pages through writable folders, distinguishes duplicate names and s
   assert.notEqual(options[0].textContent, options[1].textContent);
   assert.ok(more.hidden);
   choose(get, options[1].value);
+  assert.equal(get('drive-folder-choice-text').textContent, options[1].textContent);
   submit(get);
   await settle();
   assert.deepEqual(sent[2], ['/api/admin/drive/folder', 'PUT', { driveRevision: oauth.driveRevision, mode: 'existing', id: other.id }]);

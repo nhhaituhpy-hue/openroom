@@ -72,9 +72,12 @@ export function initRecordingLibrary(size: (bytes: number) => string, date: (ts:
         <input type="date" id="library-date" aria-describedby="library-date-example">
         <small id="library-date-example" class="field-example">${copy('dateExample')}</small></div>
       <div><label for="library-status">${copy('status')}</label>
-        <select id="library-status" aria-describedby="library-status-example">
-          <option value="">${copy('all')}</option>${statuses.map(s => `<option value="${s}">${copy(s)}</option>`).join('')}
-        </select>
+        <div class="wrapping-select">
+          <select id="library-status" aria-describedby="library-status-example">
+            <option value="">${copy('all')}</option>${statuses.map(s => `<option value="${s}">${copy(s)}</option>`).join('')}
+          </select>
+          <span id="library-status-text" aria-hidden="true"></span>
+        </div>
         <small id="library-status-example" class="field-example">${copy('statusExample')}</small></div>`;
     [field('search').value, field('date').value, field('status').value] = previous;
     el('filters').oninput = () => list(1);
@@ -105,7 +108,11 @@ export function initRecordingLibrary(size: (bytes: number) => string, date: (ts:
     origin = trigger;
     void player.play(group, index);
     video.focus({ preventScroll: true });
-    el('player').scrollIntoView({ block: 'nearest' });
+    // The sticky admin bar can wrap to a second row on narrow screens.
+    const bar = dash.querySelector<HTMLElement>('.home-topbar');
+    const panel = el('player');
+    panel.style.setProperty('--library-bar', `${bar?.offsetHeight ?? 0}px`);
+    panel.scrollIntoView({ block: 'start' });
   }
   button('close').onclick = () => {
     player.stop();
@@ -171,6 +178,7 @@ export function initRecordingLibrary(size: (bytes: number) => string, date: (ts:
   }
   function list(requested = page) {
     const search = field('search').value, day = field('date').value, status = field('status').value;
+    el('status-text').textContent = copy(statuses.find(key => key === status) ?? 'all');
     const result = libraryPage(groups, { search, day, status }, requested);
     page = result.page;
     button('reset').disabled = !search && !day && !status;

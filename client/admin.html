@@ -161,13 +161,16 @@
                 <p class="muted small" data-i18n="drive.folder.grouping"></p>
                 <div id="drive-folder-editor" hidden>
                   <label for="drive-folder-choice" data-i18n="drive.folder.choose"></label>
-                  <select id="drive-folder-choice" aria-describedby="drive-folder-scope">
-                    <option value="" data-i18n="drive.folder.placeholder" disabled selected></option>
-                    <option value="create" data-i18n="drive.folder.create"></option>
-                    <option value="manual" data-i18n="drive.folder.manual"></option>
-                    <option value="default" data-i18n="drive.folder.useDefault"></option>
-                    <optgroup id="drive-folder-list"></optgroup>
-                  </select>
+                  <div class="wrapping-select">
+                    <select id="drive-folder-choice" aria-describedby="drive-folder-scope">
+                      <option value="" data-i18n="drive.folder.placeholder" disabled selected></option>
+                      <option value="create" data-i18n="drive.folder.create"></option>
+                      <option value="manual" data-i18n="drive.folder.manual"></option>
+                      <option value="default" data-i18n="drive.folder.useDefault"></option>
+                      <optgroup id="drive-folder-list"></optgroup>
+                    </select>
+                    <span id="drive-folder-choice-text" aria-hidden="true"></span>
+                  </div>
                   <p id="drive-folder-scope" class="field-example" data-i18n="drive.folder.scope"></p>
                   <p class="muted small" id="drive-folder-list-status" role="status"></p>
                   <button type="button" class="ghost" id="drive-folder-more" hidden></button>
@@ -193,12 +196,15 @@
                 <div class="drive-pair">
                   <div>
                     <label for="storage-mode" data-i18n="storage.location"></label>
-                    <select id="storage-mode" aria-describedby="storage-mode-example storage-description" required>
-                      <option value="server" data-i18n="storage.server"></option>
-                      <option value="both" data-i18n="storage.both"></option>
-                      <option value="drive" data-i18n="storage.drive"></option>
-                      <option value="temporary" data-i18n="storage.temporary"></option>
-                    </select>
+                    <div class="wrapping-select">
+                      <select id="storage-mode" aria-describedby="storage-mode-example storage-description" required>
+                        <option value="server" data-i18n="storage.server"></option>
+                        <option value="both" data-i18n="storage.both"></option>
+                        <option value="drive" data-i18n="storage.drive"></option>
+                        <option value="temporary" data-i18n="storage.temporary"></option>
+                      </select>
+                      <span id="storage-mode-text" aria-hidden="true"></span>
+                    </div>
                     <small class="field-example" id="storage-mode-example" data-i18n="storage.example"></small>
                   </div>
                   <div id="storage-window" hidden>
