@@ -134,6 +134,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
         const role: PeerRole = data?.role === 'host' ? 'host' : 'guest';
         let targetRoomId: string | null = null;
+        let e2ee: string | undefined;
         let email = '';
         let inviteCode = '';
 
@@ -146,7 +147,9 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           if (!rec) return deny('room-not-found');
           if (session.role !== 'admin' && rec.hostEmail !== session.email)
             return deny('forbidden');
+          if (data?.e2ee !== rec.e2ee) return ackErr(ack, 'e2ee-required');
           peerToken = data.token;
+          e2ee = rec.e2ee;
           targetRoomId = rawRoomId;
           email = session.email;
         } else {
@@ -154,6 +157,10 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           const rec = activeInvite(inviteCode);
           if (!allowInvite(socket.request, !!rec, socket)) return ackErr(ack, 'rate-limited');
           if (!rec) return ackErr(ack, 'invalid-invite');
+          // Check the public mode commitment before enqueueing and discarding
+          // the payload. It is neither a secret nor a substitute for admission.
+          if (data?.e2ee !== rec.e2ee) return ackErr(ack, 'e2ee-required');
+          e2ee = rec.e2ee;
           targetRoomId = rec.roomId;
           if (rec.waitingRoom) {
             const pending = lobby.enqueue(rec.roomId, displayName, inviteCode);
@@ -196,6 +203,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
         ack?.({
           ok: true,
+          e2ee,
           selfId: peer.id,
           roomName: store.data.meetings[targetRoomId!].roomName,
           ...(role === 'host' ? { waiting: lobby.list(targetRoomId!) } : {}),

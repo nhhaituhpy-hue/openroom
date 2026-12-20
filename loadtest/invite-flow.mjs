@@ -99,6 +99,46 @@ try {
   assert.equal((await guest(client(), legacy.inviteCode)).canSpeak, false);
   console.log('PASS revocation, rotation, authorization, persisted restart');
 
+  // Only the public mode commitment travels over HTTP or signaling, never a media key.
+  const e2ee = key();
+  const schedule = { name: 'Private', scheduledAt: Date.now() + 3600000, e2ee, waitingRoom: true };
+  const secure = await api('rooms', schedule);
+  assert.ok(secure.ok && secure.waitingRoom && secure.e2ee === e2ee);
+  const replay = await api('rooms', schedule);
+  assert.ok(replay.roomId === secure.roomId && replay.inviteExpiresAt === secure.inviteExpiresAt);
+  assert.equal((await api('rooms', { ...schedule, waitingRoom: false })).status, 409);
+  assert.equal((await api('rooms', { ...schedule, inviteExpiresAt: Date.now() + 7200000 })).status, 409);
+  const info = await lookup(secure.inviteCode);
+  assert.deepEqual(Object.keys(info).sort(), ['e2ee', 'status', 'valid', 'waitingRoom']);
+  assert.ok(info.valid && info.waitingRoom && info.e2ee === e2ee);
+  const candidate = client();
+  const entry = { displayName: 'Visitor', inviteCode: secure.inviteCode };
+  assert.equal((await request(candidate, 'join', entry)).error, 'e2ee-required');
+  assert.equal((await request(candidate, 'join', { ...entry, e2ee: key() })).error, 'e2ee-required');
+  assert.deepEqual(await request(candidate, 'join', { ...entry, e2ee }), { waiting: true });
+  assert.equal((await request(candidate, 'createTransport', { direction: 'recv' })).error, 'not-joined');
+  const moderator = client();
+  const ownerJoin = { role: 'host', token: owner, displayName: 'Teacher', roomId: secure.roomId };
+  const snapshot = await request(moderator, 'join', { ...ownerJoin, e2ee });
+  assert.equal(snapshot.waiting.length, 1);
+  assert.equal(snapshot.peers.length, 1);
+  const pendingAdmission = eventOnce(candidate, 'admission');
+  assert.ok((await request(moderator, 'waiting:decide', { id: snapshot.waiting[0].id, admit: true })).ok);
+  const [accepted] = await pendingAdmission;
+  assert.ok(accepted.ok && accepted.e2ee === e2ee && accepted.routerRtpCapabilities);
+  assert.equal(accepted.canSpeak, false);
+  assert.equal((await request(candidate, 'produce')).error, 'not-authorized');
+  assert.ok((await manage(secure, 'revoke')).ok);
+  moderator.close();
+  assert.equal((await request(client(), 'join', { ...entry, e2ee })).error, 'invalid-invite');
+  const owned = (await api('rooms')).rooms.find(r => r.roomId === secure.roomId);
+  assert.ok(owned.inviteRevoked && owned.e2ee === e2ee);
+  const returning = client();
+  assert.equal((await request(returning, 'join', ownerJoin)).error, 'e2ee-required');
+  const reopened = await request(returning, 'join', { ...ownerJoin, e2ee: owned.e2ee });
+  assert.ok(reopened.ok && reopened.role === 'host' && reopened.e2ee === e2ee);
+  console.log('PASS protected waiting room, listener admission and host re-entry by ID after revocation');
+
   const locked = await api('rooms', { waitingRoom: true });
   const publicInfo = await lookup(locked.inviteCode);
   assert.equal(publicInfo.valid, true);

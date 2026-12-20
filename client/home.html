@@ -69,6 +69,11 @@
           <textarea id="sched-desc" rows="2" maxlength="500"></textarea>
         </label>
         <label class="access-check"><input type="checkbox" id="sched-wait" /><span data-i18n="access.waiting"></span></label>
+        <label class="secure-option"><input type="checkbox" id="sched-e2ee" autocomplete="off"><span data-i18n="secure.option"></span></label>
+        <div id="sched-secret" hidden>
+          <p class="note" data-i18n="secure.save"></p>
+          <label><span data-i18n="secure.key"></span><input readonly id="sched-key" autocomplete="off" /></label>
+        </div>
         <div class="dialog-actions">
           <span id="sched-status" class="muted note" role="status"></span>
           <button id="sched-dismiss" class="ghost" data-i18n="home.cancel"></button>
