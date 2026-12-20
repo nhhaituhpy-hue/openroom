@@ -12,7 +12,9 @@ if(await call(`!document.querySelector('#break-view').hidden`)){await click('bre
 if(await call(`document.querySelector('#cam-btn').classList.contains('off')`)){await click('cam-btn');await delay(2000);}
 assert.ok(await call(`document.querySelector('video')?.videoWidth`));
 const n=await count();
-await click('record-btn');await delay(Number(process.env.TEST_WAIT||9000));
+await click('record-btn');
+assert.ok(await call(`document.getElementById('record-confirm').closest('dialog').open`));
+await click('record-confirm');await delay(Number(process.env.TEST_WAIT||9000));
 const during=await count();
 await click('break-open');await click('break-confirm');await delay(3500);
 const after=await count();
