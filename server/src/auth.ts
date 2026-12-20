@@ -227,18 +227,19 @@ export function watchSession(session: Session, close: () => void): () => void {
 export function revokeSession(token: string | undefined, all = false): void {
   const current = validateSession(token);
   if (!current) return;
-  const revoked: Session[] = [];
-  for (const [key, session] of Object.entries(store.data.sessions)) {
-    if (all ? session.email === current.email : session === current) {
-      delete store.data.sessions[key];
-      revoked.push(session);
-    }
-  }
+  const sessions = store.data.sessions;
+  const revoked = Object.entries(sessions).filter(([, session]) =>
+    all ? session.email === current.email : session === current,
+  );
+  for (const [key] of revoked) delete sessions[key];
   try {
     store.save();
-  } finally {
-    for (const session of revoked) {
-      for (const close of listeners.get(session) ?? []) close();
-    }
+  } catch (error) {
+    // Preserve the original objects and their live watchers for a retry.
+    for (const [key, session] of revoked) sessions[key] = session;
+    throw error;
+  }
+  for (const [, session] of revoked) {
+    for (const close of listeners.get(session) ?? []) close();
   }
 }

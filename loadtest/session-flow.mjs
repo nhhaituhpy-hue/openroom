@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -149,6 +149,25 @@ try {
   await rotating;
   const another = connect(second);
   assert.equal((await joinRoom(another, role)).role, 'host');
+  // Block the atomic write, then retry with the same browser cookie.
+  async function failLogout(path, cookie, sessions) {
+    mkdirSync(`${file}.tmp`);
+    try {
+      const failed = await request(path, cookie, {});
+      assert.equal(failed.status, 500);
+      assert.equal(failed.headers.has('set-cookie'), false);
+      for (const [sessionCookie, socket] of sessions) {
+        assert.equal((await request('auth/me', sessionCookie)).status, 200);
+        assert.ok(socket.connected);
+      }
+    } finally {
+      rmSync(`${file}.tmp`, { recursive: true });
+    }
+  }
+  // Check before shutdown or any later save can mask an unpersisted retry.
+  const savedHosts = () => Object.values(JSON.parse(readFileSync(file, 'utf8')).sessions)
+    .filter(session => session.email === host).length;
+
   // Start an authenticated write before logout and finish its body afterwards.
   let stream;
   const pending = fetch(`${origin}/api/rooms`, {
@@ -156,10 +175,12 @@ try {
     body: new ReadableStream({ start(c) { stream = c; c.enqueue(Buffer.from('{')); } }),
   });
   await delay(100);
+  await failLogout('auth/logout', second, [[second, another]]);
   const single = disconnected(another);
   const logout = await request('auth/logout', second, {});
   assert.equal(logout.status, 200);
   assert.ok(logout.headers.get('set-cookie')?.includes('Max-Age=0'));
+  assert.equal(savedHosts(), 1);
   await single;
   stream.enqueue(Buffer.from('}'));
   stream.close();
@@ -169,10 +190,12 @@ try {
   const third = await login(host);
   const sibling = connect(third);
   assert.equal((await joinRoom(sibling, role)).role, 'host');
+  await failLogout('auth/logout-all', h, [[h, owner], [third, sibling]]);
   const done = Promise.all([disconnected(owner), disconnected(sibling)]);
   const all = await request('auth/logout-all', h, {});
   assert.equal(all.status, 200);
   assert.ok(all.headers.get('set-cookie')?.includes('Max-Age=0'));
+  assert.equal(savedHosts(), 0);
   await done;
   assert.equal((await joinRoom(connect(third), role)).error, 'unauthorized');
   assert.equal((await request('auth/me', h)).status, 401);
