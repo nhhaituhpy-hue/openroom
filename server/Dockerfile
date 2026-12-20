@@ -1,6 +1,6 @@
 # mediasoup prebuilt worker binaries are glibc-linked — use a Debian base,
 # NOT alpine (musl libc is incompatible).
-FROM node:22-bookworm-slim
+FROM node:25-bookworm-slim
 
 WORKDIR /app
 
