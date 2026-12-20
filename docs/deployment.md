@@ -60,7 +60,7 @@ On the workstation visit `http://127.0.0.1:18080/admin`. Complete [the wizard](g
 - Proxy the whole site, including `/socket.io/` WebSocket upgrades and `/api/`. Allow recording uploads of at least 32 MiB and long-lived connections. Avoid logging invite query strings. Apply request limits to authentication and setup routes without throttling normal signaling.
 - Allow the selected media range on **both UDP and TCP** in the host firewall and provider security rules. If behind NAT, forward the same ports without renumbering. Verify Docker's published ports as well as the host firewall. A DNS or HTTPS proxy alone does not carry the media.
 - Set `ANNOUNCED_IP` to the reachable media IP, not loopback or a Docker bridge address. Match the range exactly. A port collision or a huge published range can prevent Docker startup. Plan capacity across all simultaneous rooms, not just one.
-- The supplied client does not configure TURN servers. Installing a TURN daemon alone does not add relay candidates. Some restrictive networks will fail until the client has an appropriate ICE configuration. Test from a different network with an actual microphone and camera.
+- No STUN/TURN service is used by default. For restrictive networks see [optional self-hosted coturn](turn.md) · [Tiếng Việt](turn.vi.md). Follow the profile-specific startup, firewall and upgrade steps and test from a different network.
 
 ## 4. Operate and upgrade
 

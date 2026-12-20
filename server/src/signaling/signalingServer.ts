@@ -212,12 +212,25 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           iceCandidates: transport.iceCandidates,
           dtlsParameters: transport.dtlsParameters,
           sctpParameters: transport.sctpParameters,
-          iceServers: config.iceServers,
+          ...config.transportIce(transport),
           iceTransportPolicy: config.iceTransportPolicy,
         });
       } catch (err) {
         ackErr(ack, (err as Error).message);
       }
+    });
+
+    socket.on('refreshIceServers', (data: { transportId?: string }, ack: Ack) => {
+      if (typeof ack !== 'function') return;
+      if (!peer || peer.closed || !roomId || sfu.getRoom(roomId)?.getPeer(peer.id) !== peer) {
+        return ackErr(ack, 'not-joined');
+      }
+      if (onBreak()) return ackErr(ack, 'on-break');
+      const transport = [peer.sendTransport, peer.recvTransport].find(t => t && t.id === data?.transportId);
+      if (!transport || transport.closed) return ackErr(ack, 'transport-not-found');
+      const ice = config.transportIce(transport);
+      if (!ice.turnRefreshMs) return ackErr(ack, 'not-configured');
+      ack({ ok: true, ...ice });
     });
 
     socket.on('connectTransport', async (data: any, ack: Ack) => {
