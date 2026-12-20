@@ -10,7 +10,7 @@
     <title>OpenRoom · Self-hosted classrooms</title>
     <meta
       name="description"
-      content="Run a moderated WebRTC class on your own server. Try the local Docker demo, watch the walkthrough and help test OpenRoom."
+      content="Self-host classes and meetings with OpenRoom. Invite guests by link or QR code, manage a waiting room and schedule sessions with an AI agent through MCP."
     />
     <link rel="stylesheet" href="fonts/type.css" />
     <style>
@@ -266,6 +266,15 @@
         grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
         gap: clamp(2rem, 5vw, 4.5rem);
       }
+      #agents { border-top: 0; border-bottom: 1px solid #c4b089; }
+      #agents dl { display: grid; grid-template-columns: auto 1fr; gap: .8rem 1.2rem; }
+      #agents dt { color: #803600; font: 600 .94rem/1.65 ui-monospace, monospace; }
+      #agents dd { margin: 0; }
+      #agents code { overflow-wrap: anywhere; }
+      @media (max-width: 670px) {
+        #agents dl { grid-template-columns: 1fr; gap: .25rem; }
+        #agents dd { margin-bottom: .6rem; }
+      }
       .credit { text-wrap: pretty; align-self: center; }
       .roadmap .eyebrow { margin-bottom: .7rem; }
       .direction { margin-block: 1rem 1.4rem; text-wrap: pretty; }
@@ -480,16 +489,16 @@
     <main id="top">
       <section class="intro">
         <div>
-          <p class="eyebrow">OpenRoom &nbsp; / &nbsp; v1.0.0-beta.1</p>
+          <p class="eyebrow">OpenRoom &nbsp; / &nbsp; MIT · Beta · main</p>
           <h1 lang="en">One link for <em>the whole course.</em></h1>
           <h1 lang="vi">Một đường dẫn <em>cho cả khóa học.</em></h1>
           <p class="lead" lang="en">
-            Host a class on your own server. Students join without accounts, raise a hand to speak and come
-            back after lunch using the same link.
+            Run classes and meetings on your own server. Guests join by link or QR code without an account.
+            Admit them from the waiting room and pick up where you left off after a break.
           </p>
           <p class="lead" lang="vi">
-            Mở lớp ngay trên máy chủ của bạn. Học viên không cần tài khoản, có thể giơ tay xin phát biểu và
-            quay lại sau giờ nghỉ bằng liên kết cũ.
+            Mở lớp hoặc tổ chức cuộc họp trên máy chủ của bạn. Khách mở liên kết hoặc quét mã QR, không cần tài khoản.
+            Bạn duyệt khách từ phòng chờ và dùng lại liên kết cũ sau giờ nghỉ.
           </p>
           <div class="actions">
             <a href="#try" class="btn primary"
@@ -497,6 +506,9 @@
             ><a class="btn" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/deployment.md"
               ><span lang="en">Deploy on a VPS</span><span lang="vi">Cài trên VPS</span></a
             >
+          </div>
+          <div class="roadlinks">
+            <a href="#agents"><span lang="en">Schedule with an AI agent</span><span lang="vi">Lên lịch với AI Agent</span>&nbsp;· MCP ↓</a>
           </div>
           <p lang="en" class="note">
             Beta: no independent penetration test yet. Pilot use only — read the limits before deploying
@@ -520,29 +532,27 @@
       <section class="guide" id="try">
         <div>
           <p class="eyebrow">
-            <span lang="en">Local demo · Linux containers</span
-            ><span lang="vi">Dùng thử · Container Linux</span>
+            <span lang="en">Quick start · Docker Compose</span
+            ><span lang="vi">Cài đặt · Docker Compose</span>
           </p>
           <h2 lang="en">Teach in one window. Join in another.</h2>
           <h2 lang="vi">Một cửa sổ dạy, một cửa sổ học.</h2>
           <pre><code id="command">git clone https://github.com/nhhaituhpy-hue/openroom.git
 cd openroom
-docker compose -f compose.demo.yaml up -d --build --wait</code></pre>
+docker compose up</code></pre>
           <div class="copy">
             <button type="button" id="copy">
               <span lang="en">Copy commands</span><span lang="vi">Sao chép lệnh</span></button
             ><span role="status" id="status"></span>
           </div>
-          <p lang="en" class="note">
-            Use Git and Docker Engine 28+ with Compose. Open <code>127.0.0.1:8080/admin</code>. The demo fills in
-            sign-in codes automatically. Keep it private on this computer.
-            <a href="https://github.com/nhhaituhpy-hue/openroom#try-it-on-one-computer">Read the steps</a>.
-          </p>
-          <p lang="vi" class="note">
-            Cần Git và Docker Engine 28+ có Compose. Mở <code>127.0.0.1:8080/admin</code>. Bản thử tự điền mã
-            đăng nhập. Chỉ dùng trên máy riêng, không đưa lên Internet.
-            <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/README.vi.md">Xem hướng dẫn</a>.
-          </p>
+          <p class="note" lang="en">Use Git, Docker Engine 28+ with Compose 2.24+ and a Chromium browser. Keep the terminal open and visit <code>http://localhost:8088</code>.</p>
+          <p class="note" lang="vi">Cần Git, Docker Engine 28 trở lên, Compose 2.24 trở lên và trình duyệt Chromium. Giữ cửa sổ lệnh mở và truy cập <code>http://localhost:8088</code>.</p>
+          <p class="first-task" lang="en"><strong>Set up immediately after deployment.</strong>The first person to complete step 1 becomes the administrator. Setup then closes permanently. The default window lasts 15 minutes from first boot.</p>
+          <p class="first-task" lang="vi"><strong>Hãy thiết lập ngay sau khi triển khai.</strong>Người hoàn tất bước 1 đầu tiên sẽ trở thành quản trị viên. Sau đó, trình thiết lập đóng vĩnh viễn. Thời hạn mặc định là 15 phút từ lần khởi động đầu tiên.</p>
+          <div class="roadlinks">
+            <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/install.md">Five-minute install ↗</a>
+            <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/install.vi.md">Cài trong 5 phút ↗</a>
+          </div>
         </div>
         <div class="media">
           <video
@@ -554,14 +564,40 @@ docker compose -f compose.demo.yaml up -d --build --wait</code></pre>
             src="walkthrough.mp4"
             aria-label="OpenRoom tutorial"
           ></video>
-          <p class="note" lang="en">
-            Watch the local setup, guest approval and break controls. Silent screen recording with English and
-            Vietnamese instructions. The video sources are simulated.
-          </p>
-          <p class="note" lang="vi">
-            Video không tiếng, có hướng dẫn Anh–Việt từ lúc cài đặt đến khi duyệt phát biểu và tạm nghỉ. Mic
-            và camera trong video là thiết bị ảo.
-          </p>
+          <p class="note" lang="en">Create your administrator account with your name, email and password. Choose <strong>Skip, set up later</strong> for email. Create a room, join as host and open the guest link in a private window on the same computer. Use an HTTPS deployment to invite other devices.</p>
+          <p class="note" lang="vi">Tạo tài khoản quản trị bằng tên, email và mật khẩu. Chọn <strong>Bỏ qua, cấu hình sau</strong> ở bước email. Tạo phòng, vào với vai trò chủ phòng rồi mở liên kết khách trong cửa sổ ẩn danh trên cùng máy. Để mời người dùng thiết bị khác, hãy triển khai qua HTTPS.</p>
+          <p class="note" lang="en">The silent video shows an earlier build with simulated devices. Follow the commands on this page for setup.</p>
+          <p class="note" lang="vi">Video không tiếng dùng phiên bản cũ và thiết bị mô phỏng. Khi cài đặt, hãy dùng lệnh trên trang này.</p>
+        </div>
+      </section>
+      <section class="roadmap" id="agents">
+        <div>
+          <p class="eyebrow">MCP · Streamable HTTP</p>
+          <h2 lang="en">Let an AI agent plan the class.</h2>
+          <h2 lang="vi">Nhờ AI Agent xếp lịch học.</h2>
+          <p class="direction" lang="en">“Schedule a 45-minute physics class next Monday at 8 a.m. Vietnam time. Turn on the waiting room and give me a QR code for students.”</p>
+          <p class="direction" lang="vi">“Lên lịch lớp Vật lý 10 vào thứ Hai tới lúc 8 giờ sáng, giờ Việt Nam. Thời lượng 45 phút, bật phòng chờ và trả về mã QR cho học viên.”</p>
+          <div class="roadlinks">
+            <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/mcp.md">Connect Codex or VS Code ↗</a>
+            <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/mcp.vi.md">Kết nối Codex hoặc VS Code ↗</a>
+          </div>
+        </div>
+        <div>
+          <p lang="en">Under <strong>Settings → API keys</strong>, create a key for each agent. Choose an expiry and grant only the permissions it needs. Eight tools share three scopes:</p>
+          <p lang="vi">Vào <strong>Cài đặt → Khóa API</strong>, tạo khóa riêng cho từng AI Agent, đặt hạn dùng và chỉ cấp quyền cần thiết. Tám công cụ được chia thành ba nhóm quyền:</p>
+          <dl>
+            <dt>rooms:read</dt>
+            <dd lang="en">List rooms and check their status without seeing invitation codes.</dd>
+            <dd lang="vi">Xem danh sách và trạng thái phòng, không xem được mã mời.</dd>
+            <dt>rooms:write</dt>
+            <dd lang="en">Create, reschedule or cancel a meeting.</dd>
+            <dd lang="vi">Tạo, đổi lịch hoặc hủy buổi học và cuộc họp.</dd>
+            <dt>invites:write</dt>
+            <dd lang="en">Get or replace the guest link, code and QR image.</dd>
+            <dd lang="vi">Lấy hoặc đổi liên kết, mã mời và ảnh QR dành cho khách.</dd>
+          </dl>
+          <p class="note" lang="en">The key appears once. Store it in your client’s secret manager, not in chat. Revoke it anytime. For remote access, set <code>MCP_PUBLIC_ORIGIN</code> to your HTTPS origin and connect at <code>/mcp</code>.</p>
+          <p class="note" lang="vi">Khóa chỉ hiện một lần. Lưu trong trình quản lý bí mật của ứng dụng, không dán vào hội thoại. Bạn có thể thu hồi bất cứ lúc nào. Để kết nối từ xa, đặt <code>MCP_PUBLIC_ORIGIN</code> theo địa chỉ HTTPS của bạn rồi dùng đường dẫn <code>/mcp</code>.</p>
         </div>
       </section>
       <section class="last">
@@ -599,7 +635,7 @@ docker compose -f compose.demo.yaml up -d --build --wait</code></pre>
       </section>
       <section class="roadmap" id="roadmap">
         <div>
-          <p class="eyebrow"><span lang="en">After beta.1</span><span lang="vi">Sau bản beta.1</span></p>
+          <p class="eyebrow"><span lang="en">Next steps</span><span lang="vi">Các bước tiếp theo</span></p>
           <h2 lang="en">Development roadmap</h2>
           <h2 lang="vi">Lộ trình phát triển</h2>
           <p class="direction" lang="vi">Mục tiêu của OpenRoom là để một trung tâm nhỏ có thể tự vận hành lớp học nhiều ngày. Trước khi mở rộng quy mô, chúng tôi ưu tiên chất lượng âm thanh và khả năng khôi phục buổi học.</p>
@@ -668,8 +704,8 @@ docker compose -f compose.demo.yaml up -d --build --wait</code></pre>
         </div>
         <p lang="vi" class="credit">OpenRoom là dự án mã nguồn mở độc lập. Chúng tôi dùng các mô hình GPT của OpenAI để viết mã, kiểm thử và soạn hướng dẫn song ngữ. Bạn có thể tự mở lớp mà không cần tài khoản hay khóa API của OpenAI.</p>
         <p lang="en" class="credit">OpenRoom is an independent open-source project. We use OpenAI’s GPT models to help write code, test changes and prepare guides in English and Vietnamese. You can host a class without an OpenAI account or API key.</p>
-        <p lang="vi" class="credit">Thư đăng nhập gửi qua máy chủ SMTP của chính bạn khi đã cấu hình; Resend chỉ là lựa chọn dự phòng, không bắt buộc. Kèm mẫu chính sách riêng tư song ngữ để đơn vị vận hành tự điền và công bố.</p>
-        <p lang="en" class="credit">Sign-in email goes through your own SMTP server when configured; Resend is only an optional fallback. A bilingual privacy policy template is included for operators to complete and publish.</p>
+        <p lang="vi" class="credit">Không cần dịch vụ email để tạo phòng. Nếu muốn đăng nhập bằng OTP, hãy cấu hình SMTP riêng; Resend chỉ là lựa chọn dự phòng, không bắt buộc. Kèm mẫu chính sách riêng tư song ngữ để đơn vị vận hành tự điền và công bố.</p>
+        <p lang="en" class="credit">No mail service is needed to host a class. To offer email codes, configure your own SMTP server; Resend is only an optional fallback. A bilingual privacy policy template is included for operators to complete and publish.</p>
       </section>
     </main>
     <footer>
