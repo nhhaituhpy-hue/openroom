@@ -178,9 +178,30 @@ try {
   const elsewhere = client(owner);
   await host(elsewhere, legacy.roomId);
   assert.equal((await request(elsewhere, 'waiting:decide', decision)).error, 'not-waiting');
+  const reason = 'Tạm nghỉ để chuẩn bị tài liệu.';
+  let waitingUpdates = 0;
+  visitor.on('meeting:state', () => waitingUpdates++);
+  assert.equal((await request(visitor, 'meeting:pause', { reason })).error, 'forbidden');
+  for (const invalid of [null, 123, 'x'.repeat(241), 'x\ny']) {
+    assert.equal((await request(teacher, 'meeting:pause', { reason: invalid })).error, 'invalid-break');
+  }
+  const paused = await request(teacher, 'meeting:pause', { until: null, reason: `  ${reason}  ` });
+  assert.equal(paused.clock.pause.reason, reason);
+  assert.equal((await host(client(owner), locked.roomId)).clock.pause.reason, reason);
+  assert.ok(!JSON.stringify(await lookup(locked.inviteCode)).includes(reason));
+  assert.ok(!JSON.stringify(await api('rooms')).includes(reason));
+  const reports = await api('admin/sessions', undefined, await login(adminEmail));
+  assert.equal(reports.status, 200);
+  assert.ok(!JSON.stringify(reports).includes(reason));
   const result = eventOnce(visitor, 'admission');
   assert.equal((await request(teacher, 'waiting:decide', decision)).ok, true);
   const [admitted] = await result;
+  assert.equal(waitingUpdates, 0, 'no clock broadcasts before admission');
+  assert.equal(admitted.clock.pause.reason, reason);
+  assert.equal((await request(visitor, 'meeting:resume')).error, 'forbidden');
+  const resumed = eventOnce(visitor, 'meeting:state');
+  assert.equal((await request(teacher, 'meeting:resume')).clock.pause, null);
+  assert.equal((await resumed)[0].pause, null);
   assert.equal(admitted.roomName, locked.name);
   assert.ok(admitted.ok && admitted.routerRtpCapabilities && !admitted.canSpeak && !admitted.waiting);
   assert.equal((await request(visitor, 'produce')).error, 'not-authorized');

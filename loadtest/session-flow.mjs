@@ -151,6 +151,33 @@ try {
   }
   console.log('PASS: cookie-only host, admin, owner checks and guest access on Socket.IO');
 
+  // Removing a guest ends one connection, not the invitation or the room.
+  const remove = (s, id) => s.timeout(2000).emitWithAck('participant:remove', { peerId: id });
+  const target = connect();
+  assert.equal((await joinRoom(target, { inviteCode })).role, 'guest');
+  assert.equal((await remove(guest, target.id)).error, 'forbidden');
+  assert.equal((await remove(owner, moderator.id)).error, 'not-guest');
+  assert.equal((await remove(owner, owner.id)).error, 'not-guest');
+  const separate = await (await request('rooms', h, { name: 'Separate room' })).json();
+  const outside = connect();
+  assert.equal((await joinRoom(outside, { inviteCode: separate.inviteCode })).role, 'guest');
+  assert.equal((await remove(owner, outside.id)).error, 'not-guest');
+  assert.ok(target.connected && outside.connected && moderator.connected);
+  const targetId = target.id;
+  let notified = false, left = false;
+  target.once('participant:removed', () => { notified = true; });
+  owner.on('peerLeft', id => { if (id === targetId) left = true; });
+  const gone = disconnected(target);
+  assert.equal((await remove(owner, targetId)).ok, true);
+  await gone;
+  assert.ok(notified && left);
+  assert.equal((await remove(owner, targetId)).error, 'not-guest');
+  assert.ok(guest.connected && outside.connected && moderator.connected);
+  const returning = connect();
+  assert.equal((await joinRoom(returning, { inviteCode })).canSpeak, false);
+  returning.close(); outside.close();
+  console.log('PASS: only a current host can remove a guest in the same room; rejoin is listen-only');
+
   // Signing in again in the same browser replaces its prior session, not other devices.
   const replaced = await login(host);
   const previous = connect(replaced);

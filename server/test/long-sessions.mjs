@@ -15,19 +15,29 @@ try {
   s.logMeetingEvent(id,'joined','Host');
   assert.equal(store.data.meetings[id].clock?.since,now,'start on first host, not creation');
   now += 180*minute;
+  for (const invalid of ['x'.repeat(241), ' ' + 'x'.repeat(240), 'a\nb', 'a\u2028b', 'a\0b', 2, null, {}, []]) {
+    assert.throws(() => s.pause(id, null, invalid), /Invalid break/);
+    assert.equal(s.status(id).pause, null);
+  }
   s.pause(id, now+90*minute);
+  assert.ok(!('reason' in s.memberStatus(id).pause), 'legacy payload');
   now += 91*minute;
   assert.equal(s.status(id).elapsed,180*minute);
   assert.ok(s.status(id).pause,'time is advisory, never auto resume');
   s.resume(id);
   now += 60*minute;
-  s.pause(id,now+21*60*minute);
+  const reason = 'Tạm nghỉ để chuẩn bị tài liệu.';
+  s.pause(id,now+21*60*minute,`  ${reason}  `);
   now += 22*60*minute;
   const disk = JSON.parse((await import('node:fs')).readFileSync(path.join(process.env.DATA_DIR,'openroom.json')));
-  assert.ok(disk.meetings[id].clock.pause);
+  assert.equal(disk.meetings[id].clock.pause.reason, reason);
+  assert.equal('reason' in s.status(id).pause, false, 'room listing is timing only');
+  assert.equal('reason' in s.reportClock(id).pause, false, 'no note in reports');
   s.recover();
-  assert.ok(s.status(id).pause);
+  assert.equal(s.memberStatus(id).pause.reason, reason, 'active note survives recovery');
   s.resume(id);
+  assert.equal(s.memberStatus(id).pause, null);
+  assert.ok(!JSON.stringify(store.data.meetings[id]).includes(reason));
   now += 15*minute;
   s.checkpoint();
   now += 360*minute;
@@ -37,5 +47,13 @@ try {
   assert.equal(s.status(id).elapsed,256*minute);
   assert.equal(s.status(id).round,4);
   assert.equal(s.status(id).since,null);
+  s.start(id);
+  s.pause(id, null, '   ');
+  assert.ok(!('reason' in s.memberStatus(id).pause), 'empty note omitted');
+  s.resume(id);
+  s.pause(id, null, 'x'.repeat(240));
+  assert.equal(s.memberStatus(id).pause.reason.length, 240);
+  s.closeMeeting(id);
+  assert.equal(s.memberStatus(id).pause, null);
   console.log('PASS: scheduled start, lunch, overnight, recovery and idle');
 } finally {rmSync(process.env.DATA_DIR,{force:true,recursive:true});}

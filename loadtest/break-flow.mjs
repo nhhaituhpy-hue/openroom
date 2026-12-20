@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import {io} from 'socket.io-client';
+import {once} from 'node:events';
 const base = `http://127.0.0.1:${Number(process.env.PORT || 3000)}`;
 let cookie = '';
 async function api(path, data, auth = cookie, expected = 200) {
@@ -21,7 +22,8 @@ async function login(email) {
   return session;
 }
 cookie = await login('review@example.test');
-const {roomId,inviteCode}=await api('rooms',{name:'Break QA'});
+const scheduledAt = Date.now()+3600000;
+const {roomId,inviteCode}=await api('rooms',{name:'Break QA', scheduledAt, publicSchedule:true});
 const host=io(base, { extraHeaders: { cookie, origin: base } }), guest=io(base), late=io(base);
 const req=(socket,event,data)=>socket.timeout(1800).emitWithAck(event,data);
 try {
@@ -32,10 +34,19 @@ try {
  assert.equal((await req(guest,'meeting:pause',{})).error,'forbidden');
  assert.equal((await req(host,'meeting:pause',{until:1000})).error,'invalid-break');
  const until=Date.now()+7200000;
- assert.equal((await req(host,'meeting:pause',{until})).clock.pause.until,until);
+ const reason = '<b>Preparing materials</b>';
+ const update = once(guest,'meeting:state',{signal:AbortSignal.timeout(3000)});
+ const paused = (await req(host,'meeting:pause',{until,reason})).clock.pause;
+ assert.equal(paused.until,until);
+ assert.equal(paused.reason,reason);
+ assert.equal((await update)[0].pause.reason, reason);
+ const board = await api(`schedule?from=${scheduledAt-1}&to=${scheduledAt+1}`,undefined,'');
+ assert.ok(board.events.some(event => event.name === 'Break QA'));
+ assert.ok(!JSON.stringify(board).includes(reason));
+ assert.ok(!JSON.stringify(await api('invites/'+inviteCode,undefined,'')).includes(reason));
  assert.equal((await req(host,'createTransport',{direction:'send'})).error,'on-break');
  assert.equal((await req(host,'produce',{})).error,'on-break');
- assert.equal((await req(late,'join',join)).clock.pause.until,until);
+ assert.deepEqual((await req(late,'join',join)).clock.pause,paused);
  assert.equal((await req(guest,'meeting:resume',{})).error,'forbidden');
  assert.equal((await api('rooms')).rooms.find(r=>r.roomId===roomId).clock.pause.until,until);
  assert.equal((await req(host,'meeting:resume',{})).clock.round,2);

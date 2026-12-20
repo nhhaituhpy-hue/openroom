@@ -1,0 +1,27 @@
+/* Wrap only the extra actions, keeping the speaker's name and mic control visible. */
+.person-actions:has(.share-actions) {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.share-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.controls #share-btn.guest-share {
+  width: auto;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+}
+.controls #share-btn.pending {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+@media (max-width: 540px) {
+  .controls #finish-speaking-btn, .controls #share-btn.guest-share {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+}

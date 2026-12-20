@@ -2243,7 +2243,12 @@ dialog h2 {
   color: var(--accent-ink);
 }
 
+#remove-dialog { overscroll-behavior: contain; }
+#remove-detail { overflow-wrap: anywhere; }
+#remove-dialog .dialog-actions, .person-actions { flex-wrap: wrap; }
+.person-actions [data-act="remove"] { min-width: 44px; min-height: 44px; }
 .person-actions {
+  max-width: 100%;
   flex: none;
   display: flex;
   align-items: center;

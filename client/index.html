@@ -138,7 +138,7 @@
         <div id="invite-bar" class="invite-bar hidden">
           <span data-i18n="invite.code"></span> <b id="invite-code-display"></b>
           <button id="invite-qr" class="ghost compact icon-only" data-icon="qr" data-i18n-title="qr.title" aria-haspopup="dialog"></button>
-          <button id="invite-copy" class="ghost compact icon-only" data-icon="copy" data-i18n-title="room.copy"></button>
+          <button id="invite-copy" class="ghost compact icon-only" data-icon="copy" data-i18n-title="admin.copy"></button>
         </div>
         <div class="spacer"></div>
         <button id="verify-key" class="tonal compact hidden" data-i18n-title="secure.verify">E2EE</button>
@@ -152,6 +152,16 @@
       <div id="recording-notice" role="alert" data-i18n="record.notice" hidden></div>
       <div id="meeting-body" class="meeting-body">
       <main class="stage">
+        <div id="gallery-controls" hidden>
+          <button id="toggle-gallery" type="button" class="ghost compact" aria-pressed="false" aria-controls="video-grid" data-i18n-title="gallery.all">
+            <span class="ico" data-icon="layout-grid"></span><span data-i18n="gallery.all"></span>
+          </button>
+          <span id="gallery-pager" hidden>
+            <button id="gallery-prev" type="button" class="ghost icon-only" data-icon="arrow-left" data-i18n-title="gallery.prev"></button>
+            <span id="gallery-page" aria-live="polite" aria-atomic="true"></span>
+            <button id="gallery-next" type="button" class="ghost icon-only" data-icon="arrow-left" data-i18n-title="gallery.next"></button>
+          </span>
+        </div>
         <div id="video-grid" class="video-grid"></div>
       </main>
 
@@ -169,6 +179,7 @@
           <div class="break-info">
             <div class="break-kicker"><span data-icon="pause"></span><span data-i18n="break.waiting"></span></div>
             <h1 id="break-title"></h1><div id="return-at"></div>
+            <p id="break-message" dir="auto" hidden></p>
             <p id="break-guidance"></p>
             <button class="primary" id="break-resume"><span data-icon="play"></span><span data-i18n="break.resume"></span></button>
             <p id="break-error" role="status"></p>
@@ -183,16 +194,30 @@
         <label><span data-i18n="break.until"></span><input type="datetime-local" id="break-until" /></label>
         <output id="break-preview" for="break-until"></output>
         <p id="break-validation" role="alert"></p>
+        <label for="break-reason" data-i18n="break.reason"></label>
+        <input type="text" id="break-reason" maxlength="240" autocomplete="off" aria-invalid="false" aria-describedby="break-reason-example" />
+        <small id="break-reason-example" class="field-example" data-i18n="break.reasonExample"></small>
+        <span id="break-reason-error" class="field-error" role="alert"></span>
         <div class="dialog-actions"><button class="ghost" id="break-cancel" data-i18n="break.cancel"></button><button id="break-confirm" class="primary" data-i18n="break.save"></button></div>
+      </dialog>
+      <dialog id="remove-dialog" class="confirm" aria-labelledby="remove-title" aria-describedby="remove-detail">
+        <h2 id="remove-title" data-i18n="remove.title"></h2>
+        <p id="remove-detail"></p>
+        <p id="remove-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" class="ghost" id="remove-cancel" data-i18n="home.cancel" autofocus></button>
+          <button type="button" class="primary" id="remove-confirm" data-i18n="remove.action"></button>
+        </div>
       </dialog>
       <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
       <div id="listen-banner" class="stage-note hidden" role="status"></div>
 
       <footer class="controls">
         <button id="raise-hand-btn" class="ctrl raise hidden"></button>
+        <button id="finish-speaking-btn" class="ctrl raise hidden" data-i18n="speak.finish"></button>
         <button id="mic-btn" class="ctrl" data-i18n-title="mic.title"></button>
         <button id="cam-btn" class="ctrl" data-i18n-title="cam.title"></button>
-        <button id="share-btn" class="ctrl" data-icon="monitor" data-i18n-title="share.title"></button>
+        <button id="share-btn" class="ctrl" data-icon="monitor"></button>
         <button id="record-btn" class="ctrl record hidden"></button>
         <button id="break-open" class="ctrl hidden" data-i18n-title="break.open"><span class="ico" data-icon="pause"></span><span class="btn-label" data-i18n="break.open"></span></button>
         <button id="leave-btn" class="ctrl danger" data-icon="phone-off" data-i18n-title="leave.title"></button>

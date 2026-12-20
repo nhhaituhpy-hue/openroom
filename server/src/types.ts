@@ -11,6 +11,8 @@ export interface PeerPublic {
   displayName: string;
   role: PeerRole;
   canSpeak: boolean;
+  shareId: string | null;
+  shareApproved: boolean;
   handRaised: boolean;
   // ms epoch; 0 when the hand is down. Orders the raise-hand queue.
   handRaisedAt: number;

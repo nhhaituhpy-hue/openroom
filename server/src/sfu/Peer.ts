@@ -16,6 +16,10 @@ export class Peer {
   public role: PeerRole;
   public email: string;
   public canSpeak: boolean;
+  public speakEpoch = 0;
+  // This ID correlates decisions and capture with one request, not a credential.
+  public shareId: string | null = null;
+  public shareApproved = false;
   public handRaised = false;
   public handRaisedAt = 0;
   public readonly joinedAt = Date.now();
@@ -26,6 +30,9 @@ export class Peer {
 
   public readonly producers = new Map<string, mediasoup.types.Producer>();
   public readonly consumers = new Map<string, mediasoup.types.Consumer>();
+
+  // null follows the normal stage; [] is a gallery page without cameras.
+  public gallery: string[] | null = null;
 
   // Updated by the audioLevelObserver.
   public lastAudioLevel = -127;
@@ -64,12 +71,29 @@ export class Peer {
     return undefined;
   }
 
+  public clearShare(): void {
+    this.shareId = null;
+    this.shareApproved = false;
+  }
+
+  public mayPublish(kind: 'audio' | 'video', data: Record<string, unknown>): boolean {
+    if (this.closed || !this.canSpeak) return false;
+    if (this.role === 'host') return true;
+    if (data.mediaType === 'screen') {
+      return kind === 'video' && this.shareApproved && !!this.shareId &&
+        data.shareId === this.shareId && !this.screenProducer;
+    }
+    return data.mediaType === (kind === 'audio' ? 'mic' : 'webcam');
+  }
+
   public publicInfo(): PeerPublic {
     return {
       id: this.id,
       displayName: this.displayName,
       role: this.role,
       canSpeak: this.canSpeak,
+      shareId: this.shareId,
+      shareApproved: this.shareApproved,
       handRaised: this.handRaised,
       handRaisedAt: this.handRaisedAt,
       joinedAt: this.joinedAt,
@@ -88,6 +112,8 @@ export class Peer {
   public mediaEpoch = 0;
   public releaseMedia(): void {
     this.mediaEpoch++;
+    this.clearShare();
+    this.gallery = null;
     for (const p of this.producers.values()) {
       try {
         p.close();

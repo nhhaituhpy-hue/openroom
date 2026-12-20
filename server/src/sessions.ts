@@ -7,10 +7,16 @@ function clock(id: string) {
   return m.clock ??= { elapsed: 0, since: null, round: 0, pause: null, history: [] };
 }
 
-export function status(id: string, now = Date.now()) {
+// Only send this clock to admitted room members, never to listings or reports.
+export function memberStatus(id: string, now = Date.now()) {
   const c = clock(id);
   const running = c.since === null ? 0 : Math.max(0, now - c.since);
   return { elapsed: c.elapsed + running, since: c.since, round: c.round, pause: c.pause, now };
+}
+
+export function status(id: string, now = Date.now()) {
+  const { pause, ...timing } = memberStatus(id, now);
+  return { ...timing, pause: pause && { at: pause.at, until: pause.until } };
 }
 
 // A live clock survives a privacy reset, but the report starts at the next join.
@@ -56,10 +62,14 @@ export function stop(id: string): void {
   if (clock(id).since !== null) commit(id, c => settle(c, Date.now()));
 }
 
-export function pause(id: string, until: number | null): void {
+export function pause(id: string, until: number | null, reason: unknown = ''): void {
+  if (typeof reason !== 'string' || reason.length > 240 || /[\p{Cc}\u2028\u2029]/u.test(reason)) {
+    throw new Error('Invalid break');
+  }
+  const note = reason.trim();
   const now = Date.now();
   if (clock(id).since === null || (until !== null && (!Number.isSafeInteger(until) || until <= now))) throw new Error('Invalid break');
-  commit(id, c => { settle(c, now); c.pause = { at: now, until }; });
+  commit(id, c => { settle(c, now); c.pause = { at: now, until, ...(note && { reason: note }) }; });
 }
 
 export function resume(id: string): void {
