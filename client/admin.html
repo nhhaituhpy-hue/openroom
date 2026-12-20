@@ -35,11 +35,13 @@
             <p class="muted" data-i18n="setup.step2.body"></p>
             <label>
               <span data-i18n="admin.email.label"></span>
-              <input id="setup-email" type="email" data-i18n-placeholder="admin.email.ph" />
+              <input id="setup-email" type="email" data-i18n-placeholder="admin.email.ph" autocapitalize="none" spellcheck="false" aria-describedby="setup-email-example" />
+              <small class="field-example" id="setup-email-example" data-i18n="example.email"></small>
             </label>
             <label>
               <span data-i18n="admin.domains.label"></span> <span class="muted" data-i18n="admin.domains.hint"></span>
-              <input id="setup-domains" type="text" data-i18n-placeholder="admin.domains.ph" />
+              <textarea id="setup-domains" rows="2" data-i18n-placeholder="admin.domains.ph" autocapitalize="none" spellcheck="false" aria-describedby="setup-domains-example"></textarea>
+              <small class="field-example" id="setup-domains-example" data-i18n="example.domains"></small>
             </label>
             <button class="primary" data-next data-i18n="setup.next"></button>
             <button class="ghost" data-back data-i18n="setup.back"></button>
@@ -59,7 +61,8 @@
             </div>
             <label>
               <span data-i18n="admin.from.label"></span> <span class="muted" data-i18n="admin.from.hint"></span>
-              <input id="setup-from" type="text" data-i18n-placeholder="admin.from.ph" />
+              <input id="setup-from" type="text" data-i18n-placeholder="admin.from.ph" autocapitalize="none" spellcheck="false" aria-describedby="setup-from-example" />
+              <small class="field-example" id="setup-from-example" data-i18n="example.from"></small>
             </label>
             <button class="primary" data-next data-i18n="setup.next"></button>
             <button class="ghost" data-back data-i18n="setup.back"></button>
@@ -83,14 +86,17 @@
         <div class="join-card admin-card">
           <h1 data-i18n="admin.login.title"></h1>
           <p class="tagline" data-i18n="admin.login.tagline"></p>
+          <p id="claim-reminder" class="guide-box hidden" role="status" data-i18n="admin.claim.reminder"></p>
           <label>
             <span data-i18n="admin.email.label"></span>
-            <input id="login-email" type="email" data-i18n-placeholder="admin.email.ph" />
+            <input id="login-email" type="email" data-i18n-placeholder="admin.email.ph" autocapitalize="none" spellcheck="false" aria-describedby="login-email-example" />
+            <small class="field-example" id="login-email-example" data-i18n="example.email"></small>
           </label>
           <div id="login-otp-row" class="hidden">
             <label>
               <span data-i18n="host.otp.label"></span>
-              <input id="login-otp" type="text" inputmode="numeric" maxlength="6" data-i18n-placeholder="host.otp.ph" />
+              <input id="login-otp" type="text" inputmode="numeric" maxlength="6" data-i18n-placeholder="host.otp.ph" aria-describedby="login-otp-example" />
+              <small class="field-example" id="login-otp-example" data-i18n="example.otp"></small>
             </label>
           </div>
           <button id="login-send" class="primary" data-i18n="admin.login.send"></button>
@@ -129,8 +135,16 @@
             </div>
             <div id="dash-config" class="config-grid"></div>
             <div id="config-edit-form" class="hidden edit-form">
-              <label><span data-i18n="admin.domains.label"></span><input id="cfg-domains" type="text" /></label>
-              <label><span data-i18n="admin.from.label"></span><input id="cfg-from" type="text" /></label>
+              <label>
+                <span data-i18n="admin.domains.label"></span>
+                <textarea id="cfg-domains" rows="2" autocapitalize="none" spellcheck="false" aria-describedby="cfg-domains-example"></textarea>
+                <small class="field-example" id="cfg-domains-example" data-i18n="example.domains"></small>
+              </label>
+              <label>
+                <span data-i18n="admin.from.label"></span>
+                <input id="cfg-from" type="text" autocapitalize="none" spellcheck="false" aria-describedby="cfg-from-example" />
+                <small class="field-example" id="cfg-from-example" data-i18n="example.from"></small>
+              </label>
               <div class="drive-oauth-box">
                 <div class="guide-box">
                   <div class="guide-title" data-i18n="admin.drive.guide.title"></div>
@@ -150,7 +164,11 @@
                   <span id="drive-status" class="muted small"></span>
                 </div>
               </div>
-              <label><span data-i18n="admin.drive.label"></span> <span class="muted" data-i18n="admin.drive.hint"></span><input id="cfg-drive-folder" type="text" /></label>
+              <label>
+                <span data-i18n="admin.drive.label"></span> <span class="muted" data-i18n="admin.drive.hint"></span>
+                <input id="cfg-drive-folder" type="text" autocapitalize="none" spellcheck="false" aria-describedby="cfg-drive-folder-example" />
+                <small class="field-example" id="cfg-drive-folder-example" data-i18n="example.folder"></small>
+              </label>
               <p class="muted small" data-i18n="admin.drive.sa.hint"></p>
               <div class="row">
                 <button id="config-save" class="primary" data-i18n="admin.config.save"></button>
@@ -197,7 +215,8 @@
             <p id="privacy-help" class="muted" data-i18n="privacy.help"></p>
             <form id="privacy-form" class="edit-form">
               <label><span data-i18n="privacy.days"></span>
-                <input id="retention-days" type="number" min="0" max="3650" required aria-describedby="privacy-help" />
+                <input id="retention-days" type="number" min="0" max="3650" required aria-describedby="retention-days-example privacy-help" />
+                <small class="field-example" id="retention-days-example" data-i18n="example.days"></small>
               </label>
               <button class="primary" data-i18n="admin.config.save"></button>
               <button id="purge-history" type="button" class="ghost danger" data-i18n="privacy.delete"></button>

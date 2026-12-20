@@ -704,6 +704,20 @@ textarea {
   max-width: 520px;
 }
 
+.field-example, .field-error {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.field-error { color: var(--accent-ink); font-weight: 600; }
+.field-error:empty { display: none; }
+:is(.join-card, .edit-form) [aria-invalid="true"] { border-color: var(--accent); }
+#cfg-domains { font: inherit; font-size: 15px; }
+
 .mail-card { display: grid; gap: 16px; }
 .mail-card h1 { overflow-wrap: anywhere; }
 .mail-card .muted { font-size: 13px; margin: 6px 0 16px; }

@@ -1,3 +1,4 @@
+import { fieldFeedback } from './fieldFeedback';
 import { initI18n, t } from './i18n';
 import './style.css';
 
@@ -34,6 +35,8 @@ async function check() {
   report(status === 200 ? '' : status === 410 ? 'mail.closed' : 'mail.unavailable');
 }
 
+const tokenField = fieldFeedback('mail-token', value => /^[a-f0-9]{64}$/.test(value) ? '' : 'field.token');
+const keyField = fieldFeedback('mail-key', value => /^re_[A-Za-z0-9_-]{18,150}$/.test(value) ? '' : 'mail.invalid');
 initI18n();
 document.addEventListener('openroom:lang', () => report(state));
 window.addEventListener('pagehide', () => { form.reset(); form.hidden = true; });
@@ -41,6 +44,9 @@ window.addEventListener('pageshow', e => { if (e.persisted) void check(); });
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (submit.disabled || form.hidden) return;
+  report('');
+  const invalid = [tokenField, keyField].filter(field => !field.check());
+  if (invalid.length) { invalid[0].input.focus(); return; }
   submit.disabled = true;
   const body = new URLSearchParams({ token: token.value.trim(), key: key.value.trim() });
   form.reset();
@@ -52,7 +58,10 @@ form.addEventListener('submit', async event => {
     200: 'mail.saved', 410: 'mail.closed', 400: 'mail.invalid', 403: 'mail.denied',
     409: 'mail.busy', 422: 'mail.failed',
   };
-  report(messages[status] ?? 'mail.unavailable');
+  if (status === 400 || status === 422 || status === 403) {
+    report('');
+    (status === 403 ? tokenField : keyField).show(messages[status]);
+  } else report(messages[status] ?? 'mail.unavailable');
   if (!form.hidden) token.focus();
 });
 void check();

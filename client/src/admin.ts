@@ -1,3 +1,5 @@
+import { allowedDomain, mailbox, sender } from './adminFields';
+import { fieldFeedback } from './fieldFeedback';
 import { api } from './api';
 import { bindLogout } from './logout';
 import { t, lang, initI18n } from './i18n';
@@ -59,16 +61,51 @@ function updateWizard(): void {
   showError('#setup-error', '');
 }
 
+const splitDomains = (text: string): string[] => text.split(/[,\n]/).map(s => s.trim().toLowerCase()).filter(Boolean);
+function domainError(value: string): string {
+  const list = splitDomains(value);
+  if (!list.length) return 'admin.err.missing.domains';
+  return list.every(allowedDomain) ? '' : 'field.domains';
+}
+const fromError = (value: string) => !value || sender(value) ? '' : 'field.from';
+const emailField = fieldFeedback('setup-email', value => mailbox(value) ? '' : 'field.email');
+const setupDomains = fieldFeedback('setup-domains', domainError);
+const setupFrom = fieldFeedback('setup-from', fromError);
+const cfgDomains = fieldFeedback('cfg-domains', domainError);
+const cfgFrom = fieldFeedback('cfg-from', fromError);
+
+function checkFields(fields: ReturnType<typeof fieldFeedback>[], step?: number): boolean {
+  const invalid = fields.filter(field => !field.check());
+  if (!invalid.length) return true;
+  if (step) { setupStep = step; updateWizard(); }
+  invalid[0].input.focus();
+  return false;
+}
+
+function configError(code: string, wizard: boolean): boolean {
+  const from = wizard ? setupFrom : cfgFrom;
+  const domains = wizard ? setupDomains : cfgDomains;
+  let field;
+  let message;
+  if (code === 'invalid-from-email') {
+    field = from;
+    message = from.input.value.trim() ? 'field.from' : 'field.default';
+  } else if (code === 'invalid-allowed-domains' || code === 'missing-allowed-domains') {
+    field = domains;
+    message = code === 'missing-allowed-domains' ? 'admin.err.missing.domains' : 'field.domains';
+  } else if (wizard && code === 'invalid-admin-email') {
+    field = emailField;
+    message = 'field.email';
+  } else return false;
+  if (wizard) { setupStep = field === from ? 3 : 2; updateWizard(); }
+  field.show(message);
+  field.input.focus();
+  return true;
+}
+
 function wizardNext(): void {
-  if (setupStep === 2) {
-    const email = $<HTMLInputElement>('#setup-email').value.trim().toLowerCase();
-    const domains = $<HTMLInputElement>('#setup-domains').value
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (!email) return showError('#setup-error', t('admin.err.missing.email'));
-    if (domains.length === 0) return showError('#setup-error', t('admin.err.missing.domains'));
-  }
+  if (setupStep === 2 && !checkFields([emailField, setupDomains])) return;
+  if (setupStep === 3 && !checkFields([setupFrom])) return;
   if (setupStep < 4) {
     setupStep++;
     updateWizard();
@@ -102,15 +139,10 @@ async function init(): Promise<void> {
 }
 
 async function setupSubmit(): Promise<void> {
-  const email = $<HTMLInputElement>('#setup-email').value.trim().toLowerCase();
-  const domains = $<HTMLInputElement>('#setup-domains').value
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  const fromEmail = $<HTMLInputElement>('#setup-from').value.trim();
-
-  if (!email) return showError('#setup-error', t('admin.err.missing.email'));
-  if (domains.length === 0) return showError('#setup-error', t('admin.err.missing.domains'));
+  if (!checkFields([emailField, setupDomains], 2) || !checkFields([setupFrom], 3)) return;
+  const email = emailField.input.value.trim().toLowerCase();
+  const domains = splitDomains(setupDomains.input.value);
+  const fromEmail = setupFrom.input.value.trim();
 
   showError('#setup-error', t('admin.err.saving'), false);
   try {
@@ -118,8 +150,11 @@ async function setupSubmit(): Promise<void> {
       method: 'POST',
       body: { adminEmail: email, allowedDomains: domains, fromEmail },
     });
+    if (r.error && configError(r.error, true)) return;
     if (r.error) return showError('#setup-error', t('api.fallback', { code: r.error }));
     showError('#setup-error', '');
+    if (!r.ok) return showError('#setup-error', t('admin.err.unreachable'));
+    $('#claim-reminder').classList.remove('hidden');
     show('login-view');
     $<HTMLInputElement>('#login-email').value = email;
   } catch {
@@ -432,8 +467,10 @@ function renderRooms(rooms: RoomRecord[]): void {
 
 function configEdit(): void {
   const cfg = lastCfg ?? {};
-  $<HTMLInputElement>('#cfg-domains').value = (cfg.allowedDomains ?? []).join(', ');
-  $<HTMLInputElement>('#cfg-from').value = cfg.fromEmail ?? '';
+  cfgDomains.show('');
+  cfgFrom.show('');
+  cfgDomains.input.value = (cfg.allowedDomains ?? []).join(', ');
+  cfgFrom.input.value = cfg.fromEmail ?? '';
   $<HTMLInputElement>('#cfg-drive-folder').value = cfg.driveFolderId ?? '';
   $<HTMLElement>('#drive-status').textContent = '';
   $<HTMLButtonElement>('#drive-disconnect').disabled = !['locked', 'oauth'].includes(cfg.driveMode);
@@ -445,16 +482,11 @@ function configEdit(): void {
 
 async function configSave(): Promise<void> {
   const status = $<HTMLElement>('#config-status');
-  const domains = $<HTMLInputElement>('#cfg-domains').value
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  const fromEmail = $<HTMLInputElement>('#cfg-from').value.trim();
+  status.textContent = '';
+  if (!checkFields([cfgDomains, cfgFrom])) return;
+  const domains = splitDomains(cfgDomains.input.value);
+  const fromEmail = cfgFrom.input.value.trim();
   const driveFolderId = $<HTMLInputElement>('#cfg-drive-folder').value.trim();
-  if (domains.length === 0) {
-    status.textContent = t('admin.err.missing.domains');
-    return;
-  }
   try {
     const r = await api<{ ok?: boolean; error?: string }>('/api/admin/config', {
       method: 'PUT',
@@ -464,6 +496,7 @@ async function configSave(): Promise<void> {
         driveFolderId,
       },
     });
+    if (r.error && configError(r.error, false)) return;
     if (r.error) {
       status.textContent = t('api.fallback', { code: r.error });
       return;
