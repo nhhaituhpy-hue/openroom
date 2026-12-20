@@ -66,7 +66,7 @@ export interface MeetingRecord {
     elapsed: number;
     since: number | null;
     round: number;
-    pause: { at: number; until: number | null } | null;
+    pause: { at: number; until: number | null; reason?: string } | null;
     history: { start: number; end: number }[];
   };
 }

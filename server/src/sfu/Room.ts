@@ -30,6 +30,7 @@ export class Room extends EventEmitter {
   private audioLevelObserver!: mediasoup.types.AudioLevelObserver;
 
   private readonly peers = new Map<string, Peer>();
+  private readonly startingScreens = new WeakSet<Peer>();
   private readonly producerPeer = new Map<string, string>(); // producerId -> peerId
   private readonly speakerHold = new Map<string, number>(); // peerId -> activeUntil(ms)
   private dominantSpeakerId: string | null = null;
@@ -40,6 +41,13 @@ export class Room extends EventEmitter {
   // Next camera in line. People on stage do not receive their own camera, so
   // they get this one instead and see as many faces as everyone else.
   private stageBench: Peer | null = null;
+
+  // Reuse the last shared selection when just one host changes pages. Do not
+  // run speaker selection or touch any other viewer on a gallery request.
+  private selection?: { audio: Peer[]; video: Peer[]; screens: Peer[]; bench: Peer | null };
+
+  // A page can change while transport.consume() is still in flight.
+  private readonly hostTargets = new WeakMap<Peer, Map<string, mediasoup.types.Producer>>();
 
   private closed = false;
   private idleTimer?: NodeJS.Timeout;
@@ -186,8 +194,26 @@ export class Room extends EventEmitter {
       peer.sendTransport?.id === transportId ? peer.sendTransport : null;
     if (!transport) throw new Error('send transport not found');
 
-    const producer = await transport.produce({ kind, rtpParameters, appData });
-    if (peer.closed || !peer.canSpeak || transport !== peer.sendTransport || transport.closed) {
+    if (!peer.mayPublish(kind, appData)) throw new Error('not-authorized');
+    const speakEpoch = peer.speakEpoch;
+    const guestScreen = peer.role === 'guest' && appData.mediaType === 'screen';
+    if (guestScreen && this.startingScreens.has(peer)) throw new Error('not-authorized');
+    if (guestScreen) this.startingScreens.add(peer);
+    let producer: mediasoup.types.Producer;
+    try {
+      producer = await transport.produce({ kind, rtpParameters, appData });
+    } catch (err) {
+      if (guestScreen && peer.shareId === appData.shareId) {
+        peer.clearShare();
+        this.emit('peer:updated', peer);
+      }
+      throw err;
+    } finally {
+      if (guestScreen) this.startingScreens.delete(peer);
+    }
+    // A revoke/regrant, competing screen, or break may win while the worker runs.
+    if (speakEpoch !== peer.speakEpoch || !peer.mayPublish(kind, appData) ||
+        transport !== peer.sendTransport || transport.closed) {
       producer.close();
       throw new Error('send cancelled');
     }
@@ -203,7 +229,9 @@ export class Room extends EventEmitter {
     producer.observer.on('pause', () => this.scheduleRecompute());
     producer.observer.on('resume', () => this.scheduleRecompute());
 
-    producer.on('@close', () => {
+    // Includes transport closure as well as explicit producer.close().
+    producer.observer.on('close', () => {
+      if (guestScreen) peer.clearShare();
       peer.producers.delete(producer.id);
       this.producerPeer.delete(producer.id);
       if (kind === 'audio') {
@@ -383,9 +411,29 @@ export class Room extends EventEmitter {
     }
 
     const bench = config.forwardPolicy === 'all' ? null : this.stageBench;
+    this.selection = { audio: audioList, video: videoList, screens: screenList, bench };
     for (const peer of this.peers.values()) {
       void this.applyForwardingForPeer(peer, audioList, videoList, screenList, bench);
     }
+  }
+
+  setGallery(peer: Peer, ids: unknown): boolean {
+    if (this.closed || peer.closed || peer.role !== 'host' || this.peers.get(peer.id) !== peer) return false;
+    if (ids !== null) {
+      if (!Array.isArray(ids) || ids.length > config.activeSpeakerVideoCount ||
+          new Set(ids).size !== ids.length) return false;
+      for (const id of ids) {
+        const guest = typeof id === 'string' ? this.peers.get(id) : undefined;
+        if (!guest || guest.closed || guest.role !== 'guest') return false;
+      }
+    }
+    const prior = peer.gallery;
+    if (prior === null && ids === null) return true;
+    if (prior && ids && prior.length === ids.length && prior.every((id, i) => id === ids[i])) return true;
+    peer.gallery = ids === null ? null : [...ids];
+    const plan = this.selection;
+    if (plan) void this.applyForwardingForPeer(peer, plan.audio, plan.video, plan.screens, plan.bench);
+    return true;
   }
 
   private async applyForwardingForPeer(
@@ -403,6 +451,11 @@ export class Room extends EventEmitter {
       if (sp.id === peer.id) continue;
       const p = sp.audioProducer;
       if (p && !p.closed && !p.paused) desired.set(p.id, p);
+    }
+    if (peer.gallery) {
+      videoList = peer.gallery.map(id => this.peers.get(id)).filter((p): p is Peer =>
+        !!p && !p.closed && p.role === 'guest' && p.canSpeak && !p.videoProducer?.paused);
+      bench = null;
     }
     let onStage = false;
     for (const vp of videoList) {
@@ -422,6 +475,8 @@ export class Room extends EventEmitter {
       const p = sp.screenProducer;
       if (p && !p.closed) desired.set(p.id, p);
     }
+
+    if (peer.role === 'host') this.hostTargets.set(peer, desired);
 
     // Close consumers that are no longer desired.
     for (const [consumerId, consumer] of [...peer.consumers]) {
@@ -443,12 +498,14 @@ export class Room extends EventEmitter {
       if (existing) continue;
       try {
         if (receiver.closed) return;
+        if (peer.role === 'host' && !this.hostTargets.get(peer)?.has(producerId)) continue;
         const consumer = await receiver.consume({
           producerId,
           rtpCapabilities: peer.rtpCapabilities,
           paused: false,
         });
         if (receiver !== peer.recvTransport || receiver.closed || producer.closed ||
+            (peer.role === 'host' && !this.hostTargets.get(peer)?.has(producerId)) ||
             [...peer.consumers.values()].some(c => c.producerId === producerId)) {
           consumer.close();
           continue;

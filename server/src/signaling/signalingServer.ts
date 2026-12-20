@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type http from 'node:http';
 import { Server } from 'socket.io';
 import type * as mediasoup from 'mediasoup';
@@ -12,7 +13,7 @@ import { WaitingRoom } from './WaitingRoom.js';
 import { activeInvite, inviteEvents } from '../invites.js';
 import { sameOrigin, sessionCookie } from '../browserSession.js';
 import { validateSession, watchSession } from '../auth.js';
-import { logMeetingEvent, touchMeetingPeak, status, pause, resume, stop } from '../sessions.js';
+import { logMeetingEvent, touchMeetingPeak, memberStatus, pause, resume, stop } from '../sessions.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
 const ROOM_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -227,9 +228,9 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         room.addPeer(peer);
         if (liveSession) unwatch = watchSession(liveSession, endSession);
         socket.join(targetRoomId!);
-        const firstHost = role === 'host' && !status(targetRoomId!).since;
+        const firstHost = role === 'host' && !memberStatus(targetRoomId!).since;
         logMeetingEvent(targetRoomId!, 'joined', displayName, role);
-        if (firstHost) socket.to(targetRoomId!).emit('meeting:state',status(targetRoomId!));
+        if (firstHost) socket.to(targetRoomId!).emit('meeting:state',memberStatus(targetRoomId!));
         touchMeetingPeak(targetRoomId!, room.peerCount);
 
         ack?.({
@@ -242,7 +243,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           canSpeak: peer.canSpeak,
           peers: room.listPeers().map((p) => p.publicInfo()),
           ...room.speakerState,
-          clock: status(targetRoomId!),
+          clock: memberStatus(targetRoomId!),
           recording: recorders.has(targetRoomId!),
           routerRtpCapabilities: room.router.rtpCapabilities,
           forwardPolicy: config.forwardPolicy,
@@ -283,16 +284,20 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         const room = sfu.getRoom(roomId);
         if (!room || room.getPeer(peer.id) !== peer) return ackErr(ack,'not-joined');
         try {
-          if (action === 'pause') pause(roomId,data?.until ?? null);
+          if (action === 'pause') pause(roomId, data?.until ?? null, data?.reason);
           else resume(roomId);
         } catch (err) {
           return ackErr(ack, (err as NodeJS.ErrnoException).code ? 'save-failed' : 'invalid-break');
         }
         if (action === 'pause') {
           if (recorders.delete(roomId)) io.to(roomId).emit('recording:state', false);
-          for (const p of room.listPeers()) p.releaseMedia();
+          for (const p of room.listPeers()) {
+            const hadRequest = !!p.shareId;
+            p.releaseMedia();
+            if (hadRequest) announce(p);
+          }
         }
-        const clock = status(roomId);
+        const clock = memberStatus(roomId);
         io.to(roomId).emit('meeting:state',clock);
         ack?.({ok:true,clock});
       });
@@ -353,12 +358,12 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     socket.on('produce', async (data: any, ack: Ack) => {
       if (!peer || !roomId) return ackErr(ack, 'not-joined');
       if (onBreak()) return ackErr(ack, 'on-break');
-      // Guests may only produce after being approved to speak.
-      if (peer.role === 'guest' && !peer.canSpeak) return ackErr(ack, 'not-authorized');
+      if (!peer.canSpeak) return ackErr(ack, 'not-authorized');
       const room = sfu.getRoom(roomId);
       if (!room) return ackErr(ack, 'room-not-found');
       const kind = data?.kind;
       if (kind !== 'audio' && kind !== 'video') return ackErr(ack, 'invalid-kind');
+      if (!peer.mayPublish(kind, data?.appData ?? {})) return ackErr(ack, 'not-authorized');
       try {
         const producer = await room.produce(
           peer,
@@ -403,6 +408,16 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (!peer) return;
       const producer = peer.producers.get(data?.producerId);
       if (producer) producer.close();
+    });
+
+    socket.on('gallery:set', (data: { peerIds?: unknown } | null, ack: Ack) => {
+      const room = roomId && sfu.getRoom(roomId);
+      if (!room || peer?.role !== 'host' || !session?.active() || room.getPeer(socket.id) !== peer) {
+        return ackErr(ack, 'forbidden');
+      }
+      if (onBreak()) return ackErr(ack, 'on-break');
+      if (!room.setGallery(peer, data?.peerIds)) return ackErr(ack, 'invalid-gallery');
+      ack?.({ ok: true });
     });
 
     socket.on('setPreferredLayers', async (data: any) => {
@@ -476,12 +491,10 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       logger.info(`[room:${roomId}] ${peer.displayName} approved ${target.displayName} to speak`);
     });
 
-    socket.on('revoke-speak', (data: any) => {
-      if (!peer || !roomId) return;
-      if (peer.role !== 'host') return;
-      const room = sfu.getRoom(roomId);
-      const target = room?.getPeer(String(data?.peerId ?? ''));
-      if (!target) return;
+    const finishSpeaking = (target: Peer, voluntary: boolean): void => {
+      if (target.role !== 'guest' || !target.canSpeak) return;
+      target.speakEpoch++;
+      target.clearShare();
       target.canSpeak = false;
       target.handRaised = false;
       target.handRaisedAt = 0;
@@ -492,9 +505,61 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           /* noop */
         }
       }
-      io.to(target.id).emit('speak-revoked', {});
+      io.to(target.id).emit('speak-revoked', { voluntary });
       announce(target);
-      logger.info(`[room:${roomId}] ${peer.displayName} revoked ${target.displayName}'s mic`);
+    };
+
+    socket.on('finish-speaking', () => {
+      if (peer && roomId) finishSpeaking(peer, true);
+    });
+
+    socket.on('revoke-speak', (data: any) => {
+      if (peer?.role !== 'host' || !roomId) return;
+      const target = sfu.getRoom(roomId)?.getPeer(String(data?.peerId ?? ''));
+      if (target) finishSpeaking(target, false);
+    });
+
+    // Speaking enables mic/camera only. Each share requires a fresh host decision.
+    socket.on('request-share', () => {
+      if (!roomId || peer?.role !== 'guest' || !peer.canSpeak || peer.shareId || onBreak()) return;
+      peer.shareId = randomUUID();
+      announce(peer);
+    });
+
+    socket.on('approve-share', (data: any) => {
+      if (!roomId || peer?.role !== 'host' || onBreak()) return;
+      const target = sfu.getRoom(roomId)?.getPeer(data?.peerId);
+      if (target?.role !== 'guest' || !target.canSpeak || !target.shareId ||
+          target.shareId !== data?.shareId || target.shareApproved) return;
+      target.shareApproved = true;
+      announce(target);
+    });
+
+    // Guest withdrawal, host decline and host stop all invalidate the same request.
+    socket.on('stop-share', (data: any) => {
+      if (!peer || !roomId) return;
+      const target = peer.role === 'host' ? sfu.getRoom(roomId)?.getPeer(data?.peerId) : peer;
+      if (target?.role !== 'guest' || !target.shareId || target.shareId !== data?.shareId) return;
+      if (peer.role === 'host') io.to(target.id).emit('share-revoked', { approved: target.shareApproved });
+      target.clearShare();
+      target.screenProducer?.close();
+      announce(target);
+    });
+
+    // End this guest connection, not the meeting or the shared invitation.
+    socket.on('participant:remove', (data: unknown, ack: Ack) => {
+      const room = roomId && sfu.getRoom(roomId);
+      if (!room || peer?.role !== 'host' || !session?.active() || room.getPeer(socket.id) !== peer) {
+        return ackErr(ack, 'forbidden');
+      }
+      const id = data && typeof data === 'object' && 'peerId' in data ? data.peerId : null;
+      const target = typeof id === 'string' ? room.getPeer(id) : undefined;
+      if (target?.role !== 'guest' || target.closed) return ackErr(ack, 'not-guest');
+      const guest = io.of('/').sockets.get(target.id);
+      if (!guest?.connected || !guest.rooms.has(room.id)) return ackErr(ack, 'not-guest');
+      guest.emit('participant:removed');
+      guest.disconnect(true); // onLeave closes transports and broadcasts peerLeft
+      ack?.({ ok: true });
     });
 
     socket.on('chat', (data: any) => {
@@ -521,7 +586,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         room?.removePeer(peer.id);
         void socket.leave(roomId);
         if (peer.role === 'host' && room && !room.listPeers().some(p => p.role === 'host')) {
-          try { stop(roomId); io.to(roomId).emit('meeting:state',status(roomId)); }
+          try { stop(roomId); io.to(roomId).emit('meeting:state',memberStatus(roomId)); }
           catch (e) { logger.error('Clock stop failed', e); }
         }
         io.to(roomId).emit('peerLeft', peer.id);

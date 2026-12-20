@@ -1,3 +1,4 @@
+import { copyCode } from './invite-copy';
 import { initAdminRoom } from './admin-room';
 import { initApiKeys } from './api-keys';
 import { renderMailSettings } from './mail-settings';
@@ -436,6 +437,7 @@ async function downloadRecording(id: string): Promise<void> {
 
 function renderRooms(rooms: RoomRecord[]): void {
   const el = $<HTMLDivElement>('#dash-rooms');
+  $('#dash-copy-result').textContent = '';
   if (rooms.length === 0) {
     el.innerHTML = `<div class="empty-hint">${t('admin.empty')}</div>`;
     return;
@@ -459,10 +461,11 @@ function renderRooms(rooms: RoomRecord[]): void {
       </div>`;
     })
     .join('');
-  el.querySelectorAll('[data-copy]').forEach((b) =>
-    b.addEventListener('click', () => {
-      const code = (b as HTMLElement).dataset.copy!;
-      void navigator.clipboard?.writeText(`${location.origin}/?invite=${code}`);
+  el.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const code = b.dataset.copy!;
+      const copied = await copyCode(code, navigator.clipboard);
+      if (b.isConnected) $('#dash-copy-result').textContent = t(copied ? 'invite.copied' : 'invite.copyFailed');
     }),
   );
   el.querySelectorAll('[data-close]').forEach((b) =>

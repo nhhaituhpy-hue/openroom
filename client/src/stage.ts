@@ -138,3 +138,15 @@ export function fold(s: string): string {
 export function layerFor(width: number): number {
   return width >= 640 ? 2 : width >= 300 ? 1 : 0;
 }
+
+/** Map insertion order is admission order and is unchanged by peer updates. */
+export function galleryPage<T extends { role: 'host' | 'guest' }>(
+  peers: Iterable<T>, index: number, budget: number, width = 0,
+) {
+  budget = Math.max(1, Math.min(Math.floor(budget), gridCapacity(width)));
+  const all = [...peers].filter(p => p.role === 'guest');
+  const pages = Math.max(1, Math.ceil(all.length / budget));
+  index = Math.max(0, Math.min(index, pages - 1));
+  const start = index * budget;
+  return { index, pages, guests: all.slice(start, start + budget) };
+}
