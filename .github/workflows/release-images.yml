@@ -1,0 +1,131 @@
+name: Signed images
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish both images for this protected release tag
+        type: boolean
+        required: true
+        default: false
+
+permissions: {}
+concurrency:
+  group: signed-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: >-
+      github.repository == 'nhhaituhpy-hue/openroom' && inputs.publish &&
+      github.ref_type == 'tag' && github.ref_protected &&
+      vars.OPENROOM_PUBLISH_IMAGES == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require the reviewed commit on main
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Validate release tag and source inventories
+        id: release
+        run: |
+          version=$(printf %s "$GITHUB_REF" | node .github/scripts/validate-release.mjs tag)
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          node --test .github/scripts/release.test.mjs
+          mkdir inventories
+          for package in server client loadtest; do
+            file="inventories/$package.spdx.json"
+            (cd "$package" && npm sbom --offline --package-lock-only --sbom-format=spdx) > "$file"
+            node .github/scripts/validate-release.mjs spdx < "$file"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: source-sboms-${{ github.sha }}-${{ github.run_attempt }}
+          path: inventories/*.spdx.json
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: validate
+    environment: image-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [client, server]
+    env:
+      IMAGE: ghcr.io/nhhaituhpy-hue/openroom-${{ matrix.component }}
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
+    steps:
+      - name: Require explicit environment configuration
+        env:
+          ENABLED: ${{ vars.OPENROOM_IMAGE_ENV_READY }}
+        run: test "$ENABLED" = true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          version: v0.39.1
+          driver-opts: image=moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          buildkitd-flags: --debug=false
+          cache-binary: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: build
+        with:
+          context: ./${{ matrix.component }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ needs.validate.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/nhhaituhpy-hue/openroom
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: mode=min
+          sbom: generator=docker/buildkit-syft-scanner@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
+      - name: Check attached inventory, sign and verify the exact index
+        shell: bash
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          printf %s "$DIGEST" | node .github/scripts/validate-release.mjs digest
+          target="$IMAGE@$DIGEST"
+          docker buildx imagetools inspect "$target" --format '{{ json .SBOM.SPDX }}' > image.spdx.json
+          node .github/scripts/validate-release.mjs spdx < image.spdx.json
+          cosign sign --yes "$target"
+          cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "https://github.com/$GITHUB_WORKFLOW_REF" \
+            --certificate-github-workflow-sha "$GITHUB_SHA" "$target"
+          printf 'Verified %s at commit %s\n' "$target" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-sbom-${{ matrix.component }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: image.spdx.json
+          if-no-files-found: error
+          retention-days: 30

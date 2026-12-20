@@ -6,6 +6,8 @@ Use [GitHub private vulnerability reporting](https://github.com/nhhaituhpy-hue/o
 
 Security fixes target `main`. There are no maintained backport branches or guaranteed response times. The maintainer will assess the report privately and coordinate disclosure with the reporter. For ordinary configuration questions, see [support](SUPPORT.md).
 
+[Release checks, image verification and pending independent review / Kiểm tra phát hành, xác minh ảnh và tình trạng đánh giá độc lập](docs/release-security.md)
+
 ## Operator checklist
 
 - Restrict first setup to the administrator. The first valid setup request initializes the instance. Do not expose an unconfigured server.

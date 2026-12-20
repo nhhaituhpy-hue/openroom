@@ -55,4 +55,5 @@ Mặc định, mỗi người nhận tối đa ba nguồn tiếng và sáu camer
 
 - [Hướng dẫn buổi học đầu tiên](docs/getting-started.md) · [Phân quyền](docs/auth.md) · [Phòng học nhiều ngày](docs/long-sessions.md)
 - [Ghi hình](docs/recording.md) · [Khắc phục sự cố](SUPPORT.md) · [Báo lỗi bảo mật riêng tư](SECURITY.md)
+- [Xác minh ảnh Docker, xem SBOM và tình trạng đánh giá](docs/release-security.md#tiếng-việt)
 - [Giấy phép MIT](LICENSE) · [Ưu tiên phát triển](ROADMAP.md#vi) · [Lịch sử thay đổi](CHANGELOG.md)

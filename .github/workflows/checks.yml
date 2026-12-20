@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
+      - name: Check release inputs and offline SPDX generation
+        run: node --test .github/scripts/release.test.mjs
       - name: Validate standalone demo and deployment configuration
         run: |
           docker compose -f compose.demo.yaml config --quiet
@@ -42,7 +44,8 @@ jobs:
       - name: Exercise host and guest signaling on a disposable server
         run: |
           npm ci --prefix loadtest
-          export DATA_DIR="$(mktemp -d)" HOST=127.0.0.1 PORT=3000 ANNOUNCED_IP=127.0.0.1 LOG_OTP=1 MEDIA_WORKERS=1
+          DATA_DIR=$(mktemp -d)
+          export DATA_DIR HOST=127.0.0.1 PORT=3000 ANNOUNCED_IP=127.0.0.1 LOG_OTP=1 MEDIA_WORKERS=1
           node server/dist/index.js >"$DATA_DIR/server.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
