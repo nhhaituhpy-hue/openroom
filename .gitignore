@@ -13,7 +13,7 @@ npm-debug.log*
 .env
 .env.local
 
-# Runtime state (admin config, sessions, OTP, room records)
+# Runtime state (preferences, room history, recordings and optional Drive vault)
 data/
 
 # OS / editor
