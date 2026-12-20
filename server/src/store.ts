@@ -42,6 +42,7 @@ export interface OtpRecord {
 }
 
 export interface RoomRecord {
+  e2ee?: string; // Public key commitment only; never the room key.
   roomId: string;
   inviteCode: string;
   hostEmail: string;
