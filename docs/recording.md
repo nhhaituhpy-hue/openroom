@@ -2,6 +2,8 @@
 
 ## Record a session
 
+[Protected meetings](e2ee.md) disable the built-in recorder and therefore its automatic upload and Drive export. For normal meetings, enabling Drive sends copies outside your infrastructure to Google under its terms.
+
 Ask for consent first. In a browser that supports MediaRecorder with WebM, a host can select **Record**, then **Stop**. Keep the tab open until saving finishes. A break, disconnect or departure ends recording. After a break, restart it explicitly.
 
 The host browser composites available video and mixes its microphone with the remote audio tracks it receives. This is not a separate capture of every participant. The recorder prefers VP8 and Opus. It makes independently playable, numbered WebM parts at roughly two minutes or 12 MiB, whichever comes first. Browser scheduling can change the exact boundaries.
