@@ -19,6 +19,12 @@ export function shiftMonth(date: Date, offset: number): Date {
   return new Date(date.getFullYear(), date.getMonth() + offset, 1);
 }
 
+// Anchor the whole strip to local Monday, even when the chosen day is Sunday.
+export function weekDays(date: Date): Date[] {
+  const monday = shiftDay(date, -((date.getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, index) => shiftDay(monday, index));
+}
+
 export function monthDays(date: Date): Date[] {
   const start = shiftMonth(date, 0);
   const length = shiftDay(shiftMonth(date, 1), -1).getDate();

@@ -2,15 +2,15 @@ import './style.css';
 import './agenda.css';
 import { lang } from './i18n';
 import { icon } from './icons';
-import { dayKey, endOf, inMonth, monthDays, onDay, parseDay, shiftDay, shiftMonth, statusAt,
+import { dayKey, endOf, inMonth, monthDays, onDay, parseDay, shiftDay, shiftMonth, statusAt, weekDays,
   type CalendarRoom, type Session } from './agenda-model';
 
 const labels = {
   calendar: ['Class and meeting calendar', 'Lịch học và họp'], schedule: ['Public schedule', 'Lịch công khai'],
-  admin: ['Admin', 'Quản trị'], local: ['Local time', 'Giờ địa phương'], today: ['Today', 'Hôm nay'],
+  local: ['Local time', 'Giờ địa phương'], today: ['Today', 'Hôm nay'],
   selected: ['Selected', 'Đã chọn'], day: ['Day', 'Ngày'], month: ['Month', 'Tháng'], back: ['Back to month', 'Trở về tháng'],
   prevMonth: ['Previous month', 'Tháng trước'], nextMonth: ['Next month', 'Tháng sau'],
-  prevDay: ['Previous day', 'Ngày trước'], nextDay: ['Next day', 'Ngày sau'],
+  prevWeek: ['Previous week', 'Tuần trước'], nextWeek: ['Next week', 'Tuần sau'],
   create: ['Schedule a session', 'Lên lịch'], edit: ['Edit', 'Chỉnh sửa'],
   live: ['Live now', 'Đang diễn ra'], upcoming: ['Upcoming', 'Sắp tới'], ended: ['Ended', 'Đã kết thúc'],
   important: ['Important', 'Quan trọng'], public: ['Public', 'Công khai'], private: ['Private', 'Riêng tư'],
@@ -57,7 +57,7 @@ export function selection(page: Page, now: number) {
   const today = shiftDay(new Date(now), 0);
   const date = day ?? month ?? today;
   const isMonth = !day && (!!month || page === 'calendar');
-  const days = isMonth ? monthDays(date) : Array.from({ length: 7 }, (_, i) => shiftDay(date, i - 3));
+  const days = isMonth ? monthDays(date) : weekDays(date);
   return { date, today, isMonth, page, days };
 }
 type View = ReturnType<typeof selection>;
@@ -77,7 +77,6 @@ export function heading(view: View) {
   const tools = get('#tools');
   tools.replaceChildren();
   if (admin) {
-    get('#back').textContent = tr('admin');
     if (!isMonth) {
       const back = link(monthUrl(page, date), tr('back'), 'ghost', 'calendar');
       back.id = 'month-view';
@@ -94,11 +93,11 @@ export function heading(view: View) {
     (isMonth ? month : day).setAttribute('aria-current', 'page');
     tools.append(day, month);
   }
-  const step = (n: number) => isMonth ? monthUrl(page, shiftMonth(date, n)) : dayUrl(page, shiftDay(date, n));
+  const step = (n: number) => isMonth ? monthUrl(page, shiftMonth(date, n)) : dayUrl(page, shiftDay(date, n * 7));
   const current = link(isMonth ? monthUrl(page, today) : admin ? dayUrl(page, today) : '/schedule', tr('today'));
   current.id = 'today';
-  get('nav').replaceChildren(arrow(step(-1), tr(isMonth ? 'prevMonth' : 'prevDay'), 'previous'),
-    current, arrow(step(1), tr(isMonth ? 'nextMonth' : 'nextDay'), 'next'));
+  get('nav').replaceChildren(arrow(step(-1), tr(isMonth ? 'prevMonth' : 'prevWeek'), 'previous'),
+    current, arrow(step(1), tr(isMonth ? 'nextMonth' : 'nextWeek'), 'next'));
   get('#retry').textContent = tr('retry');
 }
 
@@ -110,9 +109,9 @@ function dayCount(count: number) {
 function dates(view: View, events: Session[], ready: boolean, now: number) {
   const { date, page, isMonth, today } = view;
   const root = get('#dates');
-  if (page === 'calendar' && !isMonth) return;
   const { days } = view;
   const first = days[0];
+  const crossesMonth = !isMonth && first.getMonth() !== days[6].getMonth();
   const key = `${lang()}-${isMonth}-${dayKey(first)}`;
   if (root.dataset.key !== key) {
     root.dataset.key = key;
@@ -120,7 +119,8 @@ function dates(view: View, events: Session[], ready: boolean, now: number) {
     const offset = isMonth ? (first.getDay() + 6) % 7 : 0;
     const cells: HTMLElement[] = [];
     for (let i = 0; i < 7; i++) {
-      const weekday = shiftDay(first, i - offset).toLocaleDateString(locale(), { weekday: 'short' });
+      const weekday = lang() === 'vi' ? ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'][i]
+        : shiftDay(first, i - offset).toLocaleDateString(locale(), { weekday: 'short' });
       cells.push(node('span', 'weekday', weekday));
     }
     for (let i = 0; i < offset; i++) cells.push(node('span', 'pad'));
@@ -151,7 +151,12 @@ function dates(view: View, events: Session[], ready: boolean, now: number) {
     cell.classList.toggle('selected', selected);
     cell.classList.toggle('live-day', !!live && page === 'schedule');
     const line = node('span', 'date-line');
-    line.append(node('span', 'date-number', String(day.getDate())));
+    const number = node('span', 'date-number', String(day.getDate()));
+    if (crossesMonth) {
+      const month = day.toLocaleDateString(locale(), { month: 'short' });
+      number.append(node('small', 'week-month', lang() === 'vi' ? `/${day.getMonth() + 1}` : ` ${month}`));
+    }
+    line.append(number);
     if (items.length) line.append(node('span', 'day-count', String(items.length)));
     cell.replaceChildren(line);
     if (isMonth) for (const item of preview) {

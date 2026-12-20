@@ -1,6 +1,6 @@
 # OpenRoom
 
-[English](README.md) · [Trang giới thiệu](https://nhhaituhpy-hue.github.io/openroom/?lang=vi) · [Cài trong 5 phút](docs/install.vi.md) · [Kết nối AI Agent](docs/mcp.vi.md) · [Lộ trình](ROADMAP.md#vi) · [Đóng góp](CONTRIBUTING.md)
+[English](README.md) · [Trang giới thiệu](https://nhhaituhpy-hue.github.io/openroom/?lang=vi) · [Cài trong 5 phút](docs/install.vi.md) · [Lịch học và họp](#lịch-học-và-họp) · [Kết nối AI Agent](docs/mcp.vi.md) · [Lộ trình](ROADMAP.md#vi) · [Đóng góp](CONTRIBUTING.md)
 
 OpenRoom là phần mềm họp và dạy học trực tuyến mã nguồn mở (MIT) chạy trên máy chủ của bạn. Tạo phòng ngay trong trang quản trị hoặc nhờ AI Agent lên lịch qua MCP. Học viên mở liên kết hoặc quét mã QR, nhập tên và chờ duyệt nếu phòng chờ đang bật. Không cần tài khoản học viên.
 
@@ -37,7 +37,27 @@ Nhấn `Ctrl+C` để dừng và giữ nguyên `./data` cho lần đăng nhập 
 
 ## Lịch học và họp
 
-Trong trang quản trị, mở **Lịch tháng** (`/calendar`) rồi chọn một ngày để xem chi tiết, tạo hoặc sửa buổi. **Lịch công khai** (`/schedule`) hiển thị theo ngày hoặc tháng, theo giờ địa phương của người xem. Chỉ những buổi được bật công khai mới xuất hiện. Khách vẫn cần lời mời riêng để vào phòng. [Cách quản lý lịch và quyền riêng tư](docs/schedule.md#vi)
+### Lịch tháng cho quản trị viên · `/calendar`
+
+Vào **Quản trị → Lịch tháng**. Mỗi ô ngày có lịch cho biết số buổi và tên rút gọn. Dùng hai mũi tên để chuyển tháng hoặc chọn **Hôm nay** để quay về tháng hiện tại. Bấm vào một ngày để xem đủ các buổi, chỉnh sửa lịch hoặc chọn **Lên lịch** với ngày đã điền sẵn.
+
+Ở chế độ ngày, cả hai lịch đều hiển thị trọn tuần **Thứ Hai → Chủ nhật**. Chọn ngày để xem các buổi bên dưới. Hai mũi tên chuyển tuần và giữ nguyên thứ đang chọn, kể cả khi tuần nằm giữa hai tháng.
+
+### Lịch công khai cho người tham dự · `/schedule`
+
+**Mọi buổi đều riêng tư theo mặc định.** Khi tạo hoặc sửa buổi, nhập **Đối tượng tham dự**, chọn **Đánh dấu quan trọng** nếu cần, rồi bật **Hiển thị trên lịch công khai** và lưu. Bỏ chọn và lưu lại để gỡ lịch mà không hủy phòng.
+
+Ví dụ lúc 09:15, hai buổi cùng bắt đầu lúc 09:00 nhưng dành cho hai nhóm khác nhau:
+
+| Giờ địa phương | Buổi | Đối tượng | Trạng thái theo lịch |
+| --- | --- | --- | --- |
+| 09:00–09:45 | **Vật lý 10 · Quan trọng** | Học viên lớp A | Đang diễn ra |
+| 09:00–09:30 | Họp đầu học kỳ | Phụ huynh | Đang diễn ra |
+| 10:00–10:30 | Hướng dẫn nhập học | Học viên mới | Sắp tới |
+
+Chia sẻ đường dẫn `/schedule` trên máy chủ của bạn. Khách không cần đăng nhập để xem lịch ngày hoặc tháng. Trạng thái **Sắp tới → Đang diễn ra → Đã kết thúc** tự cập nhật theo giờ bắt đầu và kết thúc dự kiến, không theo số người đang ở trong phòng.
+
+**Xem lịch không đồng nghĩa với được vào phòng.** Bảng không hiển thị ghi chú nội bộ, email người tham dự, mã mời, liên kết mời hay mã QR. Chỉ dùng tên nhóm trong phần công khai và gửi lời mời riêng cho khách. [Hướng dẫn quản lý lịch](docs/schedule.md#vi) · [Xem ví dụ trên trang giới thiệu](https://nhhaituhpy-hue.github.io/openroom/?lang=vi#schedule)
 
 ## Kết nối AI Agent qua MCP
 
@@ -51,7 +71,7 @@ Trong **Cài đặt → Khóa API → Tạo khóa API**, đặt tên và hạn d
 | `rooms:write` | `rooms_create`, `rooms_reschedule`, `rooms_cancel` — tạo, đổi lịch và hủy buổi |
 | `invites:write` | `invites_get`, `invites_rotate` — lấy hoặc đổi mã mời, liên kết khách và ảnh QR PNG |
 
-Để đăng buổi mới lên lịch công khai, cấp thêm `schedule:publish` cùng `rooms:write` và đặt `publicSchedule: true`.
+Để công khai buổi mới qua `rooms_create`, cần cả `rooms:write` và `schedule:publish`. Truyền `scheduledAt` kèm múi giờ và đặt `publicSchedule: true`. Dùng `audience` cho tên nhóm, `important` cho nhãn quan trọng; `description` vẫn là ghi chú nội bộ. Khóa cũ không tự có quyền công khai.
 
 Khóa chỉ hiện một lần. Lưu vào trình quản lý bí mật của ứng dụng, không dán vào hội thoại. Bạn có thể xem lần dùng cuối, thay hoặc thu hồi khóa. Quyền áp dụng cho tất cả phòng thường của tài khoản quản trị, không bao gồm phòng mã hóa đầu cuối, quản lý khóa hay cấu hình hệ thống.
 

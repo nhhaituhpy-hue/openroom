@@ -64,10 +64,10 @@ test('public guide requests one local month anonymously and drops unrelated fiel
 });
 
 test('a day guide requests its whole date strip across local month boundaries', async () => {
-  const first = model.parseDay('2026-03-29');
-  const days = Array.from({ length: 7 }, (_, i) => model.shiftDay(first, i));
+  const first = model.parseDay('2026-03-30');
+  const days = model.weekDays(model.parseDay('2026-04-01'));
   await model.fetchSchedule(days, new AbortController().signal, async url => {
-    assert.equal(url, `/api/schedule?from=${+first}&to=${+model.parseDay('2026-04-05')}`);
+    assert.equal(url, `/api/schedule?from=${+first}&to=${+model.parseDay('2026-04-06')}`);
     return Response.json({ now: +first, events: [] });
   });
 });
@@ -79,4 +79,18 @@ test('monthly guide lists every overlapping event once with both boundaries date
     scheduledAt: +april + delta, name: `Session ${i}`, durationMinutes: 90,
   }));
   assert.deepEqual(model.inMonth(events,april).map(e => e.name),events.slice(0,-1).map(e => e.name));
+});
+
+test('day navigation always shows the same Monday through Sunday, including DST and year boundaries', () => {
+  const { weekDays, parseDay, dayKey, shiftDay } = model;
+  const week = ['2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03'];
+  for (const day of week) assert.deepEqual(weekDays(parseDay(day)).map(dayKey), week);
+  for (const sunday of ['2026-03-08', '2026-11-01']) {
+    const days = weekDays(parseDay(sunday));
+    assert.equal(days[0].getDay(), 1);
+    assert.equal(dayKey(days.at(-1)), sunday);
+    const next = weekDays(shiftDay(parseDay(sunday), 7));
+    assert.equal(+next[0], +shiftDay(days[6], 1));
+    assert.equal(+next[0] - +days[0], (sunday === '2026-03-08' ? 167 : 169) * 3600000);
+  }
 });

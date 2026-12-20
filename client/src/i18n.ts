@@ -3,11 +3,13 @@
 // can switch at any time (persisted in localStorage).
 
 import { icon } from './icons';
+import { initPageBack } from './page-back';
 
 export type Lang = 'en' | 'vi';
 
 const MESSAGES: Record<Lang, Record<string, string>> = {
   en: {
+    'page.back': 'Back',
     'owner.name': 'Your name',
     'example.name': 'Example: Alex Nguyen',
     'owner.password': 'Password',
@@ -439,6 +441,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
   },
 
   vi: {
+    'page.back': 'Quay lại',
     'owner.name': 'Tên của bạn',
     'example.name': 'Ví dụ: Nguyễn Minh Anh',
     'owner.password': 'Mật khẩu',
@@ -917,6 +920,7 @@ function setLang(l: Lang): void {
 
 export function initI18n(): void {
   applyStatic();
+  initPageBack();
   document.querySelectorAll('[data-lang-toggle]').forEach((el) => {
     el.addEventListener('click', () => setLang(current === 'en' ? 'vi' : 'en'));
   });

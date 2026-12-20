@@ -10,7 +10,7 @@
     <title>OpenRoom · Self-hosted classrooms</title>
     <meta
       name="description"
-      content="Self-host classes and meetings with OpenRoom. Invite guests by link or QR code, manage a waiting room and schedule sessions with an AI agent through MCP."
+      content="Self-host classes and meetings with OpenRoom. Plan a month of classes, publish selected sessions on a day or month schedule and send guest invitations separately."
     />
     <link rel="stylesheet" href="fonts/type.css" />
     <style>
@@ -266,7 +266,40 @@
         grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
         gap: clamp(2rem, 5vw, 4.5rem);
       }
-      #agents { border-top: 0; border-bottom: 1px solid #c4b089; }
+      #schedule { border-top: 0; align-items: start; }
+      #schedule code { color: #803600; font-weight: 600; }
+      .programme { margin: 0; background: #fffaf0; border: 1px solid #c4b089; border-radius: 16px; }
+      .programme figcaption { padding: 1rem 1.25rem; color: #624c32; font-size: .9rem; font-weight: 600; }
+      .sample-week {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        padding: 0 .55rem .8rem;
+        text-align: center;
+        font-size: .8rem;
+        color: #624c32;
+      }
+      .sample-week span { padding-block: .25rem; }
+      .sample-week strong { display: block; font-size: .95rem; }
+      .sample-week .selected { background: #a54409; color: #fffaf0; border-radius: .8rem; }
+      .programme dl { margin: 0; }
+      .programme dl > div {
+        display: grid;
+        grid-template-columns: 7.5rem minmax(0, 1fr);
+        align-items: baseline;
+        gap: .25rem 1rem;
+        padding: 1rem 1.25rem;
+        border-top: 1px solid #d9cbad;
+      }
+      .programme dt { font-weight: 600; font-variant-numeric: tabular-nums; }
+      .programme dd { margin: 0; }
+      .programme small { display: block; font-size: .88rem; color: #624c32; }
+      .programme b { color: #305a37; font-weight: 600; }
+      .programme mark { padding: .15rem .5rem; border-radius: 1rem; color: #803600; background: #fae1c7; font-size: .8rem; white-space: nowrap; }
+      @media (max-width: 560px) {
+        .programme dl > div { grid-template-columns: minmax(0, 1fr); padding: .85rem 1rem; }
+        .programme figcaption { padding: .85rem 1rem; }
+      }
+      #agents { border-bottom: 1px solid #c4b089; }
       #agents dl { display: grid; grid-template-columns: auto 1fr; gap: .8rem 1.2rem; }
       #agents dt { color: #803600; font: 600 .94rem/1.65 ui-monospace, monospace; }
       #agents dd { margin: 0; }
@@ -508,6 +541,7 @@
             >
           </div>
           <div class="roadlinks">
+            <a href="#schedule"><span lang="en">Calendar &amp; public schedule</span><span lang="vi">Lịch tháng và lịch công khai</span> ↓</a>
             <a href="#agents"><span lang="en">Schedule with an AI agent</span><span lang="vi">Lên lịch với AI Agent</span>&nbsp;· MCP ↓</a>
           </div>
           <p lang="en" class="note">
@@ -570,6 +604,56 @@ docker compose up</code></pre>
           <p class="note" lang="vi">Video không tiếng dùng phiên bản cũ và thiết bị mô phỏng. Khi cài đặt, hãy dùng lệnh trên trang này.</p>
         </div>
       </section>
+      <section class="roadmap" id="schedule">
+        <div>
+          <p class="eyebrow"><span lang="en">Class and meeting schedules</span><span lang="vi">Lịch học và họp</span></p>
+          <h2 lang="en">Plan the month. Share selected sessions.</h2>
+          <h2 lang="vi">Xếp lịch cả tháng, chọn buổi để công khai.</h2>
+          <p class="direction" lang="en"><strong>Monthly calendar</strong> · <code>/calendar</code><br>In Admin, move between months or jump to today. Each date shows a count and short titles. Select a day to view, add or edit sessions.</p>
+          <p class="direction" lang="vi"><strong>Lịch tháng</strong> · <code>/calendar</code><br>Trong trang quản trị, chuyển tháng hoặc về hôm nay. Mỗi ngày có lịch hiện số buổi và tên rút gọn. Chọn ngày để xem chi tiết, thêm hoặc sửa buổi.</p>
+          <p class="direction" lang="en"><strong>Public schedule</strong> · <code>/schedule</code><br>Anyone can browse by day or month in their local time. Both day views run Monday to Sunday. Select a day to see its sessions, or use the arrows to change weeks. Status changes at the scheduled start and end, regardless of attendance.</p>
+          <p class="direction" lang="vi"><strong>Lịch công khai</strong> · <code>/schedule</code><br>Khách xem lịch ngày hoặc tháng theo giờ địa phương, không cần đăng nhập. Cả hai lịch ngày đều hiện trọn tuần từ Thứ Hai đến Chủ nhật. Chọn ngày để xem các buổi, dùng mũi tên để chuyển tuần. Trạng thái tự đổi theo giờ bắt đầu và kết thúc dự kiến, không phụ thuộc số người trong phòng.</p>
+          <div class="roadlinks">
+            <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/schedule.md">How to publish a session ↗</a>
+            <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/schedule.md#vi">Cách công khai một buổi ↗</a>
+          </div>
+        </div>
+        <div>
+          <figure class="programme">
+            <figcaption><span lang="en">Sample public schedule · 09:15 local time</span><span lang="vi">Lịch công khai mẫu · 09:15 giờ địa phương</span></figcaption>
+            <div class="sample-week" lang="en">
+              <span>Mon<strong>14</strong></span><span>Tue<strong>15</strong></span><span class="selected">Wed<strong>16</strong></span><span>Thu<strong>17</strong></span><span>Fri<strong>18</strong></span><span>Sat<strong>19</strong></span><span>Sun<strong>20</strong></span>
+            </div>
+            <div class="sample-week" lang="vi">
+              <span>T2<strong>14</strong></span><span>T3<strong>15</strong></span><span class="selected">T4<strong>16</strong></span><span>T5<strong>17</strong></span><span>T6<strong>18</strong></span><span>T7<strong>19</strong></span><span>CN<strong>20</strong></span>
+            </div>
+            <dl>
+              <div>
+                <dt><time>08:00</time>–<time>08:45</time></dt>
+                <dd lang="en"><strong>Staff briefing</strong><small>Teachers · Ended</small></dd>
+                <dd lang="vi"><strong>Họp chuyên môn</strong><small>Giáo viên · Đã kết thúc</small></dd>
+              </div>
+              <div>
+                <dt><time>09:00</time>–<time>09:45</time></dt>
+                <dd lang="en"><strong>Physics 10</strong> <mark>Important</mark><small>Class A students · <b>Live now</b></small></dd>
+                <dd lang="vi"><strong>Vật lý 10</strong> <mark>Quan trọng</mark><small>Học viên lớp A · <b>Đang diễn ra</b></small></dd>
+              </div>
+              <div>
+                <dt><time>09:00</time>–<time>09:30</time></dt>
+                <dd lang="en"><strong>Start-of-term meeting</strong><small>Parents · <b>Live now</b></small></dd>
+                <dd lang="vi"><strong>Họp đầu học kỳ</strong><small>Phụ huynh · <b>Đang diễn ra</b></small></dd>
+              </div>
+              <div>
+                <dt><time>10:00</time>–<time>10:30</time></dt>
+                <dd lang="en"><strong>Orientation</strong><small>New students · Upcoming</small></dd>
+                <dd lang="vi"><strong>Hướng dẫn nhập học</strong><small>Học viên mới · Sắp tới</small></dd>
+              </div>
+            </dl>
+          </figure>
+          <p class="first-task" lang="en"><strong>Private by default.</strong>Only sessions you choose to publish appear here. Internal notes, emails, invitation codes, links and QR codes stay off the board. Send guests a separate invitation.</p>
+          <p class="first-task" lang="vi"><strong>Mặc định riêng tư.</strong>Bảng chỉ hiện những buổi bạn chọn công khai. Ghi chú nội bộ, email, mã mời, liên kết mời và mã QR không xuất hiện trên bảng. Hãy gửi lời mời riêng cho khách.</p>
+        </div>
+      </section>
       <section class="roadmap" id="agents">
         <div>
           <p class="eyebrow">MCP · Streamable HTTP</p>
@@ -583,8 +667,8 @@ docker compose up</code></pre>
           </div>
         </div>
         <div>
-          <p lang="en">Under <strong>Settings → API keys</strong>, create a key for each agent. Choose an expiry and grant only the permissions it needs. Eight tools share three scopes:</p>
-          <p lang="vi">Vào <strong>Cài đặt → Khóa API</strong>, tạo khóa riêng cho từng AI Agent, đặt hạn dùng và chỉ cấp quyền cần thiết. Tám công cụ được chia thành ba nhóm quyền:</p>
+          <p lang="en">Under <strong>Settings → API keys</strong>, create a key for each agent. Choose an expiry and grant only the permissions it needs. Eight tools use three core permissions, plus an optional publishing permission:</p>
+          <p lang="vi">Vào <strong>Cài đặt → Khóa API</strong>, tạo khóa riêng cho từng AI Agent, đặt hạn dùng và chỉ cấp quyền cần thiết. Tám công cụ dùng ba quyền chính và một quyền công khai lịch tùy chọn:</p>
           <dl>
             <dt>rooms:read</dt>
             <dd lang="en">List rooms and check their status without seeing invitation codes.</dd>
@@ -595,6 +679,9 @@ docker compose up</code></pre>
             <dt>invites:write</dt>
             <dd lang="en">Get or replace the guest link, code and QR image.</dd>
             <dd lang="vi">Lấy hoặc đổi liên kết, mã mời và ảnh QR dành cho khách.</dd>
+            <dt>schedule:publish</dt>
+            <dd lang="en">Grant with <code>rooms:write</code>. To publish a new session, provide <code>scheduledAt</code> and set <code>publicSchedule: true</code>. Existing keys stay unchanged.</dd>
+            <dd lang="vi">Cấp cùng <code>rooms:write</code>. Để công khai buổi mới, truyền <code>scheduledAt</code> và đặt <code>publicSchedule: true</code>. Khóa cũ không tự có thêm quyền.</dd>
           </dl>
           <p class="note" lang="en">The key appears once. Store it in your client’s secret manager, not in chat. Revoke it anytime. For remote access, set <code>MCP_PUBLIC_ORIGIN</code> to your HTTPS origin and connect at <code>/mcp</code>.</p>
           <p class="note" lang="vi">Khóa chỉ hiện một lần. Lưu trong trình quản lý bí mật của ứng dụng, không dán vào hội thoại. Bạn có thể thu hồi bất cứ lúc nào. Để kết nối từ xa, đặt <code>MCP_PUBLIC_ORIGIN</code> theo địa chỉ HTTPS của bạn rồi dùng đường dẫn <code>/mcp</code>.</p>
