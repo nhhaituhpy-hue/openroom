@@ -1,4 +1,5 @@
-import { api, browserIdentity, logoutSession, sessionHeaders } from './api';
+import { api } from './api';
+import { bindLogout } from './logout';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import './style.css';
@@ -7,7 +8,6 @@ const $ = <T extends HTMLElement>(sel: string): T => document.querySelector(sel)
 const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
-let adminToken = localStorage.getItem('openroom:admin-token') || '';
 let lastCfg: any = null;
 let lastStats: any = null;
 let lastRooms: RoomRecord[] = [];
@@ -90,16 +90,8 @@ async function init(): Promise<void> {
     if (status.oidc) $('#oidc-login').classList.remove('hidden');
     if (!status.configured) return show('setup-view');
     show('login-view');
-    const browser = status.oidc && await browserIdentity();
-    if (browser) {
-      adminToken = '';
-      if (browser.role === 'admin') return await loadDashboard();
-    }
-    if (adminToken) {
-      const me = await api<{ role?: string }>('/api/auth/me', { token: adminToken });
-      if (me.role === 'admin') return await loadDashboard();
-      adminToken = '';
-    }
+    const me = await api<{ role?: string }>('/api/auth/me');
+    if (me.role === 'admin') return await loadDashboard();
   } catch {
     show('setup-view');
   }
@@ -155,14 +147,12 @@ async function loginVerify(): Promise<void> {
   if (!code) return showError('#login-error', t('enter.otp'));
   showError('#login-error', t('admin.err.verifying'), false);
   try {
-    const r = await api<{ token?: string; role?: string; error?: string }>('/api/auth/verify-otp', {
+    const r = await api<{ ok?: boolean; role?: string; error?: string }>('/api/auth/verify-otp', {
       method: 'POST',
       body: { email, code },
     });
-    if (r.error || !r.token) return showError('#login-error', t('api.fallback', { code: r.error ?? 'unknown' }));
+    if (r.error || !r.ok) return showError('#login-error', t('api.fallback', { code: r.error ?? 'unknown' }));
     if (r.role !== 'admin') return showError('#login-error', t('admin.err.not.admin'));
-    adminToken = r.token;
-    localStorage.setItem('openroom:admin-token', adminToken);
     await loadDashboard();
   } catch {
     showError('#login-error', t('admin.err.unreachable'));
@@ -185,13 +175,14 @@ async function loadDashboard(): Promise<void> {
   show('dash-view');
   try {
     const [cfg, stats, roomsRes, analytics, sessionsRes, recordingsRes] = await Promise.all([
-      api<any>('/api/admin/config', { token: adminToken }),
-      api<any>('/api/admin/stats', { token: adminToken }),
-      api<{ rooms?: RoomRecord[] }>('/api/rooms', { token: adminToken }),
-      api<any>('/api/admin/analytics', { token: adminToken }),
-      api<{ meetings?: any[] }>('/api/admin/sessions', { token: adminToken }),
-      api<{ recordings?: any[] }>('/api/recordings', { token: adminToken }),
+      api<any>('/api/admin/config'),
+      api<any>('/api/admin/stats'),
+      api<{ rooms?: RoomRecord[] }>('/api/rooms'),
+      api<any>('/api/admin/analytics'),
+      api<{ meetings?: any[] }>('/api/admin/sessions'),
+      api<{ recordings?: any[] }>('/api/recordings'),
     ]);
+    if (cfg.error) return show('login-view');
     lastCfg = cfg;
     lastStats = stats;
     lastRooms = roomsRes.rooms ?? [];
@@ -200,8 +191,6 @@ async function loadDashboard(): Promise<void> {
     lastRecordings = recordingsRes.recordings ?? [];
     renderDashboard();
   } catch {
-    adminToken = '';
-    localStorage.removeItem('openroom:admin-token');
     show('login-view');
   }
 }
@@ -321,7 +310,7 @@ function renderRecordings(recordings: any[]): void {
   el.querySelectorAll('[data-delrec]').forEach((b) =>
     b.addEventListener('click', async () => {
       if (!confirm(`${t('admin.recording.delete')}?`)) return;
-      await api(`/api/recordings/${(b as HTMLElement).dataset.delrec}`, { method: 'DELETE', token: adminToken });
+      await api(`/api/recordings/${(b as HTMLElement).dataset.delrec}`, { method: 'DELETE' });
       await loadDashboard();
     }),
   );
@@ -329,7 +318,9 @@ function renderRecordings(recordings: any[]): void {
 
 async function downloadRecording(id: string): Promise<void> {
   try {
-    const resp = await fetch(`/api/recordings/${id}`, { headers: sessionHeaders(adminToken) });
+    const resp = await fetch(`/api/recordings/${id}`, { credentials: 'same-origin' });
+    if (resp.status === 401) return location.replace('/admin');
+    if (!resp.ok) throw new Error('download failed');
     const blob = await resp.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -338,7 +329,7 @@ async function downloadRecording(id: string): Promise<void> {
     a.click();
     URL.revokeObjectURL(url);
   } catch {
-    /* noop */
+    window.alert(t('session.downloadError'));
   }
 }
 
@@ -376,7 +367,7 @@ function renderRooms(rooms: RoomRecord[]): void {
   el.querySelectorAll('[data-close]').forEach((b) =>
     b.addEventListener('click', async () => {
       if (!confirm(t('admin.close.confirm'))) return;
-      await api(`/api/rooms/${(b as HTMLElement).dataset.close}`, { method: 'DELETE', token: adminToken });
+      await api(`/api/rooms/${(b as HTMLElement).dataset.close}`, { method: 'DELETE' });
       await loadDashboard();
     }),
   );
@@ -418,7 +409,6 @@ async function configSave(): Promise<void> {
   try {
     const r = await api<{ ok?: boolean; error?: string }>('/api/admin/config', {
       method: 'PUT',
-      token: adminToken,
       body: {
         allowedDomains: domains,
         fromEmail,
@@ -451,7 +441,7 @@ async function testEmail(): Promise<void> {
   const status = $<HTMLElement>('#test-email-status');
   status.textContent = t('admin.test.sending');
   try {
-    const r = await api<{ ok?: boolean; error?: string }>('/api/admin/test-email', { method: 'POST', token: adminToken });
+    const r = await api<{ ok?: boolean; error?: string }>('/api/admin/test-email', { method: 'POST' });
     status.textContent = r.error ? t('admin.test.failed') : t('admin.test.sent');
   } catch {
     status.textContent = t('admin.test.failed');
@@ -469,13 +459,11 @@ async function driveConnect(): Promise<void> {
   status.textContent = t('admin.test.sending');
   await api('/api/admin/config', {
     method: 'PUT',
-    token: adminToken,
     body: { driveClientId: clientId, driveClientSecret: clientSecret },
   });
   const redirectUri = `${location.origin}/api/drive/oauth-callback`;
   const r = await api<{ url?: string; error?: string }>(
     `/api/admin/drive/oauth-url?redirectUri=${encodeURIComponent(redirectUri)}`,
-    { token: adminToken },
   );
   if (r.url) {
     window.location.href = r.url;
@@ -485,7 +473,7 @@ async function driveConnect(): Promise<void> {
 }
 
 async function driveDisconnect(): Promise<void> {
-  await api('/api/admin/config', { method: 'PUT', token: adminToken, body: { driveRefreshToken: '' } });
+  await api('/api/admin/config', { method: 'PUT', body: { driveRefreshToken: '' } });
   await loadDashboard();
 }
 
@@ -504,20 +492,7 @@ $<HTMLButtonElement>('#config-cancel').addEventListener('click', configCancel);
 $<HTMLButtonElement>('#test-email').addEventListener('click', () => void testEmail());
 $<HTMLButtonElement>('#drive-connect').addEventListener('click', () => void driveConnect());
 $<HTMLButtonElement>('#drive-disconnect').addEventListener('click', () => void driveDisconnect());
-$<HTMLButtonElement>('#dash-logout').addEventListener('click', async () => {
-  const button = $<HTMLButtonElement>('#dash-logout');
-  button.disabled = true;
-  const ok = await logoutSession(adminToken);
-  button.disabled = false;
-  $('#logout-error').classList.toggle('hidden', ok);
-  if (!ok) return;
-  adminToken = '';
-  localStorage.removeItem('openroom:admin-token');
-  show('login-view');
-  $<HTMLButtonElement>('#login-send').classList.remove('hidden');
-  $<HTMLButtonElement>('#login-verify').classList.add('hidden');
-  $<HTMLElement>('#login-otp-row').classList.add('hidden');
-});
+bindLogout($('#dash-logout'), '/admin');
 
 // Re-render the dashboard when the language changes.
 document.addEventListener('openroom:lang', () => {

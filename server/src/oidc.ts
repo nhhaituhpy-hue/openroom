@@ -1,8 +1,9 @@
 import type http from 'node:http';
 import * as oauth from 'oauth4webapi';
 import { store } from './store.js';
-import { isEmailAllowed } from './auth.js';
-import { cookie, issueBrowserSession } from './oidcSession.js';
+import { isEmailAllowed, issueSession, revokeSession } from './auth.js';
+import { config } from './config.js';
+import { readCookie, sessionCookie, sessionCookieHeader } from './browserSession.js';
 
 // The public origin is explicit; never construct redirects from Host or forwarded headers.
 export function oidcSettings() {
@@ -25,7 +26,7 @@ type Settings = NonNullable<ReturnType<typeof oidcSettings>>;
 const callback = '/api/auth/oidc/callback';
 const binding = '__Host-openroom-flow';
 const pending = new Map<string, {
-  browser: string; verifier: string; nonce: string; expires: number; server: oauth.AuthorizationServer;
+  previous?: string; browser: string; verifier: string; nonce: string; expires: number; server: oauth.AuthorizationServer;
 }>();
 
 function redirect(res: http.ServerResponse, location: string, cookie?: string | string[]): true {
@@ -35,7 +36,7 @@ function redirect(res: http.ServerResponse, location: string, cookie?: string | 
   return true;
 }
 
-async function start(cfg: Settings, res: http.ServerResponse) {
+async function start(cfg: Settings, req: http.IncomingMessage, res: http.ServerResponse) {
   for (const [key, flow] of pending) if (flow.expires <= Date.now()) pending.delete(key);
   if (pending.size >= 1024) throw new Error('busy');
   const issuer = new URL(cfg.issuer);
@@ -58,14 +59,14 @@ async function start(cfg: Settings, res: http.ServerResponse) {
     code_challenge: await oauth.calculatePKCECodeChallenge(verifier) };
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   if (pending.size >= 1024) throw new Error('busy');
-  pending.set(state, { browser, verifier, nonce, server, expires: Date.now() + 300_000 });
+  pending.set(state, { previous: sessionCookie(req), browser, verifier, nonce, server, expires: Date.now() + 300_000 });
   return redirect(res, url.href, `${binding}=${browser}; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=300`);
 }
 
 async function finish(cfg: Settings, req: http.IncomingMessage, res: http.ServerResponse, params: URLSearchParams) {
   const state = params.get('state') ?? '';
   const flow = pending.get(state);
-  if (!flow || cookie(req.headers, binding) !== flow.browser) throw new Error('unbound state');
+  if (!flow || readCookie(req, binding) !== flow.browser) throw new Error('unbound state');
   pending.delete(state); // consume before any asynchronous work
   if (flow.expires <= Date.now() || flow.server.issuer !== cfg.issuer || params.getAll('state').length !== 1 ||
       params.getAll('code').length !== 1 || params.has('error') || params.has('access_token') || params.has('id_token'))
@@ -89,7 +90,13 @@ async function finish(cfg: Settings, req: http.IncomingMessage, res: http.Server
   const admin = email === store.data.admin.email;
   if (admin ? !claims.groups.includes(cfg.adminGroup) : !isEmailAllowed(email) || !claims.groups.includes(cfg.hostGroup))
     throw new Error('not allowed');
-  const session = issueBrowserSession({ email, role: admin ? 'admin' : 'host' }, req.headers);
+  // A cross-site redirect may omit the Strict cookie. The single-use, browser-bound
+  // transaction also identifies the session being replaced on this device.
+  revokeSession(flow.previous);
+  const current = sessionCookie(req);
+  if (current && current !== flow.previous) revokeSession(current);
+  const ttl = Math.min(config.sessionTtlMs, 3600_000);
+  const session = sessionCookieHeader(issueSession(email, admin ? 'admin' : 'host', ttl), ttl);
   return redirect(res, admin ? '/admin' : '/home', [session, `${binding}=; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=0`]);
 }
 
@@ -97,7 +104,7 @@ export async function handleOidc(req: http.IncomingMessage, res: http.ServerResp
   const cfg = oidcSettings();
   if (!cfg || req.method !== 'GET') return false;
   try {
-    if (url.pathname === '/api/auth/oidc/start') return await start(cfg, res);
+    if (url.pathname === '/api/auth/oidc/start') return await start(cfg, req, res);
     if (url.pathname === callback) return await finish(cfg, req, res, url.searchParams);
     return false;
   } catch {

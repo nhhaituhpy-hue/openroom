@@ -11,16 +11,18 @@ try {
   const { handleApi } = await import('../dist/httpApi.js');
   const file = join(dir, 'openroom.json');
   const disk = () => JSON.parse(readFileSync(file, 'utf8'));
-  store.data.sessions.fixture = { email: 'owner@example.test', role: 'host', expiresAt: Date.now() + 60000 };
-  store.save();
+  const { issueSession } = await import('../dist/auth.js');
+  Object.assign(store.data.admin, { configured: true, email: 'admin@example.test', allowedDomains: ['example.test'] });
+  const cookie = issueSession('owner@example.test', 'host', 60000);
   const save = mock.method(store, 'save'); // Count real writes to the disposable store.
 
   async function create() {
     const req = Readable.from([JSON.stringify({ name: 'Retry', e2ee: 'a'.repeat(64) })]);
     req.method = 'POST';
     req.url = '/api/rooms';
-    req.headers = { authorization: 'Bearer fixture' };
+    req.headers = { host: 'localhost', origin: 'http://localhost', 'x-openroom': '1', cookie: '__Host-openroom=' + cookie };
     const res = {
+      setHeader() {},
       writeHead(status) { this.status = status; },
       end(body) { this.body = JSON.parse(body); },
     };

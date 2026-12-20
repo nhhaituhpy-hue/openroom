@@ -182,28 +182,78 @@ export function verifyOtp(email: string, code: string): OtpVerifyResult {
 
   delete store.data.otp[clean];
   const role: 'admin' | 'host' = clean === store.data.admin.email ? 'admin' : 'host';
-  const token = crypto.randomBytes(32).toString('hex');
-  store.data.sessions[token] = { email: clean, role, expiresAt: Date.now() + config.sessionTtlMs };
-  store.save();
-  return { ok: true, token, role };
+  return { ok: true, token: issueSession(clean, role), role };
 }
 
 // --- Sessions -----------------------------------------------------------------
 
-export function validateSession(token: string | undefined): Session | null {
-  if (!token) return null;
-  const s = store.data.sessions[token];
-  if (!s) return null;
-  if (Date.now() > s.expiresAt) {
-    delete store.data.sessions[token];
-    store.save();
-    return null;
-  }
-  return s;
+// Use a distinct namespace: old plaintext bearer rows must never work as cookies.
+function sessionKey(token: string): string {
+  return 'cookie:' + crypto.createHash('sha256').update(token).digest('hex');
 }
 
-export function revokeSession(token: string | undefined): void {
-  if (!token) return;
-  delete store.data.sessions[token];
-  store.save();
+// Both login methods issue the same opaque cookie; never return it in JSON.
+export function issueSession(email: string, role: Session['role'], ttlMs = config.sessionTtlMs): string {
+  const token = crypto.randomBytes(32).toString('hex');
+  const key = sessionKey(token);
+  store.data.sessions[key] = { email, role, expiresAt: Date.now() + ttlMs };
+  try {
+    store.save();
+  } catch (error) {
+    delete store.data.sessions[key];
+    throw error;
+  }
+  return token;
+}
+
+export function validateSession(token: string | undefined): Session | null {
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
+  const session = store.data.sessions[sessionKey(token)];
+  if (!session || !(Date.now() < session.expiresAt)) return null;
+  const admin = session.email === store.data.admin.email;
+  if (session.role === 'admin' ? !admin : admin || !isEmailAllowed(session.email)) return null;
+  return session;
+}
+
+// Session object identity is stable for the life of this single-writer process.
+// Revoke immediately; don't wait for a host to send the next event.
+const listeners = new WeakMap<Session, Set<() => void>>();
+
+export function watchSession(session: Session, close: () => void): () => void {
+  const active = listeners.get(session) ?? new Set<() => void>();
+  listeners.set(session, active);
+  active.add(close);
+  // Long operator-configured lifetimes may exceed Node's timer limit.
+  const schedule = (): NodeJS.Timeout => {
+    const ms = Math.max(1, session.expiresAt - Date.now());
+    return setTimeout(() => {
+      if (Date.now() >= session.expiresAt) close();
+      else timer = schedule();
+    }, Math.min(ms, 2_147_483_647)).unref();
+  };
+  let timer = schedule();
+  return () => {
+    clearTimeout(timer);
+    active.delete(close);
+  };
+}
+
+export function revokeSession(token: string | undefined, all = false): void {
+  const current = validateSession(token);
+  if (!current) return;
+  const sessions = store.data.sessions;
+  const revoked = Object.entries(sessions).filter(([, session]) =>
+    all ? session.email === current.email : session === current,
+  );
+  for (const [key] of revoked) delete sessions[key];
+  try {
+    store.save();
+  } catch (error) {
+    // Preserve the original objects and their live watchers for a retry.
+    for (const [key, session] of revoked) sessions[key] = session;
+    throw error;
+  }
+  for (const [, session] of revoked) {
+    for (const close of listeners.get(session) ?? []) close();
+  }
 }

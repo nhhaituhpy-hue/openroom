@@ -11,6 +11,8 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 for (const key of Object.keys(process.env)) if (key.startsWith('OIDC_')) delete process.env[key];
 const { handleApi } = await import('../dist/httpApi.js');
 const { store } = await import('../dist/store.js');
+const auth = await import('../dist/auth.js');
+const { config } = await import('../dist/config.js');
 const issuer = 'https://id.example.test/tenant';
 const origin = 'https://room.example.test';
 const settings = {
@@ -62,9 +64,9 @@ globalThis.fetch = async (url, opts) => {
   if (String(url) === issuer + '/.well-known/openid-configuration') return Response.json(metadata);
   return provider(String(url), opts);
 };
-async function begin() {
+async function begin(prior = '') {
   enable();
-  const res = await request(start, { host: 'untrusted.example.test' });
+  const res = await request(start, { host: 'untrusted.example.test', cookie: prior });
   assert.equal(res.status, 303);
   const url = new URL(res.headers.location);
   assert.equal(url.origin + url.pathname, metadata.authorization_endpoint);
@@ -112,11 +114,12 @@ async function finish(flow, changes = {}, query = '', badSignature = false) {
   return request(`${callback}?code=fixture&state=${params.state}${query}`, { cookie });
 }
 function sessionCookie(res) {
-  const cookie = res.headers['set-cookie'].find(v => v.startsWith('__Host-openroom-session='));
+  const cookie = res.headers['set-cookie'].find(v => v.startsWith('__Host-openroom='));
   assert.ok(cookie && ['HttpOnly','Secure','SameSite=Strict','Path=/'].every(v => cookie.includes(v)));
+  assert.ok(cookie.split('; ').includes(`Max-Age=${Math.min(config.sessionTtlMs / 1000, 3600)}`));
   return cookie.split(';')[0];
 }
-const browserHeaders = cookie => ({ cookie, origin, 'sec-fetch-site': 'same-origin', 'x-openroom-session': '1' });
+const browserHeaders = cookie => ({ cookie, origin, host: new URL(origin).host, 'sec-fetch-site': 'same-origin', 'x-openroom': '1' });
 
 test('exchange validates PKCE and issues an HttpOnly host session usable on the REST API', async () => {
   const res = await finish(await begin(), {}, '&next=https://other.example.test');
@@ -128,7 +131,9 @@ test('exchange validates PKCE and issues an HttpOnly host session usable on the 
   const headers = browserHeaders(sessionCookie(res));
   assert.deepEqual(JSON.parse((await request('/api/auth/me', headers)).body), { email: 'teacher@example.test', role: 'host' });
   assert.equal((await request('/api/admin/config', headers)).status, 401);
-  assert.equal(Object.keys(store.data.sessions).length, 0);
+  const token = headers.cookie.split('=')[1];
+  assert.equal(auth.validateSession(token)?.email, 'teacher@example.test');
+  assert.ok(!JSON.stringify(store.data).includes(token));
 });
 test('only the configured admin with explicit admin group receives admin privileges', async () => {
   const res = await finish(await begin(), { email: 'owner@example.test', groups: ['operators'] });
@@ -181,10 +186,14 @@ test('state requires the initiating browser, expires, and cannot be replayed eve
 
 test('cookie requires same-origin browser request, is revoked on logout', async () => {
   const headers = browserHeaders(sessionCookie(await finish(await begin())));
-  for (const overrides of [{origin: issuer}, {'sec-fetch-site':'same-site'}, {'x-openroom-session':undefined}]) {
+  for (const overrides of [{origin: issuer}, {'sec-fetch-site':'same-site'}]) {
     assert.equal((await request('/api/auth/me', {...headers, ...overrides})).status, 401);
   }
-  await request('/api/auth/logout', headers, 'POST');
+  for (const overrides of [{origin: issuer}, {'x-openroom': undefined}]) {
+    assert.equal((await request('/api/auth/logout', {...headers, ...overrides}, 'POST')).status, 403);
+  }
+  assert.equal((await request('/api/auth/me', headers)).status, 200);
+  assert.equal((await request('/api/auth/logout', headers, 'POST')).status, 200);
   assert.equal((await request('/api/auth/me', headers)).status, 401);
 });
 test('host signaling resolves cookie only on the configured origin and rechecks revocation', async () => {
@@ -194,32 +203,68 @@ test('host signaling resolves cookie only on the configured origin and rechecks 
   const io = createSignalingServer(createServer(), {});
   const headers = browserHeaders(sessionCookie(await finish(await begin())));
   const socket = new EventEmitter();
-  socket.handshake = { headers: { ...headers, origin: issuer } };
+  const handshake = h => new Promise(resolve => io.engine.middlewares[0]({ method: 'GET', headers: h }, {}, resolve));
+  assert.ok(await handshake({ ...headers, origin: issuer }));
+  assert.equal(await handshake(headers), undefined);
+  socket.request = { headers };
+  socket.use = () => {};
   io.of('/').listeners('connection')[0](socket);
   const joinHost = () => new Promise(resolve => socket.emit('join', { role: 'host', displayName: 'Teacher', roomId: 'fixture' }, resolve));
   try {
     store.data.rooms.fixture = { roomId: 'fixture', hostEmail: 'other@example.test' };
-    assert.equal((await joinHost()).error, 'unauthorized');
-    socket.handshake.headers = headers;
     assert.equal((await joinHost()).error, 'forbidden');
+    Object.assign(store.data.rooms.fixture, { hostEmail: 'teacher@example.test', e2ee: 'a'.repeat(64) });
+    assert.equal((await joinHost()).error, 'e2ee-required');
     delete store.data.rooms.fixture;
     assert.equal((await joinHost()).error, 'room-not-found');
     await request('/api/auth/logout', headers, 'POST');
     assert.equal((await joinHost()).error, 'unauthorized');
   } finally { await io.close(); }
 });
-test('successful OTP login replaces a browser session without changing the OTP API', async () => {
+async function otpLogin(email, headers) {
   const { Readable } = await import('node:stream');
-  const headers = browserHeaders(sessionCookie(await finish(await begin())));
-  const email = 'owner@example.test';
   const code = randomBytes(8).toString('hex');
   store.data.otp[email] = { code, expiresAt: Date.now() + 30000, attempts: 0 };
   const req = Object.assign(Readable.from([JSON.stringify({email, code})]), { method:'POST', url:'/api/auth/verify-otp', headers });
-  let result;
-  await handleApi(req, { setHeader() {}, writeHead() {}, end(data) { result = JSON.parse(data); } }, {});
-  assert.ok(result.ok && result.token && result.role === 'admin');
+  let result, cookie;
+  await handleApi(req, {
+    setHeader(k, v) { if (k.toLowerCase() === 'set-cookie') cookie = v; },
+    writeHead(status) { assert.equal(status, 200); }, end(data) { result = JSON.parse(data); },
+  }, {});
+  assert.ok(result.ok && !('token' in result));
+  assert.ok(cookie.startsWith('__Host-openroom='));
+  return browserHeaders(cookie.split(';')[0]);
+}
+test('successful OTP login replaces a browser session without changing the OTP API', async () => {
+  const headers = browserHeaders(sessionCookie(await finish(await begin())));
+  const otp = await otpLogin('owner@example.test', headers);
   assert.equal((await request('/api/auth/me', headers)).status, 401);
-  assert.equal((await request('/api/auth/me', { authorization: `Bearer ${result.token}` })).status, 200);
+  assert.equal(JSON.parse((await request('/api/auth/me', otp)).body).role, 'admin');
+  // A cross-site callback carries the Lax flow cookie, not the Strict session cookie.
+  const next = browserHeaders(sessionCookie(await finish(await begin(otp.cookie))));
+  assert.equal((await request('/api/auth/me', otp)).status, 401);
+  assert.equal((await request('/api/auth/me', next)).status, 200);
+});
+test('logout-all revokes OTP and OIDC sessions together and notifies both watchers', async () => {
+  const otp = await otpLogin('teacher@example.test', browserHeaders(''));
+  const oidc = browserHeaders(sessionCookie(await finish(await begin())));
+  const ended = [];
+  const stop = [otp, oidc].map(({cookie}, i) => auth.watchSession(auth.validateSession(cookie.split('=')[1]), () => ended.push(i)));
+  try {
+    assert.equal((await request('/api/auth/logout-all', oidc, 'POST')).status, 200);
+    assert.deepEqual(ended.sort(), [0, 1]);
+    for (const h of [otp, oidc]) assert.equal((await request('/api/auth/me', h)).status, 401);
+  } finally { stop.forEach(fn => fn()); }
+});
+test('an operator lifetime below one hour limits both OIDC cookie and session', async () => {
+  const original = config.sessionTtlMs;
+  try {
+    config.sessionTtlMs = 60000;
+    const before = Date.now();
+    const token = sessionCookie(await finish(await begin())).split('=')[1];
+    const expires = auth.validateSession(token).expiresAt;
+    assert.ok(expires >= before + 60000 && expires <= Date.now() + 60000);
+  } finally { config.sessionTtlMs = original; }
 });
 test('provider failures do not leak details and discovery must match the configured issuer', async () => {
   const original = metadata.issuer;

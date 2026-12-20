@@ -10,8 +10,8 @@ For an internet deployment, configure a verified sender and an API key for [Rese
 
 | Role | How to join | Permissions |
 | --- | --- | --- |
-| Admin | Email OTP | Manage configuration, rooms, history and recordings. Can host any room. |
-| Host | Allowed email and OTP | Create rooms and host their own rooms. Can grant or revoke publishing and take breaks. |
+| Admin | Email OTP or configured OIDC | Manage configuration, rooms, history and recordings. Can host any room. |
+| Host | Allowed email and OTP or configured OIDC | Create rooms and host their own rooms. Can grant or revoke publishing and take breaks. |
 | Guest | Invite and display name | Listen, watch, chat and request the floor. Publishing needs a grant. |
 
 A host may approve an existing hand or grant permission from the list. Approval never opens a microphone or camera. The guest chooses which device to start. Revocation closes guest producers. A new guest connection requires a new grant. A room invite is not proof of identity; share it as a private access link.
@@ -34,7 +34,7 @@ OIDC_HOST_GROUP=room-hosts
 
 3. Use **Sign in with your organization** on the Host tab or `/admin`. Only the configured admin email **and** exact admin group grant admin access. Other users require both an allowed domain and exact host group. Groups are case-sensitive and must be distinct. A host group never grants the admin address access. Failed login returns to the Host tab; check provider settings and system time, or use OTP.
 
-The start endpoint `/api/auth/oidc/start` binds a five-minute, single-use transaction to the browser. The callback exchanges only the authorization code server-side and redirects to `/admin` or `/home`. Disable query logging at every upstream proxy and rate-limit these routes. Serve UI, API and WebSocket on the same HTTPS origin; preserve Origin and Fetch Metadata headers. Organization sessions use a Secure HttpOnly cookie, not a bearer in web storage. They are process-local, last up to one hour (or `SESSION_TTL_HOURS` if shorter), and end on restart. Group changes take effect at next login. Logout revokes the local session, not the provider session or an already joined meeting. Unset `OIDC_ENABLED` and restart to disable. No store migration.
+The start endpoint `/api/auth/oidc/start` binds a five-minute, single-use transaction to the browser. The callback exchanges only the authorization code server-side and redirects to `/admin` or `/home`. Disable query logging at every upstream proxy and rate-limit these routes. Serve UI, API and WebSocket on the same HTTPS origin; preserve Origin and Fetch Metadata headers. OTP and OIDC share the `__Host-openroom` cookie, session store and logout controls. Organization sessions last at most one hour (or `SESSION_TTL_HOURS` if shorter), including across server restarts. Signing out of all devices revokes both kinds of login for this email and disconnects their host sockets, not the provider session. Group changes apply at next login. Unset `OIDC_ENABLED` and restart to disable new organization logins; revoke existing sessions separately. No store migration.
 
 ### Đăng nhập qua tổ chức (OIDC)
 
@@ -42,34 +42,52 @@ Hoàn tất thiết lập riêng tại `/admin` trước. OTP và khách dùng m
 
 Cấu hình các biến trên và cấp riêng `OIDC_CLIENT_SECRET` qua môi trường máy chủ, sau đó tạo lại máy chủ. Chọn **Đăng nhập qua tổ chức** ở thẻ Host hoặc `/admin`. Quản trị viên phải khớp cả email quản trị và nhóm quản trị. Người khác phải thuộc nhóm host và dùng tên miền được phép. Tên nhóm phân biệt hoa thường. Nếu gặp lỗi, kiểm tra cấu hình, đồng hồ máy chủ hoặc dùng OTP.
 
-Dùng cùng nguồn HTTPS cho web, API và WebSocket. Tắt ghi chuỗi truy vấn và giới hạn tần suất tại proxy. Phiên dùng cookie HttpOnly bảo mật, hết hạn sau tối đa một giờ hoặc khi khởi động lại. Thay đổi nhóm có hiệu lực khi đăng nhập lại. Đăng xuất không kết thúc phiên ở nhà cung cấp hoặc cuộc họp đang tham gia. Bỏ `OIDC_ENABLED` rồi khởi động lại để tắt.
+Dùng cùng nguồn HTTPS cho web, API và WebSocket. Tắt ghi chuỗi truy vấn và giới hạn tần suất tại proxy. OTP và OIDC dùng chung cookie `__Host-openroom` và cơ chế thu hồi phiên. Phiên OIDC có hiệu lực tối đa một giờ (hoặc ngắn hơn theo `SESSION_TTL_HOURS`), kể cả khi khởi động lại. Đăng xuất khỏi mọi thiết bị thu hồi cả hai loại phiên của cùng email và ngắt kết nối chủ phòng, nhưng không đăng xuất ở nhà cung cấp. Thay đổi nhóm có hiệu lực khi đăng nhập lại. Bỏ `OIDC_ENABLED` rồi khởi động lại để tắt đăng nhập mới; thu hồi riêng các phiên hiện có.
 
 ## Credentials and storage
 
-Default OTP settings: six digits, five minutes, five attempts and a 30-second request cooldown per address. OTP sessions default to seven days. The browser stores the OTP session bearer token in local storage. Protect the browser profile and the server data directory. With `LOG_OTP=1` or `DEBUG=1` codes can appear both in logs and API responses. See [security](../SECURITY.md).
+Default OTP settings: six digits, five minutes, five attempts and a 30-second request cooldown per address. After OTP verification, the browser receives a host-only `__Host-openroom` cookie (`HttpOnly; Secure; SameSite=Strict; Path=/`). No session secret is returned in JSON, read by browser scripts or sent in a join event. The server stores a digest of each new session ID. The fixed OTP session lifetime is **12 hours** by default (`SESSION_TTL_HOURS`, set before issuing sessions). Signing in replaces this browser’s previous session across Home and Admin.
+
+In `/home` or `/admin`, select the sign-out icon and choose **Sign out of this browser** or **Sign out of all devices**. The latter revokes every login for your email, including this one, not other accounts. Expiry and revocation disconnect affected hosts even during a break, release media and stop recording. Save recordings before signing out. Sign in again by OTP and reopen your room. Guests still use an invite and display name, without login.
+
+**Upgrade:** replace client and server together and refresh open tabs. Old bearer sessions cannot be reused; the new client removes legacy storage keys. Rooms, history and recordings remain. Do not roll back to bearer authentication with old sessions still in the store: a downgrade can reactivate unexpired credentials. Back up the private data directory first.
+
+**Proxy and CSRF:** serve the client, API and Socket.IO on one dedicated HTTPS origin. Preserve the external `Host` including any non-default port, `Origin`, cookies and Fetch Metadata; do not add permissive CORS. All non-GET API calls (including setup, login, logout and WebM uploads) require a matching `Origin` and `X-OpenRoom: 1`. Browsers set Origin automatically. Socket.IO checks Origin on upgrades and polling; same-origin polling GETs without Origin use `Sec-Fetch-Site`. HTTP origins are accepted only on loopback (`localhost`, `127.0.0.1`, `[::1]`); Secure remains mandatory. If a browser rejects Secure cookies on loopback HTTP, use local HTTPS. Do not share this hostname with unrelated services, even on other ports.
+
+Protect the browser profile and the server data directory. With `LOG_OTP=1` or `DEBUG=1` codes can appear both in logs and API responses. See [security](../SECURITY.md).
+
+## Tiếng Việt: phiên đăng nhập
+
+Sau khi xác thực OTP, quản trị viên và chủ phòng dùng chung một phiên trong trình duyệt. Cookie `__Host-openroom` có các thuộc tính `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`. Phiên OTP hết hạn sau **12 giờ** kể từ khi đăng nhập theo mặc định (`SESSION_TTL_HOURS`). Đăng nhập lại thay thế phiên trước trong trình duyệt này. Khách vẫn vào bằng mã mời và tên hiển thị, không cần OTP.
+
+Trên `/home` hoặc `/admin`, chọn biểu tượng đăng xuất rồi chọn **Đăng xuất khỏi trình duyệt này** hoặc **Đăng xuất khỏi mọi thiết bị**. Lựa chọn thứ hai thu hồi tất cả phiên của cùng địa chỉ email, kể cả phiên hiện tại. Khi phiên hết hạn hoặc bị thu hồi, chủ phòng bị ngắt kết nối ngay cả trong giờ nghỉ và việc ghi hình dừng lại. Hãy lưu bản ghi trước khi đăng xuất. Đăng nhập lại bằng OTP để trở về phòng.
+
+Khi nâng cấp, sao lưu dữ liệu, cập nhật cả máy chủ và giao diện rồi tải lại các thẻ đang mở. Phiên cũ không còn hiệu lực; phòng, lịch sử và bản ghi được giữ lại. Quay lại bản cũ có thể kích hoạt lại phiên cũ chưa hết hạn. Dùng chung một nguồn HTTPS cho web, API và Socket.IO. Proxy phải chuyển đúng `Host` (kèm cổng), `Origin` và cookie. Yêu cầu ghi cần `Origin` khớp và `X-OpenRoom: 1`. Nếu trình duyệt chặn cookie `Secure` trên HTTP cục bộ, hãy dùng HTTPS.
 
 ## REST API
-
-For organization sessions, same-origin browser requests use the cookie and `X-OpenRoom-Session: 1` in place of Bearer below. Host socket joins use the same cookie and matching Origin instead of a token.
 
 | Method & path | Auth | Purpose |
 |---|---|---|
 | `GET /api/admin/status` | — | Is admin configured? (drives `/admin` first-run) |
 | `POST /api/admin/setup` | — (once) | First-run admin setup |
 | `POST /api/auth/request-otp` | — | Email a 6-digit code (domain-checked) |
-| `POST /api/auth/verify-otp` | — | Exchange code for a session token |
-| `GET /api/auth/me` | Bearer | Who am I |
-| `POST /api/auth/logout` | Bearer | Revoke session |
-| `POST /api/rooms` | Bearer | Create a room → invite code |
-| `GET /api/rooms` | Bearer | List my rooms (admin: all) |
-| `DELETE /api/rooms/:id` | Bearer | Close a room (owner or admin) |
+| `POST /api/auth/verify-otp` | — | Set session cookie |
+| `GET /api/auth/oidc/start` | Optional | Begin browser-bound organization sign-in |
+| `GET /api/auth/oidc/callback` | Flow cookie + state | Validate provider response and set session cookie |
+| `GET /api/auth/me` | Cookie | Who am I |
+| `POST /api/auth/logout` | Cookie | Revoke this session |
+| `POST /api/auth/logout-all` | Cookie | Revoke all sessions for the current email |
+| `POST /api/rooms` | Cookie | Create a room → invite code |
+| `GET /api/rooms` | Cookie | List my rooms (admin: all) |
+| `DELETE /api/rooms/:id` | Cookie | Close a room (owner or admin) |
 | `GET /api/invites/:code` | — | Validate an invite code |
 
 ## socket.io signaling additions
 
 | Event | Direction | Purpose |
 |---|---|---|
-| `join` `{ role, token?, roomId?, inviteCode? }` | C→S | host joins with token+roomId; guest with inviteCode |
+| `join` `{ role, displayName, roomId?, inviteCode? }` | C→S | host uses handshake cookie + roomId; guest uses inviteCode |
+| `session:ended` | S→C | Host login expired or revoked; server disconnects |
 | `raise-hand` | C→S | guest requests to speak |
 | `hand-raised` `{ peerId, displayName }` | S→C (hosts) | a guest asked to speak |
 | `lower-hand` `{ peerId? }` | C→S | guest withdraws the request; a host passes `peerId` to dismiss someone's |

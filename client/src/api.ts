@@ -1,15 +1,16 @@
-// Tiny fetch helper for the OpenRoom REST API (same origin in production).
-export function sessionHeaders(token?: string): Record<string, string> {
-  return token ? { authorization: `Bearer ${token}` } : { 'x-openroom-session': '1' };
+// Remove credentials left by older builds. Identity now comes only from /auth/me.
+for (const key of ['openroom:host-token', 'openroom:admin-token', 'openroom:host-email']) {
+  localStorage.removeItem(key);
 }
 
 export async function api<T = any>(
   path: string,
-  opts: { method?: string; body?: unknown; token?: string } = {},
+  opts: { method?: string; body?: unknown } = {},
 ): Promise<T> {
-  const headers = sessionHeaders(opts.token);
+  const headers: Record<string, string> = { 'X-OpenRoom': '1' };
   if (opts.body !== undefined) headers['content-type'] = 'application/json';
   const resp = await fetch(path, {
+    credentials: 'same-origin',
     method: opts.method || 'GET',
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
@@ -18,22 +19,14 @@ export async function api<T = any>(
   return data as T;
 }
 
-// Unlike api(), logout needs both the HTTP status and explicit confirmation.
-export async function logoutSession(token: string): Promise<boolean> {
+// Redirect only after both HTTP and JSON confirm the requested revocation.
+export async function logoutSession(everywhere: boolean): Promise<boolean> {
   try {
-    const response = await fetch('/api/auth/logout', { method: 'POST', headers: sessionHeaders(token) });
+    const response = await fetch(everywhere ? '/api/auth/logout-all' : '/api/auth/logout', {
+      credentials: 'same-origin', method: 'POST', headers: { 'X-OpenRoom': '1' },
+    });
     return response.ok && (await response.json())?.ok === true;
   } catch {
     return false;
   }
-}
-
-/** Prefer a verified browser session over any stale OTP credentials. */
-export async function browserIdentity(): Promise<{ role: string; email: string } | undefined> {
-  const me = await api('/api/auth/me').catch(() => null);
-  if (!me?.email) return;
-  localStorage.removeItem('openroom:admin-token');
-  localStorage.removeItem('openroom:host-token');
-  localStorage.removeItem('openroom:host-email');
-  return me;
 }
