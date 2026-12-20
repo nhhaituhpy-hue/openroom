@@ -14,7 +14,7 @@ import { config } from './config.js';
 export interface AdminConfig {
   configured: boolean;
   email: string;
-  // Allowed domains for "host" accounts, e.g. ['cnsvn.com'] or ['*'].
+  // Allowed domains for "host" accounts, e.g. ['example.com'] or ['*'].
   allowedDomains: string[];
   fromEmail: string;
   setupAt: number;
