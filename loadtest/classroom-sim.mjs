@@ -230,7 +230,7 @@ async function createRoom() {
 // ---- main ------------------------------------------------------------------
 
 const invite = await createRoom();
-log(`room invite ${invite}`);
+log('room ready');
 
 const pages = new Map(); // who -> page
 const listeners = [];

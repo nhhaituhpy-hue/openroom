@@ -22,16 +22,10 @@ cd openroom
 docker compose -f compose.demo.yaml up -d --build --wait
 ```
 
-**Chỉ dùng trên máy cá nhân đáng tin cậy.** Bản thử giới hạn tám người, dùng vùng dữ liệu riêng và chỉ mở cổng trên `127.0.0.1`. API trả thẳng mã đăng nhập và máy chủ ghi mã vào nhật ký. Không công khai bản này qua proxy hay đường hầm mạng.
+**Chỉ dùng trên máy cá nhân đáng tin cậy.** Bản thử giới hạn tám người, dùng vùng dữ liệu riêng và chỉ mở cổng trên `127.0.0.1`. API trả thẳng mã đăng nhập và trình duyệt tự điền mã. Không công khai bản này qua proxy hay đường hầm mạng.
 
 1. Vào [trang thiết lập](http://127.0.0.1:8080/admin), chọn **VI**. Dùng email `teacher@example.test`, tên miền cho phép `example.test`, để trống phần cấu hình gửi email. Chọn **Lưu & hoàn tất**. Nếu đã thiết lập, bỏ qua bước này và dùng tài khoản ban đầu.
-2. Mở [Host (Giáo viên)](http://127.0.0.1:8080/?tab=host), nhập email trên và bấm **Gửi mã OTP**. Chạy lệnh sau trong thư mục dự án:
-
-   ```sh
-   docker compose -f compose.demo.yaml logs --tail=20 server
-   ```
-
-   Nhập mã sáu chữ số mới nhất của địa chỉ đó. Bản thử không gửi thư thật nên có thể xuất hiện cảnh báo gửi email.
+2. Mở [Host (Giáo viên)](http://127.0.0.1:8080/?tab=host), nhập email trên và bấm **Gửi mã OTP**. Xác nhận mã được điền tự động. Bản thử không gửi email.
 3. Chọn **Cuộc họp mới**, bật camera và sao chép liên kết mời. Mở cửa sổ ẩn danh trên **cùng máy**, dán liên kết, nhập tên học viên rồi vào phòng. Nên dùng tai nghe để tránh tiếng vọng.
 4. Học viên bấm **Xin phát biểu**. Giáo viên mở **Mọi người** và bấm **Duyệt**. Học viên tự bật mic. Thử **Tạm nghỉ** rồi **Tiếp tục họp**.
 
@@ -43,11 +37,15 @@ docker compose -f compose.demo.yaml down
 
 ## Khi mời người ở nơi khác
 
-Dùng [hướng dẫn triển khai](docs/deployment.md) và tệp `docker-compose.yml` riêng, không dùng bản thử. Cần HTTPS, địa chỉ IP mà người tham gia truy cập được, cổng WebRTC cho cả UDP và TCP, cùng cấu hình Resend. Hoàn tất thiết lập quản trị trước khi cho phép truy cập công khai. Kiểm tra mic và camera từ mạng khác, không chỉ kiểm tra trang đăng nhập.
+Dùng [hướng dẫn triển khai](docs/deployment.md) và tệp `docker-compose.yml` riêng, không dùng bản thử. Cần HTTPS, địa chỉ IP mà người tham gia truy cập được, cổng WebRTC cho cả UDP và TCP, cùng máy chủ SMTP hoặc Resend. Hoàn tất thiết lập quản trị trước khi cho phép truy cập công khai. Kiểm tra mic và camera từ mạng khác, không chỉ kiểm tra trang đăng nhập.
 
 Nếu mạng hạn chế kết nối trực tiếp, xem [cách bật TURN tự quản và mở cổng tường lửa](docs/turn.vi.md). Mặc định không dùng STUN/TURN.
 
-Máy chủ lưu cấu hình, phiên đăng nhập và lịch sử phòng trong tệp JSON. Bản ghi lưu trên đĩa và có thể sao chép sang Google Drive nếu quản trị viên kết nối dịch vụ. Mặc định, WebRTC chỉ mã hóa đường truyền đến máy chủ trung chuyển. Khi lên lịch, có thể bật [mã hóa đầu cuối âm thanh và hình ảnh (beta)](docs/e2ee.md#vi). Chỉ gửi liên kết mời cho người được phép vào phòng.
+Tệp JSON có quyền `0600` lưu mã mời, lịch sử phòng và cấu hình, không lưu khóa dịch vụ. OTP và phiên đăng nhập chỉ nằm trong bộ nhớ và hết hiệu lực khi khởi động lại.
+
+**Trước khi nâng cấp:** Dừng máy chủ, sao lưu mã hóa `.env` và `data/`. Đặt `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` và `FROM_EMAIL` trong môi trường máy chủ; chỉ dùng `RESEND_API_KEY` khi không đặt `SMTP_HOST`. Lần khởi động đầu tiên sẽ xóa thông tin xác thực cũ khỏi JSON. Hãy thay khóa cũ, thu hồi quyền Google cũ và đăng nhập lại. Để xuất bản ghi, đặt `DRIVE_CLIENT_ID`, `DRIVE_CLIENT_SECRET`, `DRIVE_VAULT_KEY` (32 byte ngẫu nhiên, 64 ký tự hex) rồi kết nối lại trong `/admin`. Giữ khóa riêng với `data/drive.vault` đã mã hóa. Hoặc đặt `DRIVE_SERVICE_ACCOUNT` (JSON một dòng) và lưu ID thư mục trong `/admin`. Khi cần quay lại phiên bản trước, dừng máy chủ và khôi phục bản sao lưu tương thích trong môi trường riêng. [Chi tiết](docs/auth.md#upgrading-an-existing-installation).
+
+Bản ghi lưu trên đĩa và có thể sao chép sang Google Drive nếu quản trị viên kết nối dịch vụ. Mặc định, WebRTC chỉ mã hóa đường truyền đến máy chủ trung chuyển. Khi lên lịch, có thể bật [mã hóa đầu cuối âm thanh và hình ảnh (beta)](docs/e2ee.md#vi). Chỉ gửi liên kết mời cho người được phép vào phòng.
 
 ## Quy mô và giới hạn
 

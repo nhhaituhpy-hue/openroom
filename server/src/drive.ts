@@ -4,7 +4,7 @@ import fs from 'node:fs';
 /**
  * Google Drive export. Two credential modes:
  *
- *   1. OAuth (recommended) — the admin pastes a Client ID + Secret once, the
+ *   1. OAuth (recommended) — the operator sets server credentials, the
  *      user clicks "Connect Google Drive", approves via Google's consent
  *      screen, and recordings land in *their own* Drive. Easiest for
  *      non-technical users — no service account, no folder sharing.
@@ -18,7 +18,6 @@ import fs from 'node:fs';
 interface ServiceAccount {
   client_email: string;
   private_key: string;
-  token_uri?: string;
 }
 
 function base64url(buf: Buffer): string {
@@ -65,8 +64,8 @@ async function multipartUpload(
     body: body as unknown as BodyInit,
   });
   const upData = (await upRes.json()) as Record<string, unknown>;
-  if (!upRes.ok) return { ok: false, error: `drive-upload-failed: ${JSON.stringify(upData).slice(0, 200)}` };
-  return { ok: true, fileId: upData.id as string };
+  if (!upRes.ok || typeof upData.id !== 'string' || !upData.id) return { ok: false, error: 'drive-upload-failed' };
+  return { ok: true, fileId: upData.id };
 }
 
 // --- Service account --------------------------------------------------------
@@ -80,7 +79,7 @@ export async function uploadToDrive(
   try {
     const sa = JSON.parse(serviceAccountJson) as ServiceAccount;
     if (!sa.client_email || !sa.private_key) return { ok: false, error: 'invalid-service-account' };
-    const tokenUri = sa.token_uri || 'https://oauth2.googleapis.com/token';
+    const tokenUri = 'https://oauth2.googleapis.com/token';
     const now = Math.floor(Date.now() / 1000);
     const jwt = signJwt(
       {
@@ -101,12 +100,12 @@ export async function uploadToDrive(
       }),
     });
     const tokenData = (await tokenRes.json()) as Record<string, unknown>;
-    if (!tokenData.access_token) {
-      return { ok: false, error: `drive-auth-failed: ${JSON.stringify(tokenData).slice(0, 200)}` };
+    if (!tokenRes.ok || typeof tokenData.access_token !== 'string' || !tokenData.access_token) {
+      return { ok: false, error: 'drive-auth-failed' };
     }
-    return multipartUpload(filePath, fileName, tokenData.access_token as string, folderId);
-  } catch (err) {
-    return { ok: false, error: (err as Error).message };
+    return await multipartUpload(filePath, fileName, tokenData.access_token, folderId);
+  } catch {
+    return { ok: false, error: 'drive-request-failed' };
   }
 }
 
@@ -144,12 +143,12 @@ export async function exchangeCodeForToken(
       }),
     });
     const d = (await resp.json()) as Record<string, unknown>;
-    if (!d.refresh_token) {
-      return { ok: false, error: `oauth-token-failed: ${JSON.stringify(d).slice(0, 200)}` };
+    if (!resp.ok || typeof d.refresh_token !== 'string' || !d.refresh_token) {
+      return { ok: false, error: 'oauth-token-failed' };
     }
-    return { ok: true, refreshToken: d.refresh_token as string };
-  } catch (err) {
-    return { ok: false, error: (err as Error).message };
+    return { ok: true, refreshToken: d.refresh_token };
+  } catch {
+    return { ok: false, error: 'drive-request-failed' };
   }
 }
 
@@ -172,11 +171,11 @@ export async function uploadWithRefreshToken(
       }),
     });
     const td = (await tr.json()) as Record<string, unknown>;
-    if (!td.access_token) {
-      return { ok: false, error: `oauth-token-failed: ${JSON.stringify(td).slice(0, 200)}` };
+    if (!tr.ok || typeof td.access_token !== 'string' || !td.access_token) {
+      return { ok: false, error: 'oauth-token-failed' };
     }
-    return multipartUpload(filePath, fileName, td.access_token as string);
-  } catch (err) {
-    return { ok: false, error: (err as Error).message };
+    return await multipartUpload(filePath, fileName, td.access_token);
+  } catch {
+    return { ok: false, error: 'drive-request-failed' };
   }
 }

@@ -4,7 +4,7 @@ Use infrastructure and test accounts you control. Never point the scripts at a l
 
 ## Local integration test
 
-From the repository root, use Node.js 22, npm, Bash and curl. Start with port 3000 free and no provider credentials in the environment. This test starts its own loopback server and initializes its own throwaway data directory. It does not use the Docker demo. Development login codes are sensitive even in logs.
+From the repository root, use Node.js 22, npm, Bash and curl. Start with port 3000 free and no provider credentials in the environment. This test starts its own loopback server and initializes its own throwaway data directory. It does not use the Docker demo. Development login codes are returned in API responses. Never print them.
 
 ```bash
 (cd server && npm ci && npm run build && npm test)
@@ -25,7 +25,7 @@ node loadtest/session-flow.mjs
 )
 ```
 
-This checks cookie authentication, recording access, CSRF rejection, session expiry, live revocation and restart persistence, plus guest permissions, break transitions, late joins and transport gates. It does not send camera or microphone media. Server tests also cover the stage, clock recovery and reconnect behavior.
+This checks cookie authentication, recording access, CSRF rejection, session expiry, live revocation even during storage failures, and invalidation of sessions and OTPs on restart, plus guest permissions, break transitions, late joins and transport gates. It does not send camera or microphone media. Server tests also cover the stage, clock recovery and reconnect behavior.
 
 ## Browser procedure
 

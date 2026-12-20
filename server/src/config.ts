@@ -45,12 +45,16 @@ export const config = {
   maxChatLength: 1000,
 
   // --- Auth / admin ------------------------------------------------------
-  // Directory holding admin config, sessions, OTP codes and room records.
+  // Directory holding admin preferences and room records.
   dataDir: process.env.DATA_DIR || path.join(process.cwd(), 'data'),
   // Where meeting recordings are stored (dataDir/recordings by default).
   recordingsDir: process.env.RECORDINGS_DIR || path.join(process.env.DATA_DIR || path.join(process.cwd(), 'data'), 'recordings'),
-  // Resend API key for OTP email. Falls back to the key set via /admin setup.
+  // Provider credentials come only from the server environment.
   resendApiKey: process.env.RESEND_API_KEY || '',
+  driveClientId: process.env.DRIVE_CLIENT_ID || '',
+  driveClientSecret: process.env.DRIVE_CLIENT_SECRET || '',
+  driveVaultKey: process.env.DRIVE_VAULT_KEY || '',
+  driveServiceAccount: process.env.DRIVE_SERVICE_ACCOUNT || '',
   // Own SMTP server for OTP/invite mail. When SMTP_HOST is set it takes
   // precedence over Resend, so no third-party mail API is involved.
   smtpHost: process.env.SMTP_HOST || '',
@@ -68,8 +72,8 @@ export const config = {
   otpTtlMs: num(process.env.OTP_TTL_MINUTES, 5) * 60_000,
   otpMaxAttempts: num(process.env.OTP_MAX_ATTEMPTS, 5),
   otpRateLimitMs: num(process.env.OTP_RATE_LIMIT_SECONDS, 30) * 1000,
-  // Log OTP codes to the server console (dev/testing only).
-  logOtp: bool(process.env.LOG_OTP, false) || bool(process.env.DEBUG, false),
+  // Return debugCode only for explicit local demos and CI. Never log codes.
+  logOtp: bool(process.env.LOG_OTP, false),
   inviteCodeLength: num(process.env.INVITE_CODE_LENGTH, 8),
 };
 
