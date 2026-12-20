@@ -704,6 +704,14 @@ textarea {
   max-width: 520px;
 }
 
+.mail-card { display: grid; gap: 16px; }
+.mail-card h1 { overflow-wrap: anywhere; }
+.mail-card .muted { font-size: 13px; margin: 6px 0 16px; }
+.mail-card .primary { margin-top: 20px; }
+.mail-card a { color: var(--accent-ink); justify-self: start; }
+#mail-result { color: var(--ink-2); font-size: 14px; }
+#mail-result:empty { display: none; }
+
 .wizard-steps {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

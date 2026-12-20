@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import { mailKey } from './mailVault.js';
+import { setupMail } from './setupMail.js';
 import { handleOidc, oidcSettings } from './oidc.js';
 import { sameOrigin, sessionCookie, setSessionCookie } from './browserSession.js';
 import {pipeline} from 'node:stream/promises';
@@ -72,9 +74,10 @@ let pendingDriveOauth: { state: string; redirectUri: string; active: () => boole
 let driveGeneration = 0;
 
 function mailStatus() {
+  const resendConfigured = !!mailKey();
   return {
-    emailProvider: config.smtpHost ? 'smtp' : config.resendApiKey ? 'resend' : 'none',
-    resendConfigured: !!config.resendApiKey,
+    emailProvider: config.smtpHost ? 'smtp' : resendConfigured ? 'resend' : 'none',
+    resendConfigured,
   };
 }
 
@@ -143,6 +146,10 @@ export async function handleApi(
   sfu: SfuManager,
 ): Promise<boolean> {
   res.setHeader('Cache-Control', 'no-store');
+  if (req.url === '/api/setup-mail') {
+    const result = await setupMail(req);
+    return sendJson(res, result, { ok: result === 200 });
+  }
   if (req.method !== 'GET' && (!sameOrigin(req) || req.headers['x-openroom'] !== '1')) {
     return sendJson(res, 403, { error: 'csrf' });
   }
