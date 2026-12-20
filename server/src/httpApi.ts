@@ -257,7 +257,11 @@ export async function handleApi(
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
     const b = await body(req);
     if (validateSession(sessionCookie(req)) !== s) return sendJson(res, 401, { error: 'unauthorized' });
-    const name = String(b?.name ?? '').trim().slice(0, 120) || 'Room';
+    if (b?.name !== undefined && (typeof b.name !== 'string' || (b.name && !b.name.trim()) ||
+        b.name.trim().length > 120 || /[\x00-\x1f\x7f]/.test(b.name))) {
+      return sendJson(res, 400, { error: 'invalid-room-name' });
+    }
+    const name = b?.name?.trim() || 'Room';
     const description = String(b?.description ?? '').trim().slice(0, 500);
     const scheduledAt = typeof b?.scheduledAt === 'number' && b.scheduledAt > 0 ? b.scheduledAt : undefined;
     if (b?.waitingRoom !== undefined && typeof b.waitingRoom !== 'boolean') {
