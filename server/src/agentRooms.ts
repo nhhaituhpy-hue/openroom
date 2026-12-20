@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { assertTimingChangeAllowed, nextScheduleRevision, scheduleFields } from './schedule.js';
 import { generateRoomId } from './auth.js';
 import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './invites.js';
 import { closeMeeting, createMeeting } from './sessions.js';
@@ -27,6 +28,8 @@ function summary(room: RoomRecord, sfu: SfuManager) {
   return {
     roomId, name, scheduledAt: start.toJSON(),
     durationMinutes: durationMinutes ?? 60, waitingRoom: waitingRoom ?? false,
+    // Do not expand existing read access to internal notes or private audience labels.
+    ...(room.publicSchedule === true ? { publicSchedule: true, important: room.important === true } : {}),
     status, peers, joins, peakPeers,
   };
 }
@@ -58,7 +61,7 @@ function allocateInvite(): string {
   try { return freshCode(); } catch { throw new Error('conflict'); }
 }
 
-function create(args: Record<string, unknown>): RoomRecord {
+function create(args: Record<string, unknown>, canPublish: boolean): RoomRecord {
   const { rooms, meetings, admin } = store.data;
   const { waitingRoom = true } = args;
   if (typeof args.name !== 'string' || /\p{Cc}/u.test(args.name) || typeof waitingRoom !== 'boolean') {
@@ -68,13 +71,14 @@ function create(args: Record<string, unknown>): RoomRecord {
   if (!name || name.length > 120) throw new Error('invalid-input');
   const scheduledAt = args.scheduledAt === undefined ? undefined : future(args.scheduledAt);
   const durationMinutes = integer(args.durationMinutes, 1, 1440, 60);
+  const { audience, description, important, publicSchedule } = scheduleFields(args, name, scheduledAt, canPublish);
   const inviteExpiresAt = deadline(args.inviteExpiresAt, scheduledAt);
   const inviteCode = allocateInvite();
   const roomId = generateRoomId();
   if (meetings[roomId]) throw new Error('conflict');
   const room: RoomRecord = {
     roomId, name, inviteCode, hostEmail: admin.email, createdAt: Date.now(),
-    inviteExpiresAt, waitingRoom, scheduledAt, durationMinutes,
+    inviteExpiresAt, waitingRoom, scheduledAt, durationMinutes, audience, description, important, publicSchedule,
   };
   rooms[inviteCode] = room;
   try {
@@ -87,17 +91,20 @@ function create(args: Record<string, unknown>): RoomRecord {
   return room;
 }
 
-function reschedule(room: RoomRecord, args: Record<string, unknown>): void {
+function reschedule(room: RoomRecord, args: Record<string, unknown>, sfu: SfuManager): void {
   const scheduledAt = future(args.scheduledAt);
   const durationMinutes = integer(args.durationMinutes, 1, 1440, room.durationMinutes ?? 60);
+  assertTimingChangeAllowed(room, scheduledAt, durationMinutes, sfu);
   if (room.inviteExpiresAt !== undefined && scheduledAt >= room.inviteExpiresAt) {
     throw new Error('invalid-expiry');
   }
   // Waiting guests rely on the identity of the active room object. Do not rotate it here.
   const before = { ...room };
+  room.scheduleRevision = nextScheduleRevision(room);
   room.scheduledAt = scheduledAt;
   room.durationMinutes = durationMinutes;
   try { store.save(); } catch {
+    delete room.scheduleRevision;
     delete room.scheduledAt;
     delete room.durationMinutes;
     Object.assign(room, before);
@@ -133,9 +140,9 @@ function invitation(room: RoomRecord) {
   };
 }
 
-export function runRoomTool(name: string, args: Record<string, unknown>, sfu: SfuManager): Record<string, unknown> {
+export function runRoomTool(name: string, args: Record<string, unknown>, sfu: SfuManager, canPublish = false): Record<string, unknown> {
   if (!store.data.admin.configured || !store.data.admin.email) throw new Error('not-found');
-  if (name === 'rooms_create') return summary(create(args), sfu);
+  if (name === 'rooms_create') return summary(create(args, canPublish), sfu);
   if (name === 'rooms_list') {
     const offset = integer(args.offset, 0, Number.MAX_SAFE_INTEGER, 0);
     const limit = integer(args.limit, 1, 100, 25);
@@ -151,7 +158,9 @@ export function runRoomTool(name: string, args: Record<string, unknown>, sfu: Sf
   if (name === 'rooms_get' || name === 'rooms_status') return summary(room, sfu);
   if (name === 'rooms_cancel') return cancel(room, sfu);
   if (name === 'rooms_reschedule') {
-    reschedule(room, args);
+    // Changing the start of a listed programme also changes the public board.
+    if (room.publicSchedule === true && !canPublish) throw new Error('forbidden');
+    reschedule(room, args, sfu);
     return summary(room, sfu);
   }
   if (name === 'invites_get') return invitation(room);

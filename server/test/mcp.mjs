@@ -160,3 +160,39 @@ test('remote MCP pins guest links to HTTPS and rejects cross-origin or unconfigu
     assert.equal((await raw(secret)).status,403);
   } finally { process.env.MCP_PUBLIC_ORIGIN = ''; }
 });
+
+test('publishing a schedule is opt-in, with separate explicit permission and no private meeting data', async t => {
+  const start = Date.now() + 7200000;
+  const scheduledAt = new Date(start).toISOString();
+  const url = `${origin}/api/schedule?from=${start}&to=${start + 3600000}`;
+  const old = await issue(['rooms:write']);
+  const writer = await connect(t, old.secret, 'legacy');
+  const data = { name: 'Parallel session', scheduledAt, audience: 'Class A', important: true,
+    description: 'Internal note only', durationMinutes: 45 };
+  await denied(writer, 'rooms_create', { ...data, publicSchedule: true });
+  const privateRoom = (await call(writer, 'rooms_create', data)).structuredContent;
+  assert.ok(!JSON.stringify(privateRoom).includes(data.description));
+  const only = await admin('keys', {name:'Invalid grant',scopes:['schedule:publish'],expiresAt:Date.now()+3600000});
+  assert.equal(only.status,400);
+  const pub = await issue(['rooms:write','schedule:publish','invites:write']);
+  const editor = await connect(t, pub.secret, { pin: '2026-07-28' });
+  const args = {...data, audience:'Parents', publicSchedule:true};
+  await denied(editor,'rooms_create',{...args,scheduledAt:undefined});
+  await denied(editor,'rooms_create',{...args,audience:'private@example.com'});
+  await denied(editor,'rooms_create',{...args,important:'true'});
+  await denied(editor,'rooms_create',{...args,audience:'x'.repeat(161)});
+  await denied(editor,'rooms_create',{...args,description:'x'.repeat(501)});
+  const shared = (await call(editor,'rooms_create',args)).structuredContent;
+  assert.equal(shared.publicSchedule,true);
+  await denied(writer,'rooms_reschedule',{roomId:shared.roomId,scheduledAt:new Date(start+60000).toISOString()});
+  const invite = (await call(editor,'invites_get',{roomId:shared.roomId})).structuredContent;
+  const res = await fetch(url);assert.equal(res.status,200);
+  assert.match(res.headers.get('cache-control'),/no-store/);
+  const body = await res.text();
+  for(const text of [data.description,data.audience,invite.inviteCode,invite.inviteUrl,shared.roomId,privateRoom.roomId,'teacher@example.com','invite','qrCode','hostEmail']) assert.ok(!body.includes(text));
+  const value=JSON.parse(body);assert.deepEqual(Object.keys(value).sort(),['events','now']);
+  assert.deepEqual(value.events,[{name:data.name,scheduledAt:start,durationMinutes:45,audience:'Parents',important:true}]);
+  await call(editor,'rooms_cancel',{roomId:shared.roomId});
+  assert.equal((await (await fetch(url)).json()).events.length,0);
+  await call(writer,'rooms_cancel',{roomId:privateRoom.roomId});
+});

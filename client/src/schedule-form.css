@@ -1,0 +1,91 @@
+#schedule-dialog {
+  width: min(40rem, calc(100vw - 1.5rem));
+  max-height: calc(100vh - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+  margin: auto;
+  padding: 0;
+  --gutter: clamp(1rem, 4vw, 1.5rem);
+}
+#sched-form {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+}
+#sched-form [hidden] { display: none !important; }
+#sched-form .dialog-head, #sched-form .dialog-actions {
+  margin: 0;
+  padding: .625rem var(--gutter);
+  gap: .5rem;
+}
+#sched-form .dialog-head { border-bottom: 1px solid var(--line); }
+#sched-title { margin-inline-end: auto; overflow-wrap: anywhere; line-height: 1.2; }
+#sched-form .dialog-head button { flex: none; }
+#sched-form .dialog-actions { flex-wrap: wrap; border-top: 1px solid var(--line); }
+#sched-form button { min-height: 44px; }
+#sched-form .dialog-actions button { white-space: normal; line-height: 1.3; }
+#sched-form .sched-content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 3.5rem;
+  padding: 1rem var(--gutter);
+}
+#sched-form :is(small, p, #sched-status) {
+  display: block;
+  font-size: .8125rem;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+#sched-form :is(p, .sched-field) { margin: 0 0 .875rem; min-width: 0; }
+#sched-form label { margin: 0 0 .3rem; color: var(--ink); font-size: .875rem; font-weight: 600; }
+#sched-form small { margin-top: .25rem; }
+#sched-form small:empty, #sched-form #sched-status:empty { display: none; }
+#sched-form :is(input, textarea) { min-width: 0; font: inherit; font-size: 1rem; }
+#sched-form input:not([type="checkbox"]) { min-height: 48px; }
+#sched-form [aria-invalid="true"] { border-color: var(--danger); }
+#sched-form .sched-error, #sched-form #sched-status { color: var(--danger); font-weight: 500; }
+#sched-form #sched-status { flex: 1 1 11rem; }
+#sched-form[aria-busy="true"] #sched-status { color: var(--ink-2); }
+#sched-form :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sched-when { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: .75rem; }
+.sched-choice {
+  display: grid;
+  grid-template-columns: 1.25rem 1fr;
+  column-gap: .625rem;
+  align-items: center;
+  padding-bottom: .625rem;
+}
+#sched-form .sched-choice label { display: flex; align-items: center; min-height: 44px; margin: 0; cursor: pointer; }
+#sched-form .sched-choice input { width: 1.25rem; height: 1.25rem; min-height: 0; padding: 0; margin: 0; accent-color: var(--accent); }
+#sched-form .sched-choice small { grid-column: 2; margin-top: 0; }
+#sched-publishing { background: var(--surface-2); padding-inline: .875rem; border-radius: var(--r-md); }
+#sched-publishing:has(:checked) { background: var(--accent-soft); }
+#sched-access { border: 0; margin: 1rem 0 0; padding: 0; min-width: 0; }
+#sched-access legend { color: var(--accent-ink); font-weight: 600; font-size: .875rem; }
+#sched-form #sched-edit-note { margin: 1rem 0 0; }
+#sched-form #sched-key { font-family: var(--font-mono); }
+@media (max-width: 600px) {
+  .sched-when { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 0; }
+  .sched-when > :first-child { grid-column: 1 / -1; }
+  #sched-form .dialog-actions button { flex: 1; padding-inline: .5rem; }
+  #sched-form #sched-status { flex-basis: 100%; }
+  #sched-title { font-size: 1.125rem; }
+  #home .room-actions:has([data-edit]) > :first-child { flex-basis: 100%; }
+  #home .room-actions:has([data-edit]) { justify-content: space-between; }
+}
+#home .bar-inner .search-box { min-width: 0; }
+@media (max-width: 420px) {
+  #home .bar-inner { flex-wrap: wrap; padding-block: .375rem; gap: .375rem; }
+  #home .bar-end { margin-inline-start: auto; }
+}
+@media (max-width: 390px) {
+  .sched-when { grid-template-columns: minmax(0, 1fr); }
+  #sched-form .dialog-head { flex-wrap: wrap; }
+  #sched-title { flex: 1 1 6rem; }
+}
+@media (max-height: 420px) {
+  #sched-form { display: block; max-height: none; }
+  #sched-form .sched-content { overflow: visible; }
+}

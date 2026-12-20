@@ -27,6 +27,8 @@ export default defineConfig({
         main: resolve(process.cwd(), 'index.html'),
         admin: resolve(process.cwd(), 'admin.html'),
         home: resolve(process.cwd(), 'home.html'),
+        calendar: resolve(process.cwd(), 'calendar.html'),
+        schedule: resolve(process.cwd(), 'schedule.html'),
       },
     },
   },

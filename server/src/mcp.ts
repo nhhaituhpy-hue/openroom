@@ -30,8 +30,12 @@ const tools = [
     z.strictObject({ offset: z.int().nonnegative().optional(), limit: z.int().min(1).max(100).optional() })],
   ['rooms_get', 'rooms:read', 'Read one room and its schedule, without credentials or participant identities.', room],
   ['rooms_status', 'rooms:read', 'Check schedule, activity, break state and occupancy.', room],
-  ['rooms_create', 'rooms:write', 'Create a class or meeting. Defaults: now, 60 minutes, waiting room on. Use invites_get separately.',
+  ['rooms_create', 'rooms:write', 'Create a class or meeting. Defaults: now, 60 minutes, waiting room on. Use invites_get separately. Private by default. Only publish with explicit approval and schedule:publish.',
     z.strictObject({ name: z.string().min(1).max(120), scheduledAt: timestamp.optional(), durationMinutes: duration,
+      description: z.string().max(500).optional().describe('Internal notes. Never listed on the schedule.'),
+      audience: z.string().max(160).optional().describe('Audience label, e.g. Class A. No personal information or links.'),
+      important: z.boolean().optional(),
+      publicSchedule: z.boolean().optional().describe('Publish title, audience, importance and times. Requires scheduledAt and schedule:publish.'),
       waitingRoom: z.boolean().optional(), inviteExpiresAt: timestamp.optional() })],
   ['rooms_reschedule', 'rooms:write', 'Change the planned start or duration. Does not extend invitations.',
     z.strictObject({ roomId, scheduledAt: timestamp, durationMinutes: duration })],
@@ -40,7 +44,8 @@ const tools = [
   ['invites_rotate', 'invites:write', 'Issue a new guest code, link and PNG QR. Invalidates the old link and pending requests.',
     z.strictObject({ roomId, inviteExpiresAt: timestamp.optional() })],
 ] as const;
-const safeErrors = new Set(['invalid-input', 'invalid-expiry', 'not-found', 'conflict', 'inactive-invite', 'in-progress', 'storage']);
+const safeErrors = new Set(['invalid-input', 'invalid-expiry', 'not-found', 'conflict', 'inactive-invite', 'in-progress', 'storage',
+  'forbidden', 'invalid-public-text', 'invalid-schedule', 'invalid-description', 'invalid-audience']);
 function errorResult(text: string): CallToolResult {
   return { isError: true, content: [{ type: 'text', text }] };
 }
@@ -60,7 +65,7 @@ function serverFor(key: AgentKey, origin: string, sfu: SfuManager, completed: ()
       try {
         if (!agentActive(key) || !key.scopes.includes(scope)) return errorResult('unauthorized');
         // Dispatch synchronously between the last permission check and commit.
-        value = runRoomTool(name, args, sfu);
+        value = runRoomTool(name, args, sfu, key.scopes.includes('schedule:publish'));
       } catch (error) {
         const reason = error instanceof Error && safeErrors.has(error.message) ? error.message : 'storage';
         auditAgent(key, name, reason, id);

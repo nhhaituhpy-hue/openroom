@@ -1,10 +1,11 @@
-const permissions = ['rooms:read', 'rooms:write', 'invites:write'] as const;
+const permissions = ['rooms:read', 'rooms:write', 'invites:write', 'schedule:publish'] as const;
 type Scope = typeof permissions[number];
 type Draft = { name: string; scopes: Scope[]; expiresAt: number };
 export type Invalid = 'invalid-name' | 'invalid-scopes' | 'invalid-expiry';
 
 function validScopes(scopes: string[]): scopes is Scope[] {
   return Array.isArray(scopes) && scopes.length > 0 && new Set(scopes).size === scopes.length &&
+    (!scopes.includes('schedule:publish') || scopes.includes('rooms:write')) &&
     scopes.every(s => permissions.some(p => s === p));
 }
 

@@ -8,6 +8,7 @@ const en = {
   scopes: 'Permissions', choose: 'Select only what your client needs.',
   read: 'Read rooms', readHint: 'List rooms and view details, without invitation links or QR codes.',
   write: 'Manage rooms', writeHint: 'Create, reschedule and cancel rooms.',
+  publish: 'Publish schedule', publishHint: 'Allow new sessions on the public board. Requires Manage rooms.',
   invites: 'Manage invitations', invitesHint: 'Create or rotate an invitation, or get the current guest link and QR code.',
   empty: 'No API keys yet.', activity: 'Recent activity', quiet: 'No activity yet.', room: 'Room',
   created: 'Created', expires: 'Expires', used: 'Last used', never: 'Never',
@@ -24,7 +25,7 @@ const en = {
   failed: 'Could not load keys. Select Refresh to try again.',
   'invalid-name': 'Enter 1–64 characters without control characters.',
   'invalid-expiry': 'Enter a whole number of days from 1 to 365.',
-  'invalid-scopes': 'Select at least one permission.',
+  'invalid-scopes': 'Select at least one permission. Publishing also requires Manage rooms.',
   unauthorized: 'Your session has expired. Sign in again.', limit: 'Key limit reached. Revoke an unused key first.',
   'not-found': 'This key is no longer available. Refresh the list.',
   storage: 'Could not access key storage. Refresh the list before trying again.',
@@ -41,6 +42,7 @@ const vi: Record<Message, string> = {
   scopes: 'Quyền truy cập', choose: 'Chỉ chọn các quyền ứng dụng cần dùng.',
   read: 'Xem phòng', readHint: 'Xem danh sách và chi tiết phòng, không bao gồm liên kết mời hoặc mã QR.',
   write: 'Quản lý phòng', writeHint: 'Tạo phòng, đổi lịch và hủy phòng.',
+  publish: 'Công khai lịch', publishHint: 'Cho phép đăng buổi mới lên bảng công khai. Cần chọn Quản lý phòng.',
   invites: 'Quản lý lời mời', invitesHint: 'Tạo hoặc thay liên kết mời, lấy liên kết hiện tại và mã QR cho khách.',
   empty: 'Chưa có khóa API.', activity: 'Hoạt động gần đây', quiet: 'Chưa có hoạt động.', room: 'Phòng',
   created: 'Ngày tạo', expires: 'Hết hạn', used: 'Lần dùng gần nhất', never: 'Chưa dùng',
@@ -57,7 +59,7 @@ const vi: Record<Message, string> = {
   failed: 'Không tải được danh sách khóa. Chọn Làm mới để thử lại.',
   'invalid-name': 'Nhập từ 1 đến 64 ký tự, không dùng ký tự điều khiển.',
   'invalid-expiry': 'Nhập số ngày từ 1 đến 365, không dùng số thập phân.',
-  'invalid-scopes': 'Chọn ít nhất một quyền.',
+  'invalid-scopes': 'Chọn ít nhất một quyền. Công khai lịch cần thêm quyền Quản lý phòng.',
   unauthorized: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', limit: 'Đã đạt giới hạn khóa. Hãy thu hồi khóa không còn dùng.',
   'not-found': 'Khóa này không còn khả dụng. Hãy làm mới danh sách.',
   storage: 'Không truy cập được kho khóa. Hãy làm mới danh sách trước khi thử lại.',
@@ -78,7 +80,7 @@ export function activityLabel(code: string, language: 'en' | 'vi') {
 }
 
 // Only these fixed labels and identifiers are templated. API data goes into text nodes.
-function permission(id: 'read' | 'write' | 'invites', scope: string) {
+function permission(id: 'read' | 'write' | 'invites' | 'publish', scope: string) {
   return `<label class="key-choice">
     <span data-keys="${id}"></span><code>${scope}</code>
     <input id="key-${id}" type="checkbox" value="${scope}" ${id === 'read' ? 'checked' : ''}
@@ -115,7 +117,7 @@ export const template = `
     </div>
     <fieldset><legend data-keys="scopes"></legend><small data-keys="choose"></small>
       <div class="key-choices">
-        ${permission('read', 'rooms:read')}${permission('write', 'rooms:write')}${permission('invites', 'invites:write')}
+        ${permission('read', 'rooms:read')}${permission('write', 'rooms:write')}${permission('invites', 'invites:write')}${permission('publish', 'schedule:publish')}
       </div>
       <span class="field-error" id="key-scopes-error" role="alert"></span>
     </fieldset>

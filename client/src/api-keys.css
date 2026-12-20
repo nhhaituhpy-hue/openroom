@@ -14,7 +14,7 @@
 #key-secret { display: block; font-size: 15px; white-space: pre-wrap; }
 #api-keys .key-fields, #api-keys .key-choices { display: grid; gap: 12px; }
 #api-keys .key-fields { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
-#api-keys .key-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 10px 0; }
+#api-keys .key-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 10px 0; }
 #api-keys fieldset { min-width: 0; padding: 0; border: none; margin: 0 0 12px; }
 #api-keys legend, #api-keys label { color: var(--ink); font-weight: 600; font-size: 14px; }
 #api-keys fieldset > small { color: var(--ink-2); font-size: 13px; }

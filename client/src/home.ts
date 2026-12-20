@@ -1,28 +1,26 @@
 import { showInviteQR } from './invite-qr-dialog';
 import { api } from './api';
 import { bindLogout } from './logout';
-import { generateKey, roomKey } from './sframe';
+import { localDate, type ScheduleRoom } from './schedule-form';
+import { bindSchedule } from './schedule-form-dialog';
+import { scheduleText } from './schedule-form-copy';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import './style.css';
 import './session.css';
+import './schedule-form.css';
 import {dateText, type Clock} from './intermission';
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
 const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
-interface Room {
-  roomId: string;
+interface Room extends ScheduleRoom {
   inviteCode: string;
-  inviteExpiresAt?: number;
   inviteRevoked?: boolean;
   waitingRoom?: boolean;
   hostEmail: string;
-  name: string;
   createdAt: number;
-  scheduledAt?: number;
-  description?: string;
   inviteUrl: string;
   e2ee?: string;
   peers: number;
@@ -32,6 +30,9 @@ interface Room {
 type Status = 'paused' | 'live' | 'upcoming' | 'past';
 
 let email = '';
+let admin = false;
+let openSchedule: ReturnType<typeof bindSchedule>;
+const calendarRequest = new URLSearchParams(location.search);
 
 let allRooms: Room[] = [];
 let query = '';
@@ -132,6 +133,7 @@ function agendaItem(r: Room, status: Status): string {
       </div>
       <div class="room-actions">
         <button class="${joinClass} compact" data-join="${esc(r.roomId)}">${icon(joinIcon, 16)}<span>${joinLabel}</span></button>
+        ${admin && r.scheduledAt ? `<button class="ghost icon-only" data-edit="${esc(r.roomId)}" aria-haspopup="dialog" title="${scheduleText('edit')}" aria-label="${scheduleText('edit')}: ${name}">${icon('edit', 18)}</button>` : ''}
         <button class="ghost icon-only" ${active ? '' : 'disabled'} data-qr="${esc(r.roomId)}" title="${t('qr.title')}" aria-label="${t('qr.title')}: ${name}" aria-haspopup="dialog">${icon('qr', 19)}</button>
         <button class="ghost icon-only" data-access="${esc(r.roomId)}" title="${t('access.title')}" aria-label="${t('access.title')}: ${name}">${icon('settings', 18)}</button>
         <button class="ghost icon-only" ${active ? '' : 'disabled'} data-copy="${esc(r.inviteCode)}" title="${t('home.copy')}" aria-label="${t('home.copy')}: ${name}">${icon('copy', 18)}</button>
@@ -221,6 +223,12 @@ function render(): void {
       location.href = `/?room=${b.dataset.join}`;
     }),
   );
+  container.querySelectorAll<HTMLButtonElement>('[data-edit]').forEach(b =>
+    b.addEventListener('click', () => {
+      const room = allRooms.find(r => r.roomId === b.dataset.edit);
+      if (room?.scheduledAt) openSchedule(room);
+    }),
+  );
   container.querySelectorAll<HTMLButtonElement>('[data-qr]').forEach(b =>
     b.addEventListener('click', () => {
       const room = allRooms.find(r => r.roomId === b.dataset.qr);
@@ -266,6 +274,18 @@ async function loadRooms(): Promise<void> {
     allRooms = Array.isArray(r.rooms) ? r.rooms : [];
     loaded = true;
     render();
+    if (admin && (calendarRequest.has('edit') || calendarRequest.has('schedule'))) {
+      const edit = calendarRequest.get('edit');
+      const day = calendarRequest.get('schedule');
+      calendarRequest.delete('edit');
+      calendarRequest.delete('schedule');
+      history.replaceState(null, '', '/home' + (calendarRequest.size ? `?${calendarRequest}` : ''));
+      if (edit !== null) {
+        const room = allRooms.find(r => r.roomId === edit);
+        if (room?.scheduledAt) openSchedule(room);
+        else showError(scheduleText('not-found'));
+      } else if (day !== null) openSchedule(undefined, day);
+    }
   } catch {
     container.innerHTML = `
       <div class="error-widget">
@@ -377,92 +397,6 @@ async function confirmDelete(): Promise<void> {
   }
 }
 
-function localDate(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-const protect = $<HTMLInputElement>('#sched-e2ee');
-const secret = $<HTMLInputElement>('#sched-key');
-function resetKey() {
-  secret.value = '';
-  protect.checked = false;
-  $('#sched-secret').hidden = true;
-}
-protect.onchange = () => {
-  if (!protect.checked) {
-    $<HTMLButtonElement>('#sched-submit').disabled = false;
-    $('#sched-status').textContent = '';
-    return resetKey();
-  }
-  if (!crypto.subtle || !('RTCRtpScriptTransform' in window) || !/Chrom(e|ium)\//.test(navigator.userAgent)) {
-    $<HTMLButtonElement>('#sched-submit').disabled = true;
-    $('#sched-status').textContent = t('secure.failed');
-    return;
-  }
-  $('#sched-status').textContent = '';
-  secret.value = generateKey();
-  $('#sched-secret').hidden = false;
-  secret.select();
-};
-$('#schedule-dialog').addEventListener('close', resetKey);
-function openSchedule(): void {
-  if (protect.disabled) return;
-  resetKey();
-  const next = new Date(Date.now() + 3_600_000);
-  next.setMinutes(0, 0, 0);
-  $<HTMLInputElement>('#sched-date').value = localDate(next);
-  $<HTMLInputElement>('#sched-date').min = localDate(new Date());
-  $<HTMLInputElement>('#sched-time').value = `${String(next.getHours()).padStart(2, '0')}:00`;
-  $<HTMLInputElement>('#sched-name').value = '';
-  $<HTMLTextAreaElement>('#sched-desc').value = '';
-  $<HTMLInputElement>('#sched-wait').checked = false;
-  $('#sched-status').textContent = '';
-  $<HTMLButtonElement>('#sched-submit').disabled = false;
-  $<HTMLDialogElement>('#schedule-dialog').showModal();
-}
-
-async function scheduleMeeting(): Promise<void> {
-  const status = $('#sched-status');
-  const submit = $<HTMLButtonElement>('#sched-submit');
-  if (submit.disabled) return;
-  const name = $<HTMLInputElement>('#sched-name').value.trim();
-  const date = $<HTMLInputElement>('#sched-date').value;
-  const time = $<HTMLInputElement>('#sched-time').value;
-  if (!name) {
-    status.textContent = t('home.schedule.noname');
-    $('#sched-name').focus();
-    return;
-  }
-  if (!date || !time) {
-    status.textContent = t('home.schedule.missing');
-    return;
-  }
-  const dt = new Date(`${date}T${time}`);
-  if (dt.getTime() <= Date.now()) {
-    status.textContent = t('home.schedule.past');
-    return;
-  }
-  submit.disabled = true;
-  protect.disabled = true;
-  status.textContent = t('home.schedule.creating');
-  const desc = $<HTMLTextAreaElement>('#sched-desc').value.trim();
-  const waitingRoom = $<HTMLInputElement>('#sched-wait').checked;
-  let e2ee: string | undefined;
-  if (protect.checked) {
-    try { e2ee = (await roomKey(secret.value)).check; }
-    catch { protect.disabled = submit.disabled = false; status.textContent = t('secure.failed'); return; }
-  }
-  const code = await createRoom({ name, scheduledAt: dt.getTime(), description: desc, waitingRoom, e2ee });
-  protect.disabled = false;
-  if (code) {
-    $<HTMLDialogElement>('#schedule-dialog').close();
-    await loadRooms();
-  } else {
-    submit.disabled = false;
-    status.textContent = t('home.schedule.error');
-  }
-}
-
 function joinByCode(): void {
   const code = extractCode($<HTMLInputElement>('#join-code').value);
   if (code) location.href = `/?invite=${code}`;
@@ -480,14 +414,14 @@ function bind(): void {
   $('#avatar').title = email;
   bindLogout($('#logout'), '/');
   $('#new-meeting').addEventListener('click', () => void createInstant());
-  $('#schedule').addEventListener('click', openSchedule);
-  $('#sched-submit').addEventListener('click', () => void scheduleMeeting());
-  for (const id of ['#sched-cancel', '#sched-dismiss']) {
-    $(id).addEventListener('click', () => $<HTMLDialogElement>('#schedule-dialog').close());
-  }
+  openSchedule = bindSchedule(admin, () => allRooms.flatMap(r => [r.roomId, r.inviteCode]), async roomId => {
+    await loadRooms();
+    const button = roomId && document.querySelector<HTMLButtonElement>(`[data-edit="${CSS.escape(roomId)}"]`);
+    (button || $('#schedule')).focus();
+  });
+  $('#schedule').addEventListener('click', () => openSchedule());
   $('#confirm-cancel').addEventListener('click', () => $<HTMLDialogElement>('#confirm-dialog').close());
   $('#confirm-ok').addEventListener('click', () => void confirmDelete());
-  closeOnBackdrop($<HTMLDialogElement>('#schedule-dialog'));
   closeOnBackdrop($<HTMLDialogElement>('#confirm-dialog'));
   $('#join-btn').addEventListener('click', joinByCode);
   $('#join-code').addEventListener('keydown', (e) => {
@@ -505,7 +439,11 @@ async function init(): Promise<void> {
     const me = await api<{ role?: string; email?: string }>('/api/auth/me');
     if (!me.email) return location.replace('/?tab=host');
     email = me.email;
-    if (me.role === 'admin') $('#admin-link').classList.remove('hidden');
+    admin = me.role === 'admin';
+    if (admin) {
+      $('#admin-link').classList.remove('hidden');
+      $('#calendar-link').classList.remove('hidden');
+    }
     document.addEventListener('openroom:lang', () => render());
     bind();
     render();

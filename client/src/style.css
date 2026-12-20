@@ -2793,3 +2793,9 @@ dialog h2 {
     transition: none !important;
   }
 }
+
+#dash-view .agenda-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 24px; }
+#dash-view .agenda-links a { min-height: 44px; }
+@media (max-width: 480px) {
+  #dash-view .agenda-links a { flex: 1 1 auto; padding-inline: 10px; }
+}

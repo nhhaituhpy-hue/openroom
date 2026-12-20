@@ -35,6 +35,10 @@ docker compose up
 
 Press `Ctrl+C` to stop; keep `./data` for your next sign-in. [Five-minute guide and troubleshooting](docs/install.md) · [Upgrading an existing server](docs/auth.md#upgrading-an-existing-installation)
 
+## Class and meeting schedules
+
+From Admin, open **Monthly calendar** (`/calendar`) and select a day to view, create or edit sessions. **Public schedule** (`/schedule`) shows a day or month in the viewer’s time zone. Sessions are private unless explicitly listed. Guests still need a separate invitation. [Schedule and privacy guide](docs/schedule.md)
+
 ## Connect an AI agent through MCP
 
 > “Schedule a 45-minute physics class next Monday at 8 a.m. Vietnam time. Enable the waiting room and give me a QR code for students.”
@@ -46,6 +50,8 @@ In **Settings → API keys → Create API key**, name the key, set an expiry and
 | `rooms:read` | `rooms_list`, `rooms_get`, `rooms_status` — inspect rooms and activity without invitation codes |
 | `rooms:write` | `rooms_create`, `rooms_reschedule`, `rooms_cancel` — schedule, move or cancel a session |
 | `invites:write` | `invites_get`, `invites_rotate` — retrieve or replace a guest code, link and PNG QR |
+
+To list a new session publicly, grant `schedule:publish` alongside `rooms:write` and set `publicSchedule: true`.
 
 The key appears once. Save it in your client’s secret manager, not in chat. Check last use, rotate or revoke it in Admin. Permissions cover all ordinary rooms hosted by the administrator. They exclude end-to-end encrypted rooms, key management and system settings.
 

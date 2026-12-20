@@ -76,7 +76,8 @@ test('settings next to mail: read only by default, localized guidance immediatel
   assert.ok(/id="mail-settings"[^>]*><\/section>\s*<section id="api-keys"/.test(read('../admin.html')));
   const { template, messages } = await import('../src/api-keys-view.ts');
   const controls = [...template.matchAll(/<input\b([^>]+)>\s*<small ([^>]+)>/g)];
-  assert.equal(controls.length, 5);
+  assert.equal(controls.length, 6);
+  assert.ok(controls.some(([, tag]) => tag.includes('value="schedule:publish"') && !tag.includes('checked')));
   assert.equal(controls.filter(([_, tag]) => tag.includes('checked')).length, 1);
   for (const [, tag, hint] of controls) {
     const id = tag.match(/id="([^"]+)"/)[1];
@@ -148,4 +149,11 @@ test('native confirmations start on cancel and return to a stable target after a
   assert.match(template, /id="key-back"[^>]*autofocus/);
   assert.match(template, /id="key-title"[^>]*tabindex="-1"/);
   assert.ok(read('../src/api-keys.ts').includes("get('title').focus()"));
+});
+
+test('publishing requires an explicit schedule grant and room write access', () => {
+  const grant = 'schedule:publish';
+  assert.equal(api.keyDraft('Planner', [grant], '7'), 'invalid-scopes');
+  const scopes = ['rooms:write', grant];
+  assert.deepEqual(api.keyDraft('Planner', scopes, '7').scopes, scopes);
 });

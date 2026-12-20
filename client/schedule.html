@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Schedule · OpenRoom</title>
+  </head>
+  <body class="agenda-page">
+    <header class="agenda-bar">
+      <a class="brand" href="/"><span class="brand-mark" data-icon="video"></span>OpenRoom</a>
+      <button type="button" class="lang-toggle" data-lang-toggle></button>
+    </header>
+    <main>
+      <div class="agenda-heading"><h1></h1><div id="tools"></div></div>
+      <p id="zone"></p>
+      <section aria-labelledby="period">
+        <div class="agenda-nav"><h2 id="period"></h2><nav></nav></div>
+        <div id="dates"></div>
+        <p id="notice" role="status"></p>
+        <button class="ghost" type="button" id="retry" hidden></button>
+        <ol id="sessions"></ol>
+      </section>
+    </main>
+    <script type="module" src="/src/agenda-schedule.ts"></script>
+  </body>
+</html>
