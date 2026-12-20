@@ -806,6 +806,10 @@ class App {
           iceCandidates: resp.iceCandidates,
           dtlsParameters: resp.dtlsParameters,
           sctpParameters: resp.sctpParameters,
+          // Only servers the operator configured (ideally their own TURN);
+          // undefined by default so no third party sees participant IPs.
+          iceServers: resp.iceServers,
+          iceTransportPolicy: resp.iceTransportPolicy,
         };
         const transport =
           direction === 'send'

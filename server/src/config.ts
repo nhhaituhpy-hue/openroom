@@ -50,6 +50,32 @@ export const config = {
   recordingsDir: process.env.RECORDINGS_DIR || path.join(process.env.DATA_DIR || path.join(process.cwd(), 'data'), 'recordings'),
   // Resend API key for OTP email. Falls back to the key set via /admin setup.
   resendApiKey: process.env.RESEND_API_KEY || '',
+  // Own SMTP server for OTP/invite mail. When SMTP_HOST is set it takes
+  // precedence over Resend, so no third-party mail API is involved.
+  smtpHost: process.env.SMTP_HOST || '',
+  smtpPort: num(process.env.SMTP_PORT, 587),
+  smtpSecure: bool(process.env.SMTP_SECURE, false), // implicit TLS, usually port 465
+  smtpStartTls: bool(process.env.SMTP_STARTTLS, true), // upgrade plain connection, usually port 587
+  smtpUser: process.env.SMTP_USER || '',
+  smtpPass: process.env.SMTP_PASS || '',
+  smtpHelo: process.env.SMTP_HELO || '',
+  // Optional self-hosted STUN/TURN (e.g. coturn). Empty by default: browsers
+  // then talk straight to this SFU and no third party sees participant IPs
+  // or session metadata. Only point these at servers you operate; a public
+  // STUN/TURN operator learns participant IPs and connection timing.
+  // Comma-separated URLs, e.g. turn:turn.example.org:3478?transport=udp
+  iceServers: (() => {
+    const urls = (process.env.TURN_URLS || process.env.STUN_URLS || '')
+      .split(',').map((u: string) => u.trim()).filter(Boolean);
+    if (!urls.length) return undefined;
+    const server: { urls: string[]; username?: string; credential?: string } = { urls };
+    if (process.env.TURN_USERNAME) server.username = process.env.TURN_USERNAME;
+    if (process.env.TURN_CREDENTIAL) server.credential = process.env.TURN_CREDENTIAL;
+    return [server];
+  })(),
+  // 'all' (default) or 'relay'. Relay forces media through TURN, hiding
+  // participant IPs from the SFU; only useful with your own TURN server.
+  iceTransportPolicy: (process.env.ICE_TRANSPORT_POLICY === 'relay' ? 'relay' : 'all') as 'all' | 'relay',
   // "From" address for OTP emails. Resend's free tier allows sending from
   // onboarding@resend.dev until you verify your own domain.
   fromEmail: process.env.FROM_EMAIL || 'OpenRoom <onboarding@resend.dev>',

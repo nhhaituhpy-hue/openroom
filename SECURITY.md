@@ -14,3 +14,14 @@ Security fixes target `main`. There are no maintained backport branches or guara
 - An invite is sufficient for guest access; display names do not verify identity. Restrict the host domain list. An allowed domain includes subdomains. Do not use `*` unless you intend to allow any email domain.
 - Protect `.env`, `data/`, backups and browser sessions. The JSON store can contain login credentials, OTPs, email API keys and Google credentials. Use one writer and encrypted backups. Restrict access to the host and Docker daemon.
 - WebRTC transport encryption terminates at the SFU. This is not participant-to-participant end-to-end encryption. Get consent before recording and set a retention policy for local and exported copies.
+
+- STUN/TURN is empty by default so no third party sees participant IPs or
+  session timing. If some networks cannot reach the SFU directly, run your
+  own TURN server (for example coturn) and set `TURN_URLS`; a public
+  STUN/TURN operator would learn participant IPs and connection timing.
+  `ICE_TRANSPORT_POLICY=relay` forces media through your TURN server and
+  hides participant IPs from the SFU.
+- Set `SMTP_HOST` to send OTP and invite mail through your own mail server;
+  Resend is only a fallback when SMTP is not configured. Google Drive export
+  is opt-in and sends recording copies to Google under its terms; leave it
+  off if recordings must stay on your infrastructure.
