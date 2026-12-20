@@ -90,7 +90,8 @@ async function init(): Promise<void> {
   document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', wizardBack));
   updateWizard();
   try {
-    const status = await api<{ configured?: boolean }>('/api/admin/status');
+    const status = await api<{ configured?: boolean; oidc?: boolean }>('/api/admin/status');
+    if (status.oidc) $('#oidc-login').classList.remove('hidden');
     if (!status.configured) return show('setup-view');
     show('login-view');
     const me = await api<{ role?: string }>('/api/auth/me');

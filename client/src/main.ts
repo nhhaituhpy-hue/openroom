@@ -179,6 +179,13 @@ class App {
     const email = localStorage.getItem('openroom:email');
     if (email) $<HTMLInputElement>('#host-email').value = email;
     if (params.get('tab') === 'host') this.showTab('host');
+    if (params.get('oidc') === 'failed') {
+      this.showJoinError(t('oidc.failed'));
+      $('#join-error').dataset.i18n = 'oidc.failed';
+    }
+    void api('/api/admin/status').then(status => {
+      if (status.oidc) $('#oidc-login').classList.remove('hidden');
+    }).catch(() => {});
     const roomId = params.get('room');
     if (roomId && !invite) {
       void this.openOwnedRoom(roomId);
@@ -751,6 +758,7 @@ class App {
 
   private showJoinError(msg: string, isError = true): void {
     const el = $<HTMLDivElement>('#join-error');
+    delete el.dataset.i18n;
     el.textContent = msg;
     el.classList.toggle('hidden', !msg);
     el.classList.toggle('error', isError);
