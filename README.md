@@ -45,6 +45,7 @@ Use the [deployment guide](docs/deployment.md), **not the demo file**. Set up HT
 | Task | Guide |
 | --- | --- |
 | Start or schedule a class, invite guests, grant the floor | [First meeting](docs/getting-started.md) · [Access rules](docs/auth.md) |
+| Relay media on restrictive networks | [Optional self-hosted TURN and firewall rules](docs/turn.md) |
 | Return after a break or a restart | [Multi-day rooms](docs/long-sessions.md) |
 | Record a lesson, manage WebM parts or export to Drive | [Recording and storage](docs/recording.md) |
 | Understand the media path or plan a larger room | [Architecture](docs/architecture.md) · [Capacity](docs/capacity-planning.md) |

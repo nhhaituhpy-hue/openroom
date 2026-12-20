@@ -39,6 +39,8 @@ docker compose -f compose.demo.yaml down
 
 Dùng [hướng dẫn triển khai](docs/deployment.md) và tệp `docker-compose.yml` riêng, không dùng bản thử. Cần HTTPS, địa chỉ IP mà người tham gia truy cập được, cổng WebRTC cho cả UDP và TCP, cùng máy chủ SMTP hoặc Resend. Hoàn tất thiết lập quản trị trước khi cho phép truy cập công khai. Kiểm tra mic và camera từ mạng khác, không chỉ kiểm tra trang đăng nhập.
 
+Nếu mạng hạn chế kết nối trực tiếp, xem [cách bật TURN tự quản và mở cổng tường lửa](docs/turn.vi.md). Mặc định không dùng STUN/TURN.
+
 Tệp JSON có quyền `0600` lưu mã mời, lịch sử phòng và cấu hình, không lưu khóa dịch vụ. OTP và phiên đăng nhập chỉ nằm trong bộ nhớ và hết hiệu lực khi khởi động lại.
 
 **Trước khi nâng cấp:** Dừng máy chủ, sao lưu mã hóa `.env` và `data/`. Đặt `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` và `FROM_EMAIL` trong môi trường máy chủ; chỉ dùng `RESEND_API_KEY` khi không đặt `SMTP_HOST`. Lần khởi động đầu tiên sẽ xóa thông tin xác thực cũ khỏi JSON. Hãy thay khóa cũ, thu hồi quyền Google cũ và đăng nhập lại. Để xuất bản ghi, đặt `DRIVE_CLIENT_ID`, `DRIVE_CLIENT_SECRET`, `DRIVE_VAULT_KEY` (32 byte ngẫu nhiên, 64 ký tự hex) rồi kết nối lại trong `/admin`. Giữ khóa riêng với `data/drive.vault` đã mã hóa. Hoặc đặt `DRIVE_SERVICE_ACCOUNT` (JSON một dòng) và lưu ID thư mục trong `/admin`. Khi cần quay lại phiên bản trước, dừng máy chủ và khôi phục bản sao lưu tương thích trong môi trường riêng. [Chi tiết](docs/auth.md#upgrading-an-existing-installation).

@@ -1,3 +1,4 @@
+import { iceConfig } from './turn.js';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type * as mediasoup from 'mediasoup';
@@ -63,23 +64,7 @@ export const config = {
   smtpUser: process.env.SMTP_USER || '',
   smtpPass: process.env.SMTP_PASS || '',
   smtpHelo: process.env.SMTP_HELO || '',
-  // Optional self-hosted STUN/TURN (e.g. coturn). Empty by default: browsers
-  // then talk straight to this SFU and no third party sees participant IPs
-  // or session metadata. Only point these at servers you operate; a public
-  // STUN/TURN operator learns participant IPs and connection timing.
-  // Comma-separated URLs, e.g. turn:turn.example.org:3478?transport=udp
-  iceServers: (() => {
-    const urls = (process.env.TURN_URLS || process.env.STUN_URLS || '')
-      .split(',').map((u: string) => u.trim()).filter(Boolean);
-    if (!urls.length) return undefined;
-    const server: { urls: string[]; username?: string; credential?: string } = { urls };
-    if (process.env.TURN_USERNAME) server.username = process.env.TURN_USERNAME;
-    if (process.env.TURN_CREDENTIAL) server.credential = process.env.TURN_CREDENTIAL;
-    return [server];
-  })(),
-  // 'all' (default) or 'relay'. Relay forces media through TURN, hiding
-  // participant IPs from the SFU; only useful with your own TURN server.
-  iceTransportPolicy: (process.env.ICE_TRANSPORT_POLICY === 'relay' ? 'relay' : 'all') as 'all' | 'relay',
+  ...iceConfig(process.env),
   // "From" address for OTP emails. Resend's free tier allows sending from
   // onboarding@resend.dev until you verify your own domain.
   fromEmail: process.env.FROM_EMAIL || 'OpenRoom <onboarding@resend.dev>',
