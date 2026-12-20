@@ -1,3 +1,4 @@
+import { initDriveFolder, validFolder, type Folder } from './drive-folder';
 import { api } from './api';
 import { fieldFeedback } from './fieldFeedback';
 import { t } from './i18n';
@@ -9,6 +10,7 @@ type DriveState = {
   driveSource: 'environment' | 'portal' | 'locked';
   driveClientId: string;
   driveFolderId: string;
+  driveRoot?: Folder;
   oauthReady: boolean;
   hasServiceAccount: boolean;
 };
@@ -40,11 +42,30 @@ export function initDriveSettings(update: (state: DriveState) => void) {
   const connected = () => cfg?.driveMode === 'oauth';
   const locked = () => !cfg || cfg.driveMode === 'locked';
   const legacyLocked = () => cfg?.driveMode === 'locked' && cfg.driveSource === 'environment';
+  const destination = initDriveFolder(body => {
+    if (!connected()) return;
+    void action(async () => {
+      const checkpoint = version;
+      const result = await api('/api/admin/drive/folder', {
+        method: 'PUT', body: { driveRevision: cfg?.driveRevision, ...body },
+      }).catch(() => null);
+      if (checkpoint !== version) return;
+      if (result?.ok !== true || !validFolder(result.driveRoot) || result.driveMode !== 'oauth' ||
+          typeof result.driveRevision !== 'string' || !result.driveRevision) {
+        destination.fail(result?.error);
+        return;
+      }
+      load(result);
+      update(result);
+      destination.saved();
+    }, true);
+  });
   function feedback(key: string) {
     message = key;
     el('drive-status').textContent = key ? t(key) : '';
   }
   function render() {
+    destination.render(connected(), busy, cfg?.driveRoot);
     const disabled = busy || locked() || connected();
     const ready = !!cfg?.oauthReady;
     const changed = id.input.value.trim() !== cfg?.driveClientId || !!secret.input.value;
@@ -73,6 +94,7 @@ export function initDriveSettings(update: (state: DriveState) => void) {
     feedback(message);
   }
   function reset() {
+    destination.reset(connected() ? cfg?.driveRevision : undefined);
     for (const f of fields) f.show('');
     id.input.value = cfg?.driveClientId ?? '';
     folder.input.value = cfg?.driveFolderId ?? '';
@@ -103,11 +125,11 @@ export function initDriveSettings(update: (state: DriveState) => void) {
       box.scrollIntoView({ block: 'start' });
     }
   }
-  async function action(work: () => Promise<void>) {
+  async function action(work: () => Promise<void>, folderWrite = false) {
     if (busy || !cfg) return;
     const checkpoint = version;
     busy = true;
-    feedback('drive.busy');
+    feedback(folderWrite ? '' : 'drive.busy');
     render();
     try { await work(); }
     catch { if (checkpoint === version) feedback('drive.failed'); }

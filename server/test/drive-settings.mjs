@@ -159,6 +159,7 @@ test('recording export uses the selected service identity and shared-drive folde
   rename.mock.restore();
   assert.ok(fs.readFileSync(vault).equals(old));
   const requests=[];
+  let multipart;
   t.mock.method(globalThis,'fetch',async (url,req)=>{
     if (url==='https://oauth2.googleapis.com/token') {
       const assertion = req.body.get('assertion');
@@ -166,6 +167,7 @@ test('recording export uses the selected service identity and shared-drive folde
       requests.push(claims.iss);
       return Response.json({access_token:crypto.randomUUID()});
     }
+    multipart={redirect:req.redirect,signal:req.signal};
     requests.push(new URL(url).searchParams.get('supportsAllDrives'),req.body.includes(folderId));
     return Response.json({id:'uploaded'});
   });
@@ -174,6 +176,8 @@ test('recording export uses the selected service identity and shared-drive folde
   for(let i=0; i<50 && !store.data.recordings[r.data.id]?.driveId;i++) await new Promise(resolve=>setTimeout(resolve,10));
   assert.equal(store.data.recordings[r.data.id]?.driveId,'uploaded');
   assert.deepEqual(requests,[account.client_email,'true',true]);
+  assert.equal(multipart.redirect,'error');
+  assert.equal(multipart.signal,undefined,'large service-account uploads must not inherit a request deadline');
 });
 
 test('environment identity is not copied into the browser vault when only its folder changes', async () => {

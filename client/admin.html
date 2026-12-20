@@ -147,6 +147,47 @@
             </div>
             <details id="drive-settings" class="drive-advanced">
               <summary data-i18n="owner.drive"></summary>
+              <form id="drive-folder-form" class="edit-form guide-box" autocomplete="off" novalidate hidden>
+                <div class="drive-destination">
+                  <div>
+                    <p class="muted small" data-i18n="drive.folder.title"></p>
+                    <strong id="drive-folder-current" dir="auto"></strong>
+                  </div>
+                  <button type="button" class="tonal" id="drive-folder-default" data-i18n="drive.folder.default" hidden></button>
+                  <a id="drive-folder-open" class="tonal" target="_blank" rel="noopener noreferrer" data-i18n="drive.folder.open" hidden></a>
+                  <button type="button" class="ghost" id="drive-folder-change" aria-controls="drive-folder-editor" aria-expanded="false" data-i18n="drive.folder.change"></button>
+                </div>
+                <p class="muted small" id="drive-folder-auto"></p>
+                <p class="muted small" data-i18n="drive.folder.grouping"></p>
+                <div id="drive-folder-editor" hidden>
+                  <label for="drive-folder-choice" data-i18n="drive.folder.choose"></label>
+                  <select id="drive-folder-choice" aria-describedby="drive-folder-scope">
+                    <option value="" data-i18n="drive.folder.placeholder" disabled selected></option>
+                    <option value="create" data-i18n="drive.folder.create"></option>
+                    <option value="manual" data-i18n="drive.folder.manual"></option>
+                    <option value="default" data-i18n="drive.folder.useDefault"></option>
+                    <optgroup id="drive-folder-list"></optgroup>
+                  </select>
+                  <p id="drive-folder-scope" class="field-example" data-i18n="drive.folder.scope"></p>
+                  <p class="muted small" id="drive-folder-list-status" role="status"></p>
+                  <button type="button" class="ghost" id="drive-folder-more" hidden></button>
+                  <div id="drive-folder-manual" hidden>
+                    <label for="drive-folder-id" data-i18n="drive.folder.id"></label>
+                    <input id="drive-folder-id" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="drive-folder-id-example" />
+                    <small class="field-example" id="drive-folder-id-example" data-i18n="drive.folder.id.example"></small>
+                  </div>
+                  <div id="drive-folder-create" hidden>
+                    <label for="drive-folder-name" data-i18n="drive.folder.name"></label>
+                    <input id="drive-folder-name" type="text" autocomplete="off" aria-describedby="drive-folder-name-example" />
+                    <small class="field-example" id="drive-folder-name-example" data-i18n="drive.folder.name.example"></small>
+                  </div>
+                  <div class="row">
+                    <button type="submit" class="primary" id="drive-folder-save" data-i18n="drive.folder.save" disabled></button>
+                    <button type="button" class="ghost" id="drive-folder-cancel" data-i18n="admin.config.cancel"></button>
+                  </div>
+                </div>
+                <p id="drive-folder-status" role="status" aria-live="polite"></p>
+              </form>
               <form id="drive-form" class="edit-form" autocomplete="off" novalidate>
                 <p class="muted" data-i18n="drive.intro"></p>
                 <div class="row" role="group" aria-label="Google Drive">
