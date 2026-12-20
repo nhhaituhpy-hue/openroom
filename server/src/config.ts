@@ -64,7 +64,7 @@ export const config = {
   // "From" address for OTP emails. Resend's free tier allows sending from
   // onboarding@resend.dev until you verify your own domain.
   fromEmail: process.env.FROM_EMAIL || 'OpenRoom <onboarding@resend.dev>',
-  sessionTtlMs: num(process.env.SESSION_TTL_HOURS, 168) * 3_600_000,
+  sessionTtlMs: Math.max(1, Math.floor(num(process.env.SESSION_TTL_HOURS, 12) * 3600)) * 1000,
   otpTtlMs: num(process.env.OTP_TTL_MINUTES, 5) * 60_000,
   otpMaxAttempts: num(process.env.OTP_MAX_ATTEMPTS, 5),
   otpRateLimitMs: num(process.env.OTP_RATE_LIMIT_SECONDS, 30) * 1000,

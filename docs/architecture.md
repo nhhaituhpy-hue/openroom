@@ -69,7 +69,7 @@ socket.io events. Request/response pairs use socket.io acknowledgement callbacks
 
 | Direction | Event | Payload → Ack |
 |---|---|---|
-| C→S | `join` | Guest: `{ inviteCode, displayName }`; host: `{ role: "host", token, roomId, displayName }`. Ack includes role, peers, clock and router capabilities, or an error. |
+| C→S | `join` | Guest: `{ inviteCode, displayName }`; host: `{ role: "host", roomId, displayName }` with a [session cookie](auth.md) on the handshake. Ack includes role, peers, clock and router capabilities, or an error. |
 | C→S | `createTransport` | `{ direction: 'send'\|'recv', rtpCapabilities? }` → `{ ok, id, iceParameters, iceCandidates, dtlsParameters, sctpParameters, iceServers?, iceTransportPolicy, turnRefreshMs? }` |
 | C→S | `refreshIceServers` | `{ transportId }` → `{ ok, iceServers, turnRefreshMs }` for the caller’s live REST-enabled transport outside breaks. |
 | C→S | `connectTransport` | `{ transportId, dtlsParameters }` → `{ ok }` |

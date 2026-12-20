@@ -203,30 +203,33 @@ const IN_MEETING = `!document.querySelector('#meeting-screen').classList.contain
 
 // ---- room ------------------------------------------------------------------
 
-async function api(path, { token, body } = {}) {
+let cookie = '';
+async function api(path, body) {
   const r = await fetch(`${URL}${path}`, {
-    method: body ? 'POST' : 'GET',
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: new globalThis.URL(URL).origin, 'X-OpenRoom': '1', cookie },
+    body: JSON.stringify(body),
   });
+  if (!r.ok) throw new Error(`${path} failed (${r.status})`);
+  if (path === '/api/auth/verify-otp') cookie = r.headers.get('set-cookie')?.split(';')[0];
   return r.json();
 }
 
 async function createRoom() {
-  if (process.env.INVITE) return { invite: process.env.INVITE, token: process.env.TOKEN || '' };
+  if (process.env.INVITE) return process.env.INVITE;
   if (!EMAIL) throw new Error('set EMAIL (a host address on an allowed domain) or INVITE');
-  const otp = await api('/api/auth/request-otp', { body: { email: EMAIL } });
-  if (!otp.debugCode) throw new Error(`no debug OTP (${JSON.stringify(otp)}) — run the server with LOG_OTP=1`);
-  const auth = await api('/api/auth/verify-otp', { body: { email: EMAIL, code: otp.debugCode } });
-  if (!auth.token) throw new Error(`login failed: ${JSON.stringify(auth)}`);
-  const room = await api('/api/rooms', { token: auth.token, body: { name: ROOM_NAME } });
-  if (!room.inviteCode) throw new Error(`room failed: ${JSON.stringify(room)}`);
-  return { invite: room.inviteCode, token: auth.token };
+  const otp = await api('/api/auth/request-otp', { email: EMAIL });
+  if (!otp.debugCode) throw new Error('no debug OTP — run an isolated server with LOG_OTP=1');
+  await api('/api/auth/verify-otp', { email: EMAIL, code: otp.debugCode });
+  if (!cookie) throw new Error('login failed');
+  const room = await api('/api/rooms', { name: ROOM_NAME });
+  if (!room.inviteCode) throw new Error('room creation failed');
+  return room.inviteCode;
 }
 
 // ---- main ------------------------------------------------------------------
 
-const { invite, token } = await createRoom();
+const invite = await createRoom();
 log(`room invite ${invite}`);
 
 const pages = new Map(); // who -> page
@@ -320,10 +323,13 @@ async function attachHost() {
   await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: prelude(3, true) });
   await page.cdp('Page.navigate', { url: `${URL}/` });
   await waitFor(page, `!!document.querySelector('#guest-code')`);
-  await evaluate(
-    page,
-    `localStorage.setItem('openroom:host-token', ${JSON.stringify(token)}); localStorage.setItem('openroom:host-email', ${JSON.stringify(EMAIL)}); 0`,
-  );
+  if (cookie) {
+    const [name, value] = cookie.split('=');
+    const result = await page.cdp('Network.setCookie', {
+      name, value, url: URL, path: '/', secure: true, httpOnly: true, sameSite: 'Strict',
+    });
+    if (!result.success) throw new Error('could not set host cookie');
+  }
   await page.cdp('Page.navigate', { url: `${URL}/?invite=${invite}` });
   await waitFor(page, IN_MEETING);
   pages.set('host', page);

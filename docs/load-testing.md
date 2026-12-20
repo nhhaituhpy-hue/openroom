@@ -9,22 +9,23 @@ From the repository root, use Node.js 22, npm, Bash and curl. Start with port 30
 ```bash
 (cd server && npm ci && npm run build && npm test)
 (cd loadtest && npm ci)
+node loadtest/session-flow.mjs
 (
   set -eu
-  unset RESEND_API_KEY DEBUG
+  unset RESEND_API_KEY SMTP_HOST RECORDINGS_DIR DEBUG
   scratch=$(mktemp -d)
   export DATA_DIR="$scratch" HOST=127.0.0.1 PORT=3000 ANNOUNCED_IP=127.0.0.1 LOG_OTP=1 MEDIA_WORKERS=1
-  node server/dist/index.js >"$DATA_DIR/server.log" 2>&1 &
+  node server/dist/index.js >/dev/null 2>&1 &
   pid=$!
   trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true; rm -rf -- "$scratch"' EXIT
   curl -fsS --retry 12 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/health
   kill -0 "$pid"
-  curl -fsS -H 'Content-Type: application/json' --data '{"adminEmail":"review@example.test","allowedDomains":["example.test"]}' http://127.0.0.1:3000/api/admin/setup
+  curl -fsS -H 'Origin: http://127.0.0.1:3000' -H 'X-OpenRoom: 1' -H 'Content-Type: application/json' --data '{"adminEmail":"review@example.test","allowedDomains":["example.test"]}' http://127.0.0.1:3000/api/admin/setup
   node loadtest/break-flow.mjs
 )
 ```
 
-This checks guest permissions, break transitions, late joins and transport gates. It does not send camera or microphone media. Server tests also cover the stage, clock recovery and reconnect behavior.
+This checks cookie authentication, recording access, CSRF rejection, session expiry, live revocation and restart persistence, plus guest permissions, break transitions, late joins and transport gates. It does not send camera or microphone media. Server tests also cover the stage, clock recovery and reconnect behavior.
 
 ## Browser procedure
 

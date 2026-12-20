@@ -1,4 +1,5 @@
 import { api } from './api';
+import { bindLogout } from './logout';
 import { generateKey, roomKey } from './sframe';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
@@ -9,9 +10,6 @@ import {dateText, type Clock} from './intermission';
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
 const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
-
-const TOKEN_KEY = 'openroom:host-token';
-const EMAIL_KEY = 'openroom:host-email';
 
 interface Room {
   roomId: string;
@@ -29,8 +27,7 @@ interface Room {
 
 type Status = 'paused' | 'live' | 'upcoming' | 'past';
 
-const token = localStorage.getItem(TOKEN_KEY) ?? '';
-const email = localStorage.getItem(EMAIL_KEY) ?? '';
+let email = '';
 
 let allRooms: Room[] = [];
 let query = '';
@@ -38,14 +35,6 @@ let loaded = false;
 let pendingDelete: Room | null = null;
 
 const locale = (): string => (lang() === 'vi' ? 'vi-VN' : 'en-US');
-
-function logout(): void {
-  void api('/api/auth/logout', { method: 'POST', token }).finally(() => {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(EMAIL_KEY);
-    location.href = '/';
-  });
-}
 
 function showError(msg: string): void {
   const el = $<HTMLElement>('#home-error');
@@ -241,7 +230,7 @@ async function loadRooms(): Promise<void> {
   const container = $('#rooms-container');
   container.innerHTML = `<div class="loading"><span class="spinner"></span>${t('home.loading')}</div>`;
   try {
-    const r = await api<{ rooms?: Room[]; error?: string }>('/api/rooms', { token });
+    const r = await api<{ rooms?: Room[]; error?: string }>('/api/rooms');
     if (r.error) throw new Error(r.error);
     allRooms = Array.isArray(r.rooms) ? r.rooms : [];
     loaded = true;
@@ -259,7 +248,7 @@ async function loadRooms(): Promise<void> {
 
 async function createRoom(opts: { name?: string; scheduledAt?: number; description?: string; e2ee?: string }): Promise<string | null> {
   try {
-    const r = await api<{ inviteCode?: string; e2ee?: string; error?: string }>('/api/rooms', { method: 'POST', token, body: opts });
+    const r = await api<{ inviteCode?: string; e2ee?: string; error?: string }>('/api/rooms', { method: 'POST', body: opts });
     if (r.e2ee !== opts.e2ee || r.error || !r.inviteCode) throw new Error(r.error ?? 'unknown');
     return r.inviteCode;
   } catch {
@@ -298,7 +287,7 @@ async function confirmDelete(): Promise<void> {
   ok.disabled = true;
   status.textContent = t('home.del.pending');
   try {
-    const r = await api<{ ok?: boolean; error?: string }>(`/api/rooms/${room.roomId}`, { method: 'DELETE', token });
+    const r = await api<{ ok?: boolean; error?: string }>(`/api/rooms/${room.roomId}`, { method: 'DELETE' });
     if (r.error) throw new Error(r.error);
     allRooms = allRooms.filter((x) => x.roomId !== room.roomId);
     pendingDelete = null;
@@ -410,7 +399,7 @@ function closeOnBackdrop(dialog: HTMLDialogElement): void {
 function bind(): void {
   $('#avatar').textContent = email.charAt(0).toUpperCase();
   $('#avatar').title = email;
-  $('#logout').addEventListener('click', logout);
+  bindLogout($('#logout'), '/');
   $('#new-meeting').addEventListener('click', () => void createInstant());
   $('#schedule').addEventListener('click', openSchedule);
   $('#sched-submit').addEventListener('click', () => void scheduleMeeting());
@@ -431,22 +420,20 @@ function bind(): void {
   });
 }
 
-async function revealAdminLink(): Promise<void> {
+async function init(): Promise<void> {
+  initI18n();
   try {
-    const me = await api<{ role?: string }>('/api/auth/me', { token });
+    const me = await api<{ role?: string; email?: string }>('/api/auth/me');
+    if (!me.email) return location.replace('/?tab=host');
+    email = me.email;
     if (me.role === 'admin') $('#admin-link').classList.remove('hidden');
+    document.addEventListener('openroom:lang', () => render());
+    bind();
+    render();
+    await loadRooms();
   } catch {
-    /* non-admin / offline — leave hidden */
+    showError(t('err.unreachable'));
   }
 }
 
-if (!token || !email) {
-  location.replace('/?tab=host');
-} else {
-  initI18n();
-  document.addEventListener('openroom:lang', () => render());
-  bind();
-  render();
-  void loadRooms();
-  void revealAdminLink();
-}
+void init();
