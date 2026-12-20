@@ -16,6 +16,8 @@ For an internet deployment, configure a verified sender and your SMTP server. Re
 
 A host may approve an existing hand or grant permission from the list. Approval never opens a microphone or camera. The guest chooses which device to start. Revocation closes guest producers. A new guest connection requires a new grant. A room invite is not proof of identity; share it as a private access link.
 
+See [Guest access · Quyền tham gia](invites.md) for expiry, revocation, rate limits and the optional waiting room. Admission is separate from permission to speak.
+
 ## Credentials and storage
 
 Default OTP settings: six digits, five minutes, five attempts and a 30-second request cooldown per address. After OTP verification, the browser receives a host-only `__Host-openroom` cookie (`HttpOnly; Secure; SameSite=Strict; Path=/`). No session secret is returned in JSON, read by browser scripts or sent in a join event. The server keeps OTP challenges and SHA-256 session digests only in memory. Restarting invalidates both. Logout does not depend on the JSON store being writable. The fixed lifetime is **12 hours** by default (`SESSION_TTL_HOURS`, set before issuing sessions). Signing in replaces this browser’s previous session across Home and Admin.
@@ -55,6 +57,7 @@ Khi nâng cấp, sao lưu dữ liệu, cập nhật cả máy chủ và giao di�
 | `POST /api/rooms` | Cookie | Create a room → invite code |
 | `GET /api/rooms` | Cookie | List my rooms (admin: all) |
 | `DELETE /api/rooms/:id` | Cookie | Close a room (owner or admin) |
+| `POST /api/rooms/:id/access` | Cookie | Revoke or replace the current invite (owner or admin) |
 | `GET /api/invites/:code` | — | Validate an invite code |
 
 ## socket.io signaling additions
