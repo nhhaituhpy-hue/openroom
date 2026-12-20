@@ -3,7 +3,19 @@ import { config } from './config.js';
 import { logger } from './logger.js';
 import { store } from './store.js';
 import { sendSmtpEmail } from './smtp.js';
-import type { Session } from './store.js';
+
+export interface Session {
+  email: string;
+  role: 'admin' | 'host';
+  expiresAt: number;
+  active: () => boolean;
+}
+
+interface OtpRecord {
+  code: string;
+  expiresAt: number;
+  attempts: number;
+}
 
 // --- OTP -------------------------------------------------------------------
 
@@ -37,7 +49,7 @@ export async function sendEmail(to: string[], subject: string, html: string): Pr
   // Self-hosted SMTP wins over Resend so OTP/invite mail need not leave
   // infrastructure the operator controls.
   if (config.smtpHost) return sendSmtpEmail(to, subject, html, from);
-  const apiKey = config.resendApiKey || store.data.admin.resendApiKey;
+  const apiKey = config.resendApiKey;
   if (!apiKey) return { ok: false, error: 'email-not-configured' };
   try {
     const resp = await fetch('https://api.resend.com/emails', {
@@ -48,13 +60,9 @@ export async function sendEmail(to: string[], subject: string, html: string): Pr
       },
       body: JSON.stringify({ from, to, subject, html }),
     });
-    if (!resp.ok) {
-      const text = await resp.text();
-      return { ok: false, error: `Resend ${resp.status}: ${text.slice(0, 200)}` };
-    }
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, error: (err as Error).message };
+    return resp.ok ? { ok: true } : { ok: false, error: 'resend-rejected' };
+  } catch {
+    return { ok: false, error: 'resend-failed' };
   }
 }
 
@@ -110,7 +118,18 @@ export function isEmailAllowed(email: string): boolean {
 
 // --- OTP request / verify ----------------------------------------------------
 
+// Restart invalidates all outstanding challenges and sessions.
+const sessions = new Map<string, Session>();
+const sessionKey = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
+const challenges = new Map<string, OtpRecord>();
 const otpRate = new Map<string, number>(); // email -> lastSentAt (in-memory throttle)
+
+export function pruneAuth(): void {
+  const now = Date.now();
+  for (const [id, session] of sessions) if (now >= session.expiresAt) sessions.delete(id);
+  for (const [email, otp] of challenges) if (now >= otp.expiresAt) challenges.delete(email);
+  for (const [email, at] of otpRate) if (now - at >= config.otpRateLimitMs) otpRate.delete(email);
+}
 
 export interface OtpRequestResult {
   ok: boolean;
@@ -129,27 +148,17 @@ export async function requestOtp(email: string): Promise<OtpRequestResult> {
 
   const last = otpRate.get(clean) ?? 0;
   if (Date.now() - last < config.otpRateLimitMs) return { ok: false, error: 'rate-limited' };
-  otpRate.set(clean, Date.now());
-
+  const at = Date.now();
+  otpRate.set(clean, at);
+  challenges.delete(clean);
   const code = generateOtp();
-  store.data.otp[clean] = {
-    code,
-    expiresAt: Date.now() + config.otpTtlMs,
-    attempts: 0,
-    lastSentAt: Date.now(),
-  };
-  store.save();
-
-  if (config.logOtp) {
-    logger.info(`[otp] verification code for ${clean}: ${code} (LOG_OTP enabled — dev only)`);
-  }
-
   const sent = await sendOtpEmail(clean, code);
-  if (!sent.ok) {
-    logger.warn(`[otp] failed to email ${clean}: ${sent.error}`);
-    // In dev/log mode still allow the flow to proceed (the code is on the console).
-    return config.logOtp ? { ok: true, debugCode: code } : { ok: false, error: 'email-send-failed' };
+  // Never activate a failed, expired or superseded delivery.
+  if ((!sent.ok && !config.logOtp) || otpRate.get(clean) !== at || Date.now() >= at + config.otpTtlMs) {
+    logger.warn('[otp] delivery failed or expired');
+    return { ok: false, error: 'email-send-failed' };
   }
+  challenges.set(clean, { code, expiresAt: at + config.otpTtlMs, attempts: 0 });
   return config.logOtp ? { ok: true, debugCode: code } : { ok: true };
 }
 
@@ -162,43 +171,47 @@ export interface OtpVerifyResult {
 
 export function verifyOtp(email: string, code: string): OtpVerifyResult {
   const clean = email.trim().toLowerCase();
-  const rec = store.data.otp[clean];
+  const rec = challenges.get(clean);
   if (!rec) return { ok: false, error: 'no-code' };
-  if (Date.now() > rec.expiresAt) {
-    delete store.data.otp[clean];
-    store.save();
+  if (Date.now() >= rec.expiresAt) {
+    challenges.delete(clean);
     return { ok: false, error: 'expired' };
   }
   if (rec.attempts >= config.otpMaxAttempts) {
-    delete store.data.otp[clean];
-    store.save();
+    challenges.delete(clean);
     return { ok: false, error: 'too-many-attempts' };
   }
   if (rec.code !== String(code).trim()) {
     rec.attempts++;
-    store.save();
     return { ok: false, error: 'invalid-code' };
   }
 
-  delete store.data.otp[clean];
+  challenges.delete(clean);
   const role: 'admin' | 'host' = clean === store.data.admin.email ? 'admin' : 'host';
-  const token = crypto.randomBytes(32).toString('hex');
-  store.data.sessions[sessionKey(token)] = { email: clean, role, expiresAt: Date.now() + config.sessionTtlMs };
-  store.save();
-  return { ok: true, token, role };
+  return { ok: true, token: issueSession(clean, role), role };
 }
 
 // --- Sessions -----------------------------------------------------------------
 
-// Use a distinct namespace: old plaintext bearer rows must never work as cookies.
-function sessionKey(token: string): string {
-  return 'cookie:' + crypto.createHash('sha256').update(token).digest('hex');
+// Return the raw value only to the cookie issuer; retain only its digest.
+export function issueSession(email: string, role: Session['role'], ttlMs = config.sessionTtlMs): string {
+  const token = crypto.randomBytes(32).toString('hex');
+  const id = sessionKey(token);
+  const expiresAt = Date.now() + ttlMs;
+  sessions.set(id, { email, role, expiresAt, active: () => sessions.has(id) && Date.now() < expiresAt });
+  return token;
 }
 
 export function validateSession(token: string | undefined): Session | null {
-  if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
-  const session = store.data.sessions[sessionKey(token)];
-  return session && Date.now() < session.expiresAt ? session : null;
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return null;
+  const id = sessionKey(token);
+  const session = sessions.get(id);
+  if (!session) return null;
+  if (!session.active()) {
+    sessions.delete(id);
+    return null;
+  }
+  return session;
 }
 
 // Session object identity is stable for the life of this single-writer process.
@@ -227,19 +240,15 @@ export function watchSession(session: Session, close: () => void): () => void {
 export function revokeSession(token: string | undefined, all = false): void {
   const current = validateSession(token);
   if (!current) return;
-  const sessions = store.data.sessions;
-  const revoked = Object.entries(sessions).filter(([, session]) =>
-    all ? session.email === current.email : session === current,
-  );
-  for (const [key] of revoked) delete sessions[key];
-  try {
-    store.save();
-  } catch (error) {
-    // Preserve the original objects and their live watchers for a retry.
-    for (const [key, session] of revoked) sessions[key] = session;
-    throw error;
+  // Invalidate the whole set before closing sockets. Logout never needs a disk write.
+  const revoked: Session[] = [];
+  for (const [id, session] of sessions) {
+    if (all ? session.email === current.email : session === current) {
+      sessions.delete(id);
+      revoked.push(session);
+    }
   }
-  for (const [, session] of revoked) {
+  for (const session of revoked) {
     for (const close of listeners.get(session) ?? []) close();
   }
 }
