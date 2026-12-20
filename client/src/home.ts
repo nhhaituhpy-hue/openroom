@@ -1,3 +1,4 @@
+import { showInviteQR } from './invite-qr-dialog';
 import { api } from './api';
 import { bindLogout } from './logout';
 import { generateKey, roomKey } from './sframe';
@@ -131,6 +132,7 @@ function agendaItem(r: Room, status: Status): string {
       </div>
       <div class="room-actions">
         <button class="${joinClass} compact" data-join="${esc(r.roomId)}">${icon(joinIcon, 16)}<span>${joinLabel}</span></button>
+        <button class="ghost icon-only" ${active ? '' : 'disabled'} data-qr="${esc(r.roomId)}" title="${t('qr.title')}" aria-label="${t('qr.title')}: ${name}" aria-haspopup="dialog">${icon('qr', 19)}</button>
         <button class="ghost icon-only" data-access="${esc(r.roomId)}" title="${t('access.title')}" aria-label="${t('access.title')}: ${name}">${icon('settings', 18)}</button>
         <button class="ghost icon-only" ${active ? '' : 'disabled'} data-copy="${esc(r.inviteCode)}" title="${t('home.copy')}" aria-label="${t('home.copy')}: ${name}">${icon('copy', 18)}</button>
         <button class="ghost icon-only quiet-danger" data-del="${esc(r.roomId)}" title="${t('home.delete')}" aria-label="${t('home.delete')}: ${name}">${icon('trash-2', 18)}</button>
@@ -217,6 +219,12 @@ function render(): void {
   container.querySelectorAll<HTMLButtonElement>('[data-join]').forEach((b) =>
     b.addEventListener('click', () => {
       location.href = `/?room=${b.dataset.join}`;
+    }),
+  );
+  container.querySelectorAll<HTMLButtonElement>('[data-qr]').forEach(b =>
+    b.addEventListener('click', () => {
+      const room = allRooms.find(r => r.roomId === b.dataset.qr);
+      if (room) showInviteQR(room.roomId, room.inviteCode);
     }),
   );
   container.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((b) =>
