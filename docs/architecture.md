@@ -42,7 +42,7 @@ server/src/
 
 - `SfuManager` creates one mediasoup **worker** per CPU core (configurable via `MEDIA_WORKERS`).
 - Each **room** lives on exactly one worker (assigned round-robin) and owns one **Router**. All participants in that room therefore exercise a single worker — size that worker's host accordingly (see [scaling-500.md](scaling-500.md)).
-- An empty in-memory router closes after a 30-second grace period. The stored room and invite remain until deletion.
+- An empty in-memory router closes after a 30-second grace period. The stored room remains until deletion. [Guest links](invites.md) can expire, be revoked or be replaced independently; waiting guests are not SFU peers.
 
 ### Forwarding strategy
 

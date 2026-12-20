@@ -68,6 +68,7 @@
           <span data-i18n="home.schedule.desc"></span>
           <textarea id="sched-desc" rows="2" maxlength="500"></textarea>
         </label>
+        <label class="access-check"><input type="checkbox" id="sched-wait" /><span data-i18n="access.waiting"></span></label>
         <label class="secure-option"><input type="checkbox" id="sched-e2ee" autocomplete="off"><span data-i18n="secure.option"></span></label>
         <div id="sched-secret" hidden>
           <p class="note" data-i18n="secure.save"></p>
@@ -77,6 +78,22 @@
           <span id="sched-status" class="muted note" role="status"></span>
           <button id="sched-dismiss" class="ghost" data-i18n="home.cancel"></button>
           <button id="sched-submit" class="primary" data-i18n="home.schedule.submit"></button>
+        </div>
+      </dialog>
+
+      <dialog id="access-dialog" aria-labelledby="access-title">
+        <div class="dialog-head">
+          <h2 id="access-title" data-i18n="access.title"></h2>
+          <button id="access-cancel" class="ghost icon-only" data-icon="x" data-i18n-title="home.cancel" autofocus></button>
+        </div>
+        <strong id="access-name"></strong>
+        <p class="muted note" data-i18n="access.hint"></p>
+        <label><span data-i18n="access.expiry"></span><input type="datetime-local" id="access-end" required /></label>
+        <label class="access-check"><input type="checkbox" id="access-wait" /><span data-i18n="access.waiting"></span></label>
+        <div id="access-status" class="error" role="alert"></div>
+        <div class="dialog-actions">
+          <button id="access-revoke" class="ghost" data-i18n="access.revoke"></button>
+          <button id="access-rotate" class="primary" data-i18n="access.replace"></button>
         </div>
       </dialog>
 

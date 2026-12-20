@@ -6,12 +6,13 @@ import type http from 'node:http';
 import type { SfuManager } from './sfu/SfuManager.js';
 import { config } from './config.js';
 import { logger } from './logger.js';
+import { allowInvite } from './joinLimit.js';
+import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './invites.js';
 import { disconnectDrive, oauthReady, readRefreshToken, saveRefreshToken } from './driveVault.js';
 import { store } from './store.js';
 import { closeMeeting, createMeeting, status } from './sessions.js';
 import { buildOAuthUrl, exchangeCodeForToken, uploadToDrive, uploadWithRefreshToken } from './drive.js';
 import {
-  generateInviteCode,
   generateRoomId,
   requestOtp,
   revokeSession,
@@ -231,6 +232,11 @@ export async function handleApi(
     const name = String(b?.name ?? '').trim().slice(0, 120) || 'Room';
     const description = String(b?.description ?? '').trim().slice(0, 500);
     const scheduledAt = typeof b?.scheduledAt === 'number' && b.scheduledAt > 0 ? b.scheduledAt : undefined;
+    if (b?.waitingRoom !== undefined && typeof b.waitingRoom !== 'boolean') {
+      return sendJson(res, 400, { error: 'invalid-waiting-room' });
+    }
+    const inviteExpiresAt = expiry(b?.inviteExpiresAt, scheduledAt);
+    if (!inviteExpiresAt) return sendJson(res, 400, { error: 'invalid-expiry' });
     const e2ee = b?.e2ee;
     if (e2ee !== undefined && (typeof e2ee !== 'string' || !/^[0-9a-f]{64}$/.test(e2ee))) {
       return sendJson(res, 400, { error: 'invalid-e2ee' });
@@ -239,6 +245,8 @@ export async function handleApi(
       ok: true,
       roomId,
       inviteCode,
+      inviteExpiresAt: store.data.rooms[inviteCode].inviteExpiresAt,
+      waitingRoom: store.data.rooms[inviteCode].waitingRoom,
       name,
       scheduledAt,
       e2ee,
@@ -250,6 +258,8 @@ export async function handleApi(
       if (existing) {
         // A lost response can be retried, but a public commitment is not authorization.
         if (existing.hostEmail !== s.email || existing.name !== name ||
+            activeInvite(existing.inviteCode) !== existing || !!existing.waitingRoom !== (b?.waitingRoom === true) ||
+            (b?.inviteExpiresAt !== undefined && existing.inviteExpiresAt !== inviteExpiresAt) ||
             (existing.description ?? '') !== description || existing.scheduledAt !== scheduledAt) {
           return sendJson(res, 409, { error: 'e2ee-conflict' });
         }
@@ -261,7 +271,7 @@ export async function handleApi(
         return sendRoom(existing.roomId, existing.inviteCode);
       }
     }
-    const inviteCode = generateInviteCode();
+    const inviteCode = freshCode();
     const roomId = generateRoomId();
     if (store.data.rooms[inviteCode] || store.data.meetings[roomId]) {
       return sendJson(res, 409, { error: 'room-conflict' });
@@ -270,6 +280,8 @@ export async function handleApi(
       e2ee,
       roomId,
       inviteCode,
+      inviteExpiresAt,
+      waitingRoom: b?.waitingRoom === true,
       hostEmail: s.email,
       name,
       createdAt: Date.now(),
@@ -303,6 +315,33 @@ export async function handleApi(
     return sendJson(res, 200, { rooms });
   }
 
+  if (method === 'POST' && path.startsWith('/api/rooms/') && path.endsWith('/access')) {
+    const b = await body(req);
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/access'.length);
+    const room = Object.values(store.data.rooms).find(r => r.roomId === roomId);
+    if (!room) return sendJson(res, 404, { error: 'not-found' });
+    if (s.role !== 'admin' && room.hostEmail !== s.email) return sendJson(res, 403, { error: 'forbidden' });
+    if (b?.inviteCode !== room.inviteCode) return sendJson(res, 409, { error: 'stale-invite' });
+    const next = { ...room };
+    if (b.action === 'revoke') {
+      next.inviteRevoked = true;
+    } else if (b.action === 'rotate') {
+      const end = expiry(b.inviteExpiresAt, room.scheduledAt);
+      if (!end) return sendJson(res, 400, { error: 'invalid-expiry' });
+      if (b.waitingRoom !== undefined) {
+        if (typeof b.waitingRoom !== 'boolean') return sendJson(res, 400, { error: 'invalid-waiting-room' });
+        next.waitingRoom = b.waitingRoom;
+      }
+      next.inviteCode = freshCode();
+      next.inviteExpiresAt = end;
+      next.inviteRevoked = false;
+    } else return sendJson(res, 400, { error: 'invalid-action' });
+    replaceInvite(room, next);
+    return sendJson(res, 200, { ok: true, ...next });
+  }
+
   if (method === 'DELETE' && path.startsWith('/api/rooms/')) {
     const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
@@ -312,6 +351,7 @@ export async function handleApi(
     if (s.role !== 'admin' && rec.hostEmail !== s.email) return sendJson(res, 403, { error: 'forbidden' });
     delete store.data.rooms[rec.inviteCode];
     store.save();
+    inviteEvents.emit('changed', roomId);
     sfu.getRoom(roomId)?.close();
     closeMeeting(roomId);
     logger.info(`[room] ${s.email} closed room ${roomId}`);
@@ -329,6 +369,7 @@ export async function handleApi(
     const b = await body(req);
     if (validateSession(sessionCookie(req)) !== s) return sendJson(res, 401, { error: 'unauthorized' });
     if (b === null) return sendJson(res, 400, { error: 'invalid-json' });
+    if (activeInvite(rec.inviteCode) !== rec) return sendJson(res, 409, { error: 'invalid-invite' });
     const emails = (Array.isArray(b.emails) ? b.emails : [])
       .map((e: unknown) => String(e).trim().toLowerCase())
       .filter((e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
@@ -344,8 +385,16 @@ export async function handleApi(
   // --- Invites (public) --------------------------------------------------
   if (method === 'GET' && path.startsWith('/api/invites/')) {
     const code = path.slice('/api/invites/'.length).toUpperCase();
-    const rec = store.data.rooms[code];
+    res.setHeader('cache-control', 'no-store');
+    const rec = activeInvite(code);
+    if (!allowInvite(req, !!rec)) return sendJson(res, 429, { error: 'rate-limited' });
     if (!rec) return sendJson(res, 404, { error: 'not-found' });
+    if (rec.waitingRoom) {
+      const session = validateSession(sessionCookie(req));
+      if (!session || (session.role !== 'admin' && session.email !== rec.hostEmail)) {
+        return sendJson(res, 200, { valid: true, waitingRoom: true, e2ee: rec.e2ee });
+      }
+    }
     return sendJson(res, 200, { valid: true, roomId: rec.roomId, name: rec.name, e2ee: rec.e2ee });
   }
 
