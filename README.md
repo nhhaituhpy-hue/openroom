@@ -1,24 +1,27 @@
 # OpenRoom
 
-[Roadmap](ROADMAP.md) · [Watch the walkthrough](site/walkthrough.mp4) · [Join the beta test](https://github.com/nhhaituhpy-hue/openroom/issues/3)
+[Tiếng Việt](README.vi.md) · [Project site](https://nhhaituhpy-hue.github.io/openroom/?lang=en) · [Five-minute install](docs/install.md) · [Connect an AI agent](docs/mcp.md) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
 
-[Tiếng Việt](README.vi.md) · [Five-minute install](docs/install.md) · [Deploy (beta, no independent pentest yet)](docs/deployment.md) · [Test results](docs/distributed-qa.md) · [Contribute](CONTRIBUTING.md)
+OpenRoom is an open-source (MIT) WebRTC classroom and meeting app you host on your own server. Create a room in Admin or ask an AI agent to schedule it through MCP. Guests follow a link or scan a QR code, enter a name and wait for admission if the waiting room is on. No student accounts needed.
 
-OpenRoom is a self-hosted WebRTC classroom for workshops, lectures and meetings where a few people speak at a time. A teacher creates a room and shares a link. Students join without accounts, listen, chat and raise a hand. When the teacher approves a request, the student chooses whether to turn on their microphone or camera.
+**Beta on `main`** · For pilot use. No independent penetration test yet. [Deploy on a server](docs/deployment.md) · [Test results](docs/distributed-qa.md) · [Join the beta test](https://github.com/nhhaituhpy-hue/openroom/issues/3)
+
+## In the classroom
+
+Students can listen, watch, chat and raise a hand. When the teacher approves a speaking request, the student decides when to turn on their microphone or camera.
 
 Use the same link after lunch or the next morning. A break stops the meeting clock, recording and media connections. Everyone sees the return time in their own time zone. Only a host can resume, and devices stay off until each person turns them on.
 
-**Built with GPT assistance. Hosted by you.**
-
-OpenRoom is an independent open-source project. We use OpenAI’s GPT models to help write code, test changes and prepare guides in English and Vietnamese. You can host a class without an OpenAI account or API key.
-
 ![OpenRoom during a break: the host can resume, and the microphone and camera are off](assets/break.png)
 
-[Connect AI agents: MCP and API keys](docs/mcp.md)
+[Watch the classroom walkthrough](site/walkthrough.mp4) · The video shows an earlier build. Use the steps below for installation.
 
 ## Try it on one computer
 
 On a trusted computer with Git, Docker Engine 28+, Compose 2.24+ and Chromium, start from a clean clone. No `.env`, domain or mail service required.
+
+> [!IMPORTANT]
+> **Set up immediately after deployment.** The first person to finish step 1 becomes the administrator. Setup then closes permanently. No VPN or fixed IP is required. Setup expires 15 minutes after first boot, even across restarts.
 
 ```sh
 git clone https://github.com/nhhaituhpy-hue/openroom.git
@@ -27,10 +30,26 @@ docker compose up
 ```
 
 1. Open [http://localhost:8088](http://localhost:8088). On first run you go to `/admin`. Enter your name, email and a unique password (15–128 characters, at least 6 distinct). You sign in immediately; no OTP.
-2. Skip email or open mail settings. Create a room in Admin with the waiting room on. Copy the guest link or download its QR code, then select **Join as host**.
+2. Choose **Skip, set up later** if you don’t need email. Create a room in Admin with the waiting room on. Copy the guest link or download its QR code, then select **Join as host**.
 3. Open the link in a private window on the **same computer**. Enter a guest name and admit the guest as host. Try raising a hand, approving it and switching on the guest microphone.
 
-**Set up immediately after deployment.** The first person to finish step 1 becomes the administrator. Setup then closes permanently. No VPN or fixed IP is required. Setup expires 15 minutes after first boot, even across restarts. Press `Ctrl+C` to stop; keep `./data` for your next sign-in. [Five-minute guide and troubleshooting](docs/install.md) · [Upgrading an existing server](docs/auth.md#upgrading-an-existing-installation)
+Press `Ctrl+C` to stop; keep `./data` for your next sign-in. [Five-minute guide and troubleshooting](docs/install.md) · [Upgrading an existing server](docs/auth.md#upgrading-an-existing-installation)
+
+## Connect an AI agent through MCP
+
+> “Schedule a 45-minute physics class next Monday at 8 a.m. Vietnam time. Enable the waiting room and give me a QR code for students.”
+
+In **Settings → API keys → Create API key**, name the key, set an expiry and select only the permissions the agent needs. The example above needs `rooms:write` and `invites:write`. For a calendar lookup, keep the read-only default, `rooms:read`.
+
+| Scope | Eight built-in tools |
+| --- | --- |
+| `rooms:read` | `rooms_list`, `rooms_get`, `rooms_status` — inspect rooms and activity without invitation codes |
+| `rooms:write` | `rooms_create`, `rooms_reschedule`, `rooms_cancel` — schedule, move or cancel a session |
+| `invites:write` | `invites_get`, `invites_rotate` — retrieve or replace a guest code, link and PNG QR |
+
+The key appears once. Save it in your client’s secret manager, not in chat. Check last use, rotate or revoke it in Admin. Permissions cover all ordinary rooms hosted by the administrator. They exclude end-to-end encrypted rooms, key management and system settings.
+
+Connect over **Streamable HTTP** at `http://localhost:8088/mcp` on the same machine. For remote access, set `MCP_PUBLIC_ORIGIN=https://room.example.com` to your own HTTPS origin and connect at `/mcp`. [Codex, VS Code and Bearer authentication guide](docs/mcp.md)
 
 ## Run a class over the internet
 
@@ -54,11 +73,15 @@ OpenRoom runs on one server. By default, the mediasoup selective forwarding unit
 
 ## Where data goes
 
-The private JSON file holds admin preferences, invites and room history. The server keeps OTPs and login sessions in memory only. Both expire on restart. [Back up the store and keys before upgrading](docs/auth.md#upgrading-an-existing-installation).
+Private files store settings, invitations, room history, API key hashes and recent agent activity. The server keeps OTPs and login sessions in memory only. Both expire on restart. [Back up the store and keys before upgrading](docs/auth.md#upgrading-an-existing-installation).
 
 Recordings are optional and stored on disk. Optional mail uses SMTP or Resend; connecting Google Drive sends recording copies to Google. By default WebRTC encrypts media only as far as the SFU. For scheduled meetings, see [optional end-to-end media encryption (beta)](docs/e2ee.md): Chromium-based browsers, audio and video only. Chat is not end-to-end encrypted, there is no forward secrecy, and the recording ban and wrong-key check are enforced by the client only, not the server. An invite is a bearer link: keep it out of public channels.
 
 ## Development
+
+**Built with GPT assistance. Hosted by you.**
+
+OpenRoom is an independent open-source project. We use OpenAI’s GPT models to help write code, test changes and prepare guides in English and Vietnamese. You can host a class without an OpenAI account or API key.
 
 The [server](server/) is Node.js, TypeScript, Socket.IO and mediasoup. The [web client](client/) uses Vite and TypeScript with English and Vietnamese translations. See [the contributor guide](CONTRIBUTING.md) for build commands, an isolated integration test and ways to help without writing code.
 
