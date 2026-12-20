@@ -15,6 +15,10 @@ let lastAnalytics: any = null;
 let lastSessions: any[] = [];
 let lastRecordings: any[] = [];
 let setupStep = 1;
+let dashboardVersion = 0;
+let downloads: { recordingId: string; email: string; ts: number }[] = [];
+const privacyDialog = $<HTMLDialogElement>('#privacy-dialog');
+const daysInput = $<HTMLInputElement>('#retention-days');
 
 function showError(id: string, msg: string, isError = true): void {
   const el = $(id);
@@ -173,17 +177,23 @@ interface RoomRecord {
 }
 
 async function loadDashboard(): Promise<void> {
+  const version = ++dashboardVersion;
   show('dash-view');
   try {
-    const [cfg, stats, roomsRes, analytics, sessionsRes, recordingsRes] = await Promise.all([
+    const [cfg, stats, roomsRes, analytics, sessionsRes, recordingsRes, privacy] = await Promise.all([
       api<any>('/api/admin/config'),
       api<any>('/api/admin/stats'),
       api<{ rooms?: RoomRecord[] }>('/api/rooms'),
       api<any>('/api/admin/analytics'),
       api<{ meetings?: any[] }>('/api/admin/sessions'),
       api<{ recordings?: any[] }>('/api/recordings'),
+      api('/api/admin/privacy'),
     ]);
+    if (version !== dashboardVersion) return;
     if (cfg.error) return show('login-view');
+    $('#privacy-section').hidden = !Number.isInteger(privacy.retentionDays) || !Array.isArray(privacy.downloads);
+    daysInput.value = String(privacy.retentionDays ?? '');
+    downloads = privacy.downloads ?? [];
     lastCfg = cfg;
     lastStats = stats;
     lastRooms = roomsRes.rooms ?? [];
@@ -192,6 +202,7 @@ async function loadDashboard(): Promise<void> {
     lastRecordings = recordingsRes.recordings ?? [];
     renderDashboard();
   } catch {
+    if (version !== dashboardVersion) return;
     show('login-view');
   }
 }
@@ -219,7 +230,48 @@ function renderDashboard(): void {
   renderAnalytics(lastAnalytics);
   renderSessions(lastSessions);
   renderRecordings(lastRecordings);
+  const files = new Map(lastRecordings.map(r => [r.id, r.fileName]));
+  $('#download-audit').innerHTML = downloads.slice().reverse().map(d => `
+    <div class="session-row">
+      <time datetime="${new Date(d.ts).toISOString()}">${fmtDateTime(d.ts)}</time>
+      <strong>${esc(d.email)}</strong><span>${esc(files.get(d.recordingId) ?? '')} (${esc(d.recordingId)})</span>
+    </div>`).join('') || `<div class="empty-hint">${t('privacy.empty')}</div>`;
 }
+
+let privacyBusy = false;
+async function updatePrivacy(purge: boolean): Promise<void> {
+  if (privacyBusy) return;
+  privacyBusy = true;
+  dashboardVersion++;
+  const controls = document.querySelectorAll<HTMLButtonElement | HTMLInputElement>('#privacy-section :is(button,input)');
+  controls.forEach(el => el.disabled = true);
+  $('#privacy-status').textContent = $('#privacy-error').textContent = '';
+  try {
+    const result = await api('/api/admin/privacy', {
+      method: purge ? 'DELETE' : 'PUT',
+      body: purge ? undefined : { retentionDays: daysInput.valueAsNumber },
+    });
+    if (!result.ok) throw new Error('unconfirmed');
+    await loadDashboard();
+    $('#privacy-status').textContent = t(purge ? 'privacy.deleted' : 'admin.config.saved');
+    privacyDialog.close();
+  } catch {
+    $(purge ? '#privacy-error' : '#privacy-status').textContent = t('privacy.error');
+  } finally {
+    controls.forEach(el => el.disabled = false);
+    privacyBusy = false;
+    if (purge && !privacyDialog.open) $('#purge-history').focus();
+  }
+}
+
+$('#privacy-form').addEventListener('submit', e => { e.preventDefault(); void updatePrivacy(false); });
+$('#purge-history').addEventListener('click', () => {
+  $('#privacy-error').textContent = '';
+  privacyDialog.showModal();
+});
+privacyDialog.addEventListener('cancel', e => { if (privacyBusy) e.preventDefault(); });
+$('#privacy-cancel').addEventListener('click', () => privacyDialog.close());
+$('#privacy-confirm').addEventListener('click', () => void updatePrivacy(true));
 
 function renderAnalytics(an: any): void {
   if (!an) return;
@@ -330,6 +382,7 @@ async function downloadRecording(id: string): Promise<void> {
     a.download = `recording-${id}.webm`;
     a.click();
     URL.revokeObjectURL(url);
+    await loadDashboard();
   } catch {
     window.alert(t('session.downloadError'));
   }

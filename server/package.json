@@ -9,7 +9,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "dev": "tsx watch src/index.ts",
-    "test": "node --test test/secret-storage.mjs && node test/speaker-logic.mjs && node test/long-sessions.mjs && node test/host-bounce.mjs && node test/room-create.mjs && node test/join-race.mjs && node test/turn.mjs && node --test test/oidc.mjs"
+    "test": "node --test test/secret-storage.mjs && node test/speaker-logic.mjs && node test/long-sessions.mjs && node test/host-bounce.mjs && node test/room-create.mjs && node test/join-race.mjs && node test/turn.mjs && node --test test/privacy.mjs && node --test test/oidc.mjs"
   },
   "dependencies": {
     "mediasoup": "^3.34.1",

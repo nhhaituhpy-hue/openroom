@@ -13,6 +13,13 @@ export function status(id: string, now = Date.now()) {
   return { elapsed: c.elapsed + running, since: c.since, round: c.round, pause: c.pause, now };
 }
 
+// A live clock survives a privacy reset, but the report starts at the next join.
+export function reportClock(id: string) {
+  const c = status(id);
+  c.elapsed = Math.max(0, c.elapsed - (store.data.meetings[id].elapsedBaseline ?? 0));
+  return c;
+}
+
 function commit(id: string, update: (c: ReturnType<typeof clock>) => void): void {
   const c = clock(id);
   const before = structuredClone(c);
@@ -106,6 +113,12 @@ export function createMeeting(
 export function logMeetingEvent(roomId: string, type: 'joined' | 'left' | 'closed', displayName: string, role: string = 'host'): void {
   const m = store.data.meetings[roomId];
   if (!m) return;
+  if (m.historyCleared) {
+    if (type !== 'joined') return;
+    if (m.clock) m.elapsedBaseline = status(roomId).elapsed;
+    delete m.historyCleared;
+    m.createdAt = Date.now();
+  }
   m.events.push({ ts: Date.now(), type, displayName });
   if (m.events.length > 200) m.events.splice(0, m.events.length - 200);
   if (type === 'joined') {
@@ -127,6 +140,11 @@ export function touchMeetingPeak(roomId: string, peerCount: number): void {
 
 export function closeMeeting(roomId: string): void {
   const m = store.data.meetings[roomId];
+  if (m?.historyCleared) {
+    delete store.data.meetings[roomId];
+    store.save();
+    return;
+  }
   if (m && m.closedAt === null) {
     stop(roomId);
     clock(roomId).pause = null;

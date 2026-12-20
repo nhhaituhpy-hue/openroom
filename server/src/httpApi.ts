@@ -11,7 +11,7 @@ import { allowInvite } from './joinLimit.js';
 import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './invites.js';
 import { disconnectDrive, oauthReady, readRefreshToken, saveRefreshToken } from './driveVault.js';
 import { store } from './store.js';
-import { closeMeeting, createMeeting, status } from './sessions.js';
+import { closeMeeting, createMeeting, reportClock, status } from './sessions.js';
 import { buildOAuthUrl, exchangeCodeForToken, uploadToDrive, uploadWithRefreshToken } from './drive.js';
 import {
   generateRoomId,
@@ -503,17 +503,38 @@ export async function handleApi(
     return redirectTo(res, '/admin?drive=error');
   }
 
+  if (path === '/api/admin/privacy') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    res.setHeader('cache-control', 'no-store');
+    if (method === 'GET') return sendJson(res, 200, { retentionDays: store.data.retentionDays, downloads: store.data.downloads });
+    if (method === 'DELETE') {
+      store.retain(store.data.retentionDays, true);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (method === 'PUT') {
+      const days = (await body(req))?.retentionDays;
+      if (validateSession(sessionCookie(req)) !== s) return sendJson(res, 401, { error: 'unauthorized' });
+      if (!Number.isInteger(days) || days < 0 || days > 3650) {
+        return sendJson(res, 400, { error: 'invalid-retention' });
+      }
+      store.retain(days);
+      return sendJson(res, 200, { ok: true });
+    }
+  }
+
   // --- Session history & analytics (admin) -------------------------------
   if (method === 'GET' && path === '/api/admin/sessions') {
     const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
     const meetings = Object.values(store.data.meetings)
+      .filter(m => !m.historyCleared)
       .sort((a, b) => b.createdAt - a.createdAt)
       .map((m) => ({
         roomId: m.roomId, roomName: m.roomName, hostEmail: m.hostEmail, createdAt: m.createdAt,
         closedAt: m.closedAt, joins: m.joins, peakPeers: m.peakPeers,
-        clock: m.clock ? status(m.roomId) : null,
-        durationMin: m.clock ? Math.round(status(m.roomId).elapsed / 60000) : null,
+        clock: m.clock ? reportClock(m.roomId) : null,
+        durationMin: m.clock ? Math.round(reportClock(m.roomId).elapsed / 60000) : null,
       }));
     return sendJson(res, 200, { meetings });
   }
@@ -522,12 +543,12 @@ export async function handleApi(
     const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
     const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 14, 1), 90);
-    const meetings = Object.values(store.data.meetings);
+    const meetings = Object.values(store.data.meetings).filter(m => !m.historyCleared);
     let totalJoins = 0;
     let totalMinutes = 0;
     for (const m of meetings) {
       totalJoins += m.joins;
-      if (m.clock) totalMinutes += Math.round(status(m.roomId).elapsed / 60000);
+      if (m.clock) totalMinutes += Math.round(reportClock(m.roomId).elapsed / 60000);
     }
     const daily = [];
     const today = new Date();
@@ -585,12 +606,19 @@ export async function handleApi(
     if (!rec) return sendJson(res, 404, { error: 'not-found' });
     const filePath = nodePath.join(config.recordingsDir, `${id}.webm`);
     if (!fs.existsSync(filePath)) return sendJson(res, 404, { error: 'not-found' });
+    const size = fs.statSync(filePath).size;
+    // Commit the authorized request before sending any bytes. This cannot
+    // attest that the browser finished saving the file.
+    store.data.downloads.push({ ts: Date.now(), email: s.email, recordingId: id });
+    try { store.save(); }
+    catch (err) { store.data.downloads.pop(); throw err; }
     res.writeHead(200, {
+      'cache-control': 'no-store',
       'content-type': 'video/webm',
       'content-disposition': `attachment; filename="${rec.fileName}"`,
-      'content-length': fs.statSync(filePath).size,
+      'content-length': size,
     });
-    fs.createReadStream(filePath).pipe(res);
+    void pipeline(fs.createReadStream(filePath), res).catch(() => res.destroy());
     return true;
   }
 

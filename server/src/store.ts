@@ -43,6 +43,8 @@ export interface MeetingEvent {
 
 /** History of a meeting/class session (for stats, tracking and management). */
 export interface MeetingRecord {
+  historyCleared?: boolean;
+  elapsedBaseline?: number;
   roomId: string;
   inviteCode: string;
   roomName: string;
@@ -72,6 +74,8 @@ export interface RecordingRecord {
 }
 
 interface StateShape {
+  downloads: { ts: number; email: string; recordingId: string }[];
+  retentionDays: number;
   admin: AdminConfig;
   rooms: Record<string, RoomRecord>; // keyed by inviteCode
   meetings: Record<string, MeetingRecord>; // keyed by roomId
@@ -79,6 +83,8 @@ interface StateShape {
 }
 
 const DEFAULT_STATE: StateShape = {
+  downloads: [],
+  retentionDays: 0,
   admin: {
     configured: false,
     email: '',
@@ -102,6 +108,9 @@ function snapshot(raw: Partial<StateShape>): StateShape {
       (admin.fromEmail !== undefined && typeof admin.fromEmail !== 'string') ||
       (admin.driveFolderId !== undefined && typeof admin.driveFolderId !== 'string') ||
       (admin.setupAt !== undefined && !Number.isFinite(admin.setupAt)) ||
+      (raw.retentionDays !== undefined && (!Number.isInteger(raw.retentionDays) || raw.retentionDays < 0 || raw.retentionDays > 3650)) ||
+      (raw.downloads !== undefined && (!Array.isArray(raw.downloads) || raw.downloads.some(d =>
+        !record(d) || !Number.isSafeInteger(d.ts) || typeof d.email !== 'string' || typeof d.recordingId !== 'string'))) ||
       [raw.rooms, raw.meetings, raw.recordings].some(v => v !== undefined && !record(v))) {
     throw new Error('Invalid openroom.json structure; restore a protected backup');
   }
@@ -111,6 +120,7 @@ function snapshot(raw: Partial<StateShape>): StateShape {
       fromEmail: admin.fromEmail ?? config.fromEmail, setupAt: admin.setupAt ?? 0,
       driveFolderId: admin.driveFolderId ?? '',
     },
+    downloads: raw.downloads ?? [], retentionDays: raw.retentionDays ?? 0,
     rooms: raw.rooms ?? {}, meetings: raw.meetings ?? {}, recordings: raw.recordings ?? {},
   };
 }
@@ -171,6 +181,55 @@ class Store {
 
   get data(): StateShape {
     return this.state;
+  }
+
+  // Keep a minimal operational row for reusable invites: signaling and
+  // break recovery require a clock even when there is no reportable history.
+  retain(days = this.state.retentionDays, purge = false): void {
+    const previous = this.state;
+    const next = { ...previous, retentionDays: days };
+    let changed = days !== previous.retentionDays;
+    if (purge || days > 0) {
+      const cutoff = purge ? Infinity : Date.now() - days * 86_400_000;
+      next.downloads = previous.downloads.filter(d => d.ts > cutoff);
+      changed ||= next.downloads.length !== previous.downloads.length;
+      next.meetings = { ...previous.meetings };
+      for (const [id, m] of Object.entries(previous.meetings)) {
+        const c = m.clock;
+        const last = m.closedAt ?? Math.max(m.createdAt, m.events.at(-1)?.ts ?? 0,
+          c?.pause?.at ?? 0, c?.history.at(-1)?.end ?? 0);
+        if (m.closedAt != null && last <= cutoff) {
+          delete next.meetings[id];
+          changed = true;
+          continue;
+        }
+        const inProgress = c?.since != null || !!c?.pause;
+        const expired = last <= cutoff && c?.since == null;
+        if (purge || (expired && (!m.historyCleared || (c && !inProgress)))) {
+          // A reused report starts at its first join. Only the room's creation time may survive.
+          const room = previous.rooms[m.inviteCode];
+          next.meetings[id] = { ...m, historyCleared: true, joins: 0, peakPeers: 0,
+            createdAt: room?.roomId === id ? room.createdAt : 0,
+            events: [], uniqueNames: [], elapsedBaseline: undefined,
+            clock: c && inProgress ? { ...c, history: [] } : undefined };
+          changed = true;
+          continue;
+        }
+        const events = m.events.filter(e => e.ts > cutoff);
+        const history = c?.history.filter(h => h.end > cutoff);
+        const uniqueNames = [...new Set(events.filter(e => e.type === 'joined').map(e => e.displayName))];
+        if (events.length !== m.events.length || history?.length !== c?.history.length ||
+            uniqueNames.length !== m.uniqueNames.length || uniqueNames.some((name, i) => name !== m.uniqueNames[i])) {
+          next.meetings[id] = { ...m, events, uniqueNames,
+            clock: c && history ? { ...c, history } : undefined };
+          changed = true;
+        }
+      }
+    }
+    if (!changed) return;
+    this.state = next;
+    try { this.save(); }
+    catch (err) { this.state = previous; throw err; }
   }
 }
 
