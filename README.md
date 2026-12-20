@@ -2,7 +2,7 @@
 
 **v1.0.0-beta.1** · [Roadmap](ROADMAP.md) · [Watch the walkthrough](site/walkthrough.mp4) · [Join the beta test](https://github.com/nhhaituhpy-hue/openroom/issues/3)
 
-[Tiếng Việt](README.vi.md) · [Run locally](#try-it-on-one-computer) · [Deploy](docs/deployment.md) · [Test results](docs/distributed-qa.md) · [Contribute](CONTRIBUTING.md)
+[Tiếng Việt](README.vi.md) · [Run locally](#try-it-on-one-computer) · [Deploy (beta, no independent pentest yet)](docs/deployment.md) · [Test results](docs/distributed-qa.md) · [Contribute](CONTRIBUTING.md)
 
 OpenRoom is a self-hosted WebRTC classroom for workshops, lectures and meetings where a few people speak at a time. A teacher signs in by email and shares a link. Students join without accounts, listen, chat and raise a hand. When the teacher approves a request, the student chooses whether to turn on their microphone or camera.
 
@@ -45,12 +45,12 @@ Use the [deployment guide](docs/deployment.md), **not the demo file**. Set up HT
 | Task | Guide |
 | --- | --- |
 | Start or schedule a class, invite guests, grant the floor | [First meeting](docs/getting-started.md) · [Access rules](docs/auth.md) |
-| Relay media on restrictive networks | [Optional self-hosted TURN and firewall rules](docs/turn.md) |
+| Relay media on restrictive networks (self-hosted TURN; not yet tested on public NAT or real school networks) | [Optional self-hosted TURN and firewall rules](docs/turn.md) |
 | Return after a break or a restart | [Multi-day rooms](docs/long-sessions.md) |
 | Record a lesson, manage WebM parts or export to Drive | [Recording and storage](docs/recording.md) |
 | Understand the media path or plan a larger room | [Architecture](docs/architecture.md) · [Capacity](docs/capacity-planning.md) |
 | Report a problem or propose a change | [Support](SUPPORT.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) |
-| Verify an image or inspect an SBOM | [Release checks and review status](docs/release-security.md#english) |
+| Release checks and review status (signed images and SBOM are planned for 1.0; none published yet, and no independent pentest yet) | [Release checks and review status](docs/release-security.md#english) |
 
 ## What has been tested?
 
@@ -62,7 +62,7 @@ OpenRoom runs on one server. By default, the mediasoup selective forwarding unit
 
 The private JSON file holds admin preferences, invites and room history. The server keeps OTPs and login sessions in memory only. Both expire on restart. Before upgrading, [move credentials to the server environment and plan to reconnect Drive](docs/auth.md#upgrading-an-existing-installation).
 
-Recordings are optional and stored on disk. Email delivery uses your own SMTP server when SMTP_HOST is set, or Resend as a fallback; connecting Google Drive sends recording copies to Google. By default WebRTC encrypts media only as far as the SFU. For scheduled meetings, see [optional end-to-end media encryption (beta)](docs/e2ee.md). An invite is a bearer link: keep it out of public channels.
+Recordings are optional and stored on disk. Email delivery uses your own SMTP server when SMTP_HOST is set, or Resend as a fallback; connecting Google Drive sends recording copies to Google. By default WebRTC encrypts media only as far as the SFU. For scheduled meetings, see [optional end-to-end media encryption (beta)](docs/e2ee.md): Chromium-based browsers, audio and video only. Chat is not end-to-end encrypted, there is no forward secrecy, and the recording ban and wrong-key check are enforced by the client only, not the server. An invite is a bearer link: keep it out of public channels.
 
 ## Development
 

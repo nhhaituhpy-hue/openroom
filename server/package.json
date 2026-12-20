@@ -1,7 +1,7 @@
 {
   "name": "openroom-server",
   "version": "1.0.0",
-  "description": "OpenRoom — mediasoup SFU signaling + media server for self-hosted video rooms (up to 500 concurrent participants).",
+  "description": "OpenRoom — mediasoup SFU signaling + media server for self-hosted video rooms (beta).",
   "type": "module",
   "main": "dist/index.js",
   "license": "MIT",
