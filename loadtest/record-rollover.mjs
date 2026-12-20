@@ -6,7 +6,7 @@ const call=async js=>{
   assert.ok(data.ok,data.error);return data.result;
 };
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
-const count=()=>call(`(async()=>{const res=await fetch('/api/recordings',{headers:{authorization:'Bearer '+localStorage.getItem('openroom:host-token')}});return (await res.json()).recordings.length})()`);
+const count=()=>call(`(async()=>{const res=await fetch('/api/recordings');return (await res.json()).recordings.length})()`);
 const click=id=>call(`document.getElementById('${id}').click()`);
 if(await call(`!document.querySelector('#break-view').hidden`)){await click('break-resume');await delay(2500);}
 if(await call(`document.querySelector('#cam-btn').classList.contains('off')`)){await click('cam-btn');await delay(2000);}

@@ -1,4 +1,4 @@
-// A disposable, loopback-only integration test. No mail, OTP or external server.
+// A disposable, loopback-only integration test. Local OTP only; no mail or server logs.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
@@ -14,12 +14,12 @@ const dir = mkdtempSync(join(tmpdir(), 'openroom-invites-'));
 const port = '31012';
 const base = `http://127.0.0.1:${port}`;
 const key = () => randomBytes(32).toString('hex');
-const owner = key(), other = key(), admin = key();
-const session = (email, role = 'host') => ({ email, role, expiresAt: Date.now() + 600000 });
+let owner;
+const adminEmail = 'admin@example.test';
 const hostEmail = 'owner@example.test';
 const legacy = { roomId: 'legacy', inviteCode: 'LEGACY', name: 'Old', hostEmail, createdAt: Date.now() };
 writeFileSync(join(dir, 'openroom.json'), JSON.stringify({
-  sessions: { [owner]: session(hostEmail), [other]: session('other@example.test'), [admin]: session('admin@example.test', 'admin') },
+  admin: { configured: true, email: adminEmail, allowedDomains: ['example.test'] },
   rooms: { LEGACY: legacy },
   meetings: { legacy: { ...legacy, roomName: legacy.name, closedAt: null, peakPeers: 0, joins: 0, uniqueNames: [], events: [] } },
 }), { mode: 0o600 });
@@ -29,13 +29,14 @@ const clients = [];
 async function start() {
   child = spawn(process.execPath, [fileURLToPath(new URL('../server/dist/index.js', import.meta.url))], {
     env: { DATA_DIR: dir, HOST: '127.0.0.1', PORT: port, ANNOUNCED_IP: '127.0.0.1',
-      RTC_MIN_PORT: '53200', RTC_MAX_PORT: '53240', MEDIA_WORKERS: '1' },
-    stdio: ['ignore', 'pipe', 'inherit'],
+      RTC_MIN_PORT: '53200', RTC_MAX_PORT: '53240', MEDIA_WORKERS: '1', LOG_OTP: '1' },
+    stdio: ['ignore', 'pipe', 'ignore'],
   });
   await new Promise((resolve, reject) => {
     child.once('exit', () => reject(new Error('Test server exited before listening')));
     child.stdout.on('data', chunk => { if (chunk.includes('OpenRoom listening')) resolve(); });
   });
+  owner = await login(hostEmail); // Sessions need not survive a restart.
 }
 async function stop() {
   for (const c of clients.splice(0)) c.close();
@@ -45,20 +46,32 @@ async function stop() {
     await done;
   }
 }
-function client() {
-  const socket = io(base, { transports: ['websocket'], reconnection: false, forceNew: true });
+function client(cookie = '') {
+  const socket = io(base, { extraHeaders: { origin: base, cookie }, transports: ['websocket'], reconnection: false, forceNew: true });
   clients.push(socket);
   return socket;
 }
 const eventOnce = (socket, event) => once(socket, event, { signal: AbortSignal.timeout(5000) });
 const request = (socket, event, data = {}) => socket.timeout(3000).emitWithAck(event, data);
 const guest = (socket, inviteCode) => request(socket, 'join', { inviteCode, displayName: 'Visitor' });
-const host = (socket, roomId, token = owner) => request(socket, 'join', { roomId, role: 'host', token, displayName: 'Teacher' });
-async function api(path, body, token = owner) {
-  const response = await fetch(`${base}/api/${path}`, {
+const host = (socket, roomId) => request(socket, 'join', { roomId, role: 'host', displayName: 'Teacher' });
+function fetchApi(path, body, cookie, extra = {}) {
+  return fetch(`${base}/api/${path}`, {
     method: body ? 'POST' : 'GET', body: JSON.stringify(body),
-    headers: token ? { authorization: `Bearer ${token}`, 'content-type': 'application/json' } : {},
+    headers: { origin: base, 'x-openroom': '1', 'content-type': 'application/json', cookie: cookie ?? '', ...extra },
   });
+}
+async function login(email) {
+  const { debugCode } = await api('auth/request-otp', { email }, null);
+  assert.ok(debugCode, 'disposable OTP unavailable');
+  const response = await fetchApi('auth/verify-otp', { email, code: debugCode });
+  assert.equal(response.status, 200);
+  const cookie = response.headers.get('set-cookie')?.split(';')[0];
+  assert.ok(cookie?.startsWith('__Host-openroom='));
+  return cookie;
+}
+async function api(path, body, cookie = owner) {
+  const response = await fetchApi(path, body, cookie);
   return { ...await response.json(), status: response.status };
 }
 const lookup = code => api(`invites/${code}`, undefined, null);
@@ -71,7 +84,7 @@ try {
   await sleep(450);
   assert.equal((await lookup(expiring.inviteCode)).status, 404, 'expired link no longer resolves');
   assert.equal((await guest(client(), expiring.inviteCode)).error, 'invalid-invite');
-  assert.equal((await host(client(), expiring.roomId)).ok, true);
+  assert.equal((await host(client(owner), expiring.roomId)).ok, true);
   assert.equal((await api('rooms', { inviteExpiresAt: -1 })).status, 400);
   assert.equal((await api('rooms', { inviteExpiresAt: 'tomorrow' })).status, 400);
   console.log('PASS expiry, legacy guest, host access');
@@ -79,7 +92,12 @@ try {
   const manage = (room, action, options = {}, actor = owner) => api(`rooms/${room.roomId}/access`, {
     inviteCode: room.inviteCode, action, ...options,
   }, actor);
+  const other = await login('other@example.test');
+  const admin = await login(adminEmail);
   const normal = await api('rooms', {});
+  const deniedWrite = await fetchApi(`rooms/${normal.roomId}/access`,
+    { inviteCode: normal.inviteCode, action: 'revoke' }, owner, { 'x-openroom': '' });
+  assert.equal(deniedWrite.status, 403, 'access changes require CSRF protection');
   const listener = client();
   assert.equal((await guest(listener, normal.inviteCode)).canSpeak, false);
   assert.equal((await manage(normal, 'revoke', {}, other)).status, 403);
@@ -88,7 +106,7 @@ try {
   assert.equal((await lookup(normal.inviteCode)).status, 404);
   assert.equal((await guest(client(), normal.inviteCode)).error, 'invalid-invite');
   assert.equal((await request(listener, 'produce')).error, 'not-authorized', 'existing listener stays joined');
-  assert.equal((await host(client(), normal.roomId)).ok, true);
+  assert.equal((await host(client(owner), normal.roomId)).ok, true);
   const replacement = await manage(normal, 'rotate', { inviteExpiresAt: Date.now() + 3600000 }, admin);
   assert.ok(replacement.ok && replacement.inviteCode !== normal.inviteCode);
   assert.equal((await manage(normal, 'revoke')).status, 409, 'stale tab cannot revoke new link');
@@ -117,8 +135,8 @@ try {
   assert.equal((await request(candidate, 'join', { ...entry, e2ee: key() })).error, 'e2ee-required');
   assert.deepEqual(await request(candidate, 'join', { ...entry, e2ee }), { waiting: true });
   assert.equal((await request(candidate, 'createTransport', { direction: 'recv' })).error, 'not-joined');
-  const moderator = client();
-  const ownerJoin = { role: 'host', token: owner, displayName: 'Teacher', roomId: secure.roomId };
+  const moderator = client(owner);
+  const ownerJoin = { role: 'host', displayName: 'Teacher', roomId: secure.roomId };
   const snapshot = await request(moderator, 'join', { ...ownerJoin, e2ee });
   assert.equal(snapshot.waiting.length, 1);
   assert.equal(snapshot.peers.length, 1);
@@ -133,7 +151,7 @@ try {
   assert.equal((await request(client(), 'join', { ...entry, e2ee })).error, 'invalid-invite');
   const owned = (await api('rooms')).rooms.find(r => r.roomId === secure.roomId);
   assert.ok(owned.inviteRevoked && owned.e2ee === e2ee);
-  const returning = client();
+  const returning = client(owner);
   assert.equal((await request(returning, 'join', ownerJoin)).error, 'e2ee-required');
   const reopened = await request(returning, 'join', { ...ownerJoin, e2ee: owned.e2ee });
   assert.ok(reopened.ok && reopened.role === 'host' && reopened.e2ee === e2ee);
@@ -151,13 +169,13 @@ try {
   assert.equal((await request(visitor, 'createTransport', { direction: 'recv' })).error, 'not-joined');
   assert.equal((await request(visitor, 'produce')).error, 'not-joined');
   assert.equal((await guest(visitor, locked.inviteCode)).error, 'already-joined');
-  const teacher = client();
+  const teacher = client(owner);
   const joined = await host(teacher, locked.roomId);
   assert.equal(joined.peers.length, 1);
   assert.equal(joined.waiting.length, 1, 'late host sees pending requests');
   const decision = { id: joined.waiting[0].id, admit: true };
   assert.equal((await request(visitor, 'waiting:decide', decision)).error, 'forbidden');
-  const elsewhere = client();
+  const elsewhere = client(owner);
   await host(elsewhere, legacy.roomId);
   assert.equal((await request(elsewhere, 'waiting:decide', decision)).error, 'not-waiting');
   const result = eventOnce(visitor, 'admission');
@@ -210,7 +228,18 @@ try {
   assert.equal((await guest(timeout, short.inviteCode)).waiting, true);
   assert.equal((await expired)[0].error, 'invalid-invite');
   assert.equal((await request(timeout, 'produce')).error, 'not-joined');
-  console.log('PASS pending expiration and rotation');
+  const pending = client();
+  const waiting = eventOnce(teacher, 'waiting:add');
+  const privateRoom = await manage(rotated, 'rotate', { waitingRoom: true });
+  assert.equal((await guest(pending, privateRoom.inviteCode)).waiting, true);
+  await waiting;
+  const ended = eventOnce(teacher, 'session:ended');
+  assert.equal((await api('auth/logout', {})).status, 200);
+  await ended;
+  assert.equal((await manage(privateRoom, 'revoke')).status, 401);
+  assert.equal((await host(client(owner), privateRoom.roomId)).error, 'unauthorized');
+  assert.equal((await request(pending, 'createTransport', { direction: 'recv' })).error, 'not-joined');
+  console.log('PASS pending expiration, rotation and host session revocation');
 
   await stop();
   await start();
@@ -225,7 +254,7 @@ try {
   for (let i = 0; i < 10; i++) assert.equal((await lookup('INVALID')).status, 404);
   assert.equal((await lookup(legacy.inviteCode)).status, 429);
   assert.equal((await guest(client(), legacy.inviteCode)).error, 'rate-limited', 'fresh socket shares address budget');
-  assert.equal((await host(client(), legacy.roomId)).ok, true, 'valid host retains control');
+  assert.equal((await host(client(owner), legacy.roomId)).ok, true, 'valid host retains control');
   console.log('PASS join and lookup throttling');
 } finally {
   await stop();

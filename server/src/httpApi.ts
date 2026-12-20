@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { sameOrigin, sessionCookie, setSessionCookie } from './browserSession.js';
 import {pipeline} from 'node:stream/promises';
 import nodePath from 'node:path';
 import type http from 'node:http';
@@ -23,9 +24,6 @@ import {
 function sendJson(res: http.ServerResponse, status: number, obj: unknown): true {
   res.writeHead(status, {
     'content-type': 'application/json',
-    'access-control-allow-origin': '*',
-    'access-control-allow-methods': 'GET,POST,DELETE,OPTIONS',
-    'access-control-allow-headers': 'authorization,content-type',
   });
   res.end(JSON.stringify(obj));
   return true;
@@ -59,12 +57,6 @@ async function body(req: http.IncomingMessage): Promise<any | null> {
   } catch {
     return null;
   }
-}
-
-function bearer(req: http.IncomingMessage): string | undefined {
-  const h = req.headers.authorization;
-  if (h && h.startsWith('Bearer ')) return h.slice(7);
-  return undefined;
 }
 
 function redirectTo(res: http.ServerResponse, loc: string): true {
@@ -120,7 +112,10 @@ export async function handleApi(
   res: http.ServerResponse,
   sfu: SfuManager,
 ): Promise<boolean> {
-  if (req.method === 'OPTIONS') return sendJson(res, 204, {});
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'GET' && (!sameOrigin(req) || req.headers['x-openroom'] !== '1')) {
+    return sendJson(res, 403, { error: 'csrf' });
+  }
   const url = new URL(req.url || '/', 'http://localhost');
   const path = url.pathname;
   const method = req.method ?? 'GET';
@@ -182,25 +177,32 @@ export async function handleApi(
     const code = String(b.code ?? '').trim();
     const r = verifyOtp(email, code);
     if (!r.ok) return sendJson(res, 401, { error: r.error });
-    return sendJson(res, 200, { ok: true, token: r.token, role: r.role, email });
+    revokeSession(sessionCookie(req));
+    setSessionCookie(res, r.token);
+    return sendJson(res, 200, { ok: true, role: r.role, email });
   }
 
   if (method === 'GET' && path === '/api/auth/me') {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
     return sendJson(res, 200, { email: s.email, role: s.role });
   }
 
-  if (method === 'POST' && path === '/api/auth/logout') {
-    revokeSession(bearer(req));
+  if (method === 'POST' && (path === '/api/auth/logout' || path === '/api/auth/logout-all')) {
+    const all = path === '/api/auth/logout-all';
+    const token = sessionCookie(req);
+    if (all && !validateSession(token)) return sendJson(res, 401, { error: 'unauthorized' });
+    revokeSession(token, all);
+    setSessionCookie(res);
     return sendJson(res, 200, { ok: true });
   }
 
   // --- Rooms (auth required) -------------------------------------------
   if (method === 'POST' && path === '/api/rooms') {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
     const b = await body(req);
+    if (validateSession(sessionCookie(req)) !== s) return sendJson(res, 401, { error: 'unauthorized' });
     const name = String(b?.name ?? '').trim().slice(0, 120) || 'Room';
     const description = String(b?.description ?? '').trim().slice(0, 500);
     const scheduledAt = typeof b?.scheduledAt === 'number' && b.scheduledAt > 0 ? b.scheduledAt : undefined;
@@ -273,7 +275,7 @@ export async function handleApi(
   }
 
   if (method === 'GET' && path === '/api/rooms') {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
     const rooms = Object.values(store.data.rooms)
       .filter((r) => s.role === 'admin' || r.hostEmail === s.email)
@@ -289,7 +291,7 @@ export async function handleApi(
 
   if (method === 'POST' && path.startsWith('/api/rooms/') && path.endsWith('/access')) {
     const b = await body(req);
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
     const roomId = path.slice('/api/rooms/'.length, -'/access'.length);
     const room = Object.values(store.data.rooms).find(r => r.roomId === roomId);
@@ -315,7 +317,7 @@ export async function handleApi(
   }
 
   if (method === 'DELETE' && path.startsWith('/api/rooms/')) {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
     const roomId = path.slice('/api/rooms/'.length);
     const rec = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
@@ -332,13 +334,14 @@ export async function handleApi(
 
   // --- Invite by email ---------------------------------------------------
   if (method === 'POST' && path.startsWith('/api/rooms/') && path.endsWith('/invite')) {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
     const roomId = path.slice('/api/rooms/'.length, -'/invite'.length);
     const rec = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
     if (!rec) return sendJson(res, 404, { error: 'not-found' });
     if (s.role !== 'admin' && rec.hostEmail !== s.email) return sendJson(res, 403, { error: 'forbidden' });
     const b = await body(req);
+    if (validateSession(sessionCookie(req)) !== s) return sendJson(res, 401, { error: 'unauthorized' });
     if (b === null) return sendJson(res, 400, { error: 'invalid-json' });
     if (activeInvite(rec.inviteCode) !== rec) return sendJson(res, 409, { error: 'invalid-invite' });
     const emails = (Array.isArray(b.emails) ? b.emails : [])
@@ -361,7 +364,7 @@ export async function handleApi(
     if (!allowInvite(req, !!rec)) return sendJson(res, 429, { error: 'rate-limited' });
     if (!rec) return sendJson(res, 404, { error: 'not-found' });
     if (rec.waitingRoom) {
-      const session = validateSession(bearer(req));
+      const session = validateSession(sessionCookie(req));
       if (!session || (session.role !== 'admin' && session.email !== rec.hostEmail)) {
         return sendJson(res, 200, { valid: true, waitingRoom: true, e2ee: rec.e2ee });
       }
@@ -371,7 +374,7 @@ export async function handleApi(
 
   // --- Admin config (admin only) -----------------------------------------
   if (method === 'GET' && path === '/api/admin/config') {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
     return sendJson(res, 200, {
       email: store.data.admin.email,
@@ -391,9 +394,10 @@ export async function handleApi(
   }
 
   if (method === 'PUT' && path === '/api/admin/config') {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
     const b = await body(req);
+    if (validateSession(sessionCookie(req)) !== s) return sendJson(res, 401, { error: 'unauthorized' });
     if (b === null) return sendJson(res, 400, { error: 'invalid-json' });
     const admin = store.data.admin;
     if (b.allowedDomains !== undefined) {
@@ -430,7 +434,7 @@ export async function handleApi(
   }
 
   if (method === 'POST' && path === '/api/admin/test-email') {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
     const sent = await sendEmail(
       [store.data.admin.email],
@@ -442,7 +446,7 @@ export async function handleApi(
   }
 
   if (method === 'GET' && path === '/api/admin/stats') {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
     let liveRooms = 0;
     let livePeers = 0;
@@ -460,7 +464,7 @@ export async function handleApi(
   }
 
   if (method === 'GET' && path === '/api/admin/drive/oauth-url') {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
     const clientId = store.data.admin.driveClientId;
     if (!clientId) return sendJson(res, 400, { error: 'drive-client-id-missing' });
@@ -493,7 +497,7 @@ export async function handleApi(
 
   // --- Session history & analytics (admin) -------------------------------
   if (method === 'GET' && path === '/api/admin/sessions') {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
     const meetings = Object.values(store.data.meetings)
       .sort((a, b) => b.createdAt - a.createdAt)
@@ -507,7 +511,7 @@ export async function handleApi(
   }
 
   if (method === 'GET' && path === '/api/admin/analytics') {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
     const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 14, 1), 90);
     const meetings = Object.values(store.data.meetings);
@@ -535,7 +539,7 @@ export async function handleApi(
 
   // --- Recordings --------------------------------------------------------
   if (method === 'POST' && path === '/api/recordings') {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
     const id = generateRoomId();
     const fileName = String(url.searchParams.get('filename') ?? `recording-${Date.now()}.webm`).replace(/[^\w.\-]/g, '_');
@@ -546,6 +550,10 @@ export async function handleApi(
     const disk=await fs.promises.statfs(dir);
     if (disk.bavail * disk.bsize < 512 * 1024 * 1024) return sendJson(res,507,{error:'disk-low'});
     await streamReqToFile(req, filePath);
+    if (validateSession(sessionCookie(req)) !== s) {
+      await fs.promises.rm(filePath, { force: true });
+      return sendJson(res, 401, { error: 'unauthorized' });
+    }
     const size = fs.statSync(filePath).size;
     store.data.recordings[id] = { id, roomName, fileName, size, uploadedAt: Date.now() };
     store.save();
@@ -555,14 +563,14 @@ export async function handleApi(
   }
 
   if (method === 'GET' && path === '/api/recordings') {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
     const recordings = Object.values(store.data.recordings).sort((a, b) => b.uploadedAt - a.uploadedAt);
     return sendJson(res, 200, { recordings });
   }
 
   if (method === 'GET' && path.startsWith('/api/recordings/')) {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
     const id = path.slice('/api/recordings/'.length);
     const rec = store.data.recordings[id];
@@ -579,7 +587,7 @@ export async function handleApi(
   }
 
   if (method === 'DELETE' && path.startsWith('/api/recordings/')) {
-    const s = validateSession(bearer(req));
+    const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
     const id = path.slice('/api/recordings/'.length);
     const rec = store.data.recordings[id];
