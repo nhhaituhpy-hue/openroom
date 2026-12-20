@@ -1,3 +1,4 @@
+import { initAdminRoom } from './admin-room';
 import { allowedDomain, mailbox, sender } from './adminFields';
 import { fieldFeedback } from './fieldFeedback';
 import { api } from './api';
@@ -123,6 +124,7 @@ function wizardBack(): void {
 
 async function init(): Promise<void> {
   initI18n();
+  initAdminRoom(loadDashboard);
   document.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', wizardNext));
   document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', wizardBack));
   updateWizard();

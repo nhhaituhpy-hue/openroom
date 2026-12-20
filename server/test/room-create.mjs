@@ -21,8 +21,8 @@ try {
   store.save();
   const save = mock.method(store, 'save'); // Count real writes to the disposable store.
 
-  async function create() {
-    const req = Readable.from([JSON.stringify({ name: 'Retry', e2ee: 'a'.repeat(64) })]);
+  async function create(name = 'Retry') {
+    const req = Readable.from([JSON.stringify({ name, e2ee: 'a'.repeat(64) })]);
     req.method = 'POST';
     req.url = '/api/rooms';
     req.headers = { host: 'localhost', origin: 'http://localhost', 'x-openroom': '1', cookie: `__Host-openroom=${token}` };
@@ -33,6 +33,11 @@ try {
     };
     assert.equal(await handleApi(req, res), true);
     return { status: res.status, body: res.body };
+  }
+
+  for (const name of ['a'.repeat(121), '  ', 'a\tb', 123]) {
+    assert.equal((await create(name)).status, 400);
+    assert.equal(save.mock.callCount(), 0);
   }
 
   // Private snapshots use unique temp names. Fail the final replacement instead.
