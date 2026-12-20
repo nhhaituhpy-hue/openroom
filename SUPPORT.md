@@ -6,8 +6,8 @@ For a public question or bug, [open an issue](https://github.com/nhhaituhpy-hue/
 | --- | --- |
 | Demo fails to start | Check `docker compose -f compose.demo.yaml ps`. Ports 8080 and 52100–52131 must be free on loopback. Confirm Docker can download the mediasoup worker during the build. |
 | Setup shows a login instead of a wizard | This data volume is already initialized. Use its admin account. Do not erase a shared volume. |
-| No email in the demo | Select **Send OTP** on the host tab and read the latest code locally with `docker compose -f compose.demo.yaml logs --tail=20 server`. The demo does not send mail. |
-| No email on a server | Check the allowed domain, sender verification, Resend delivery logs and the request cooldown. Do not enable debug login on a public host. |
+| No email in the demo | Select **Send OTP** on the host tab and confirm the automatically filled code. The demo does not send mail. |
+| No email on a server | Check the allowed domain, sender verification, SMTP settings or Resend delivery status and the request cooldown. Do not enable debug login on a public host. |
 | Guest cannot speak | Ask the host to approve the hand, then turn on the microphone. Rejoining may require a new approval. |
 | No mic or camera prompt | Confirm HTTPS or loopback, site permissions, OS privacy settings and device availability. Approval alone never starts capture. |
 | Roster works but media is missing | Check the announced IP and the same UDP/TCP port range on the server, NAT and firewall. Test with a different network. HTTPS alone does not transport WebRTC media. |

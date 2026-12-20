@@ -1,6 +1,5 @@
 // Run from a built repo with loadtest dependencies installed. No mail or devices.
 import assert from 'node:assert/strict';
-import { randomBytes, createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -21,9 +20,9 @@ room.router = { rtpCapabilities: {}, close() {} }; // signaling only
 const signaling = createSignalingServer(server, { getRoom: () => room, getOrCreateRoom: () => room });
 const clients = [];
 const email = 'demo@example.test';
-const token = randomBytes(32).toString('hex');
-const { revokeSession } = await import('../server/dist/auth.js');
-store.data.sessions['cookie:' + createHash('sha256').update(token).digest('hex')] = { role: 'host', email, expiresAt: Date.now() + 60_000 };
+Object.assign(store.data.admin, { configured: true, email: 'admin@example.test', allowedDomains: ['example.test'] });
+const { issueSession, revokeSession } = await import('../server/dist/auth.js');
+const token = issueSession(email, 'host', 60_000);
 store.data.rooms.DEMO = { roomId: room.id, inviteCode: 'DEMO', hostEmail: email };
 createMeeting(room.id, 'DEMO', 'Demo', email);
 await new Promise(resolve => server.listen(Number(process.env.PRIVACY_TEST_PORT || 0), '127.0.0.1', resolve));

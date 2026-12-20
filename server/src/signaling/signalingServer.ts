@@ -114,14 +114,14 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (roomId) io.to(roomId).emit('peerUpdated', changed.publicInfo());
     };
 
-    const peerToken = sessionCookie(socket.request);
+    const session = validateSession(sessionCookie(socket.request));
     let unwatch: (() => void) | undefined;
     const endSession = () => {
       socket.emit('session:ended');
       socket.disconnect(true);
     };
     socket.use((_event, next) => {
-      if (peer?.role === 'host' && !validateSession(peerToken)) return endSession();
+      if (peer?.role === 'host' && !session?.active()) return endSession();
       next();
     });
     let joining = false;
@@ -141,8 +141,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         let email = '';
 
         if (role === 'host') {
-          const session = validateSession(peerToken);
-          if (!session) return ackErr(ack, 'unauthorized');
+          if (!session?.active()) return ackErr(ack, 'unauthorized');
           const rawRoomId = String(data?.roomId ?? '').trim();
           if (!ROOM_ID_RE.test(rawRoomId)) return ackErr(ack, 'invalid-room-id');
           const rec = Object.values(store.data.rooms).find((r) => r.roomId === rawRoomId);
@@ -167,8 +166,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           if (!room.peerCount) room.close();
           return ackErr(ack, 'room-not-found');
         }
-        const liveSession = role === 'host' ? validateSession(peerToken) : null;
-        if (role === 'host' && !liveSession) {
+        const liveSession = role === 'host' ? session : null;
+        if (role === 'host' && !liveSession?.active()) {
           if (!room.peerCount) room.close();
           return ackErr(ack, 'unauthorized');
         }
@@ -222,7 +221,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     socket.on('recording:set', (data: any, ack: Ack) => {
       // Expired credentials must never prevent a host from clearing their own notice.
       if (!roomId || peer?.role !== 'host' || sfu.getRoom(roomId)?.getPeer(peer.id) !== peer ||
-          typeof data?.active !== 'boolean' || (data.active && (onBreak() || !validateSession(peerToken)))) {
+          typeof data?.active !== 'boolean' || (data.active && (onBreak() || !session?.active()))) {
         return ackErr(ack, 'forbidden');
       }
       setRecording(roomId, peer.id, data.active);
@@ -231,7 +230,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
     for (const action of ['pause','resume'] as const) {
       socket.on(`meeting:${action}`, (data: any, ack: Ack) => {
-        if (!roomId || peer?.role !== 'host' || !validateSession(peerToken)) return ackErr(ack,'forbidden');
+        if (!roomId || peer?.role !== 'host' || !session?.active()) return ackErr(ack,'forbidden');
         const room = sfu.getRoom(roomId);
         if (!room || room.getPeer(peer.id) !== peer) return ackErr(ack,'not-joined');
         try {

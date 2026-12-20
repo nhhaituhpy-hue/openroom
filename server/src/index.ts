@@ -1,6 +1,7 @@
 import http from 'node:http';
 import {checkpoint, recover} from './sessions.js';
-import {store} from './store.js';
+import { store } from './store.js';
+import { pruneAuth } from './auth.js';
 import { SfuManager } from './sfu/SfuManager.js';
 import { createSignalingServer } from './signaling/signalingServer.js';
 import { handleApi } from './httpApi.js';
@@ -16,7 +17,7 @@ async function main(): Promise<void> {
     try { checkpoint(); } catch (e) { logger.error('Clock checkpoint failed', e); }
   }, 30_000).unref();
   setInterval(() => {
-    try { store.prune(); } catch (e) { logger.error('Prune failed', e); }
+    try { pruneAuth(); store.retain(); } catch (e) { logger.error('Prune failed', e); }
   }, 3600_000).unref();
   for (const signal of ['SIGTERM','SIGINT']) process.once(signal, () => {
     checkpoint(true);
@@ -29,8 +30,8 @@ async function main(): Promise<void> {
     if (url.startsWith('/api/')) {
       try {
         if (await handleApi(req, res, sfu)) return;
-      } catch (err) {
-        logger.error('api error:', (err as Error).message);
+      } catch {
+        logger.error('API request failed');
         res.writeHead(500, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ error: 'internal-error' }));
         return;

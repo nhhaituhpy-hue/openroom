@@ -106,7 +106,6 @@ async function setupSubmit(): Promise<void> {
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
-  const resendApiKey = $<HTMLInputElement>('#setup-resend').value.trim();
   const fromEmail = $<HTMLInputElement>('#setup-from').value.trim();
 
   if (!email) return showError('#setup-error', t('admin.err.missing.email'));
@@ -116,7 +115,7 @@ async function setupSubmit(): Promise<void> {
   try {
     const r = await api<{ ok?: boolean; error?: string }>('/api/admin/setup', {
       method: 'POST',
-      body: { adminEmail: email, allowedDomains: domains, resendApiKey, fromEmail },
+      body: { adminEmail: email, allowedDomains: domains, fromEmail },
     });
     if (r.error) return showError('#setup-error', t('api.fallback', { code: r.error }));
     showError('#setup-error', '');
@@ -132,12 +131,13 @@ async function loginSend(): Promise<void> {
   if (!email) return showError('#login-error', t('admin.err.missing.email'));
   showError('#login-error', t('admin.err.sending'), false);
   try {
-    const r = await api<{ error?: string }>('/api/auth/request-otp', { method: 'POST', body: { email } });
+    const r = await api<{ error?: string; debugCode?: string }>('/api/auth/request-otp', { method: 'POST', body: { email } });
     if (r.error) return showError('#login-error', t('api.fallback', { code: r.error }));
     $<HTMLElement>('#login-otp-row').classList.remove('hidden');
     $<HTMLButtonElement>('#login-send').classList.add('hidden');
     $<HTMLButtonElement>('#login-verify').classList.remove('hidden');
     showError('#login-error', '');
+    $<HTMLInputElement>('#login-otp').value = r.debugCode ?? '';
     $<HTMLInputElement>('#login-otp').focus();
   } catch {
     showError('#login-error', t('admin.err.unreachable'));
@@ -156,6 +156,7 @@ async function loginVerify(): Promise<void> {
     });
     if (r.error || !r.ok) return showError('#login-error', t('api.fallback', { code: r.error ?? 'unknown' }));
     if (r.role !== 'admin') return showError('#login-error', t('admin.err.not.admin'));
+    $<HTMLInputElement>('#login-otp').value = '';
     await loadDashboard();
   } catch {
     showError('#login-error', t('admin.err.unreachable'));
@@ -213,15 +214,16 @@ function renderDashboard(): void {
   $<HTMLElement>('#stat-live').textContent = String(st.liveRooms ?? '—');
   $<HTMLElement>('#stat-peers').textContent = String(st.livePeers ?? '—');
   const emailStat = $<HTMLElement>('#stat-email');
-  emailStat.textContent = t(cfg.resendConfigured ? 'admin.stat.email.on' : 'admin.stat.email.off');
-  emailStat.classList.toggle('is-warn', !cfg.resendConfigured);
+  const provider = cfg.emailProvider === 'smtp' ? 'SMTP' : cfg.emailProvider === 'resend' ? 'Resend' : '';
+  emailStat.textContent = t(provider ? 'admin.stat.email.on' : 'admin.stat.email.off');
+  emailStat.classList.toggle('is-warn', !provider);
 
   $<HTMLDivElement>('#dash-config').innerHTML = `
     <div class="config-row"><span class="k">${t('admin.cfg.email')}</span><span>${esc(cfg.email ?? '')}</span></div>
     <div class="config-row"><span class="k">${t('admin.cfg.domains')}</span><span>${esc((cfg.allowedDomains ?? []).join(', '))}</span></div>
     <div class="config-row"><span class="k">${t('admin.cfg.from')}</span><span>${esc(cfg.fromEmail ?? '')}</span></div>
-    <div class="config-row"><span class="k">${t('admin.cfg.resend')}</span>${chip(!!cfg.resendConfigured, cfg.resendConfigured ? t('admin.cfg.resend.on') : t('admin.cfg.resend.off'))}</div>
-    <div class="config-row"><span class="k">Google Drive</span>${cfg.driveMode === 'oauth' ? chip(true, t('admin.drive.on.oauth')) : cfg.driveMode === 'service-account' ? chip(true, t('admin.drive.on.sa')) : `<span class="idle-badge">${t('admin.drive.off')}</span>`}</div>
+    <div class="config-row"><span class="k">${t('admin.stat.email')}</span>${chip(!!provider, provider || t('admin.stat.email.off'))}</div>
+    <div class="config-row"><span class="k">Google Drive</span>${cfg.driveMode === 'oauth' ? chip(true, t('admin.drive.on.oauth')) : cfg.driveMode === 'service-account' ? chip(true, t('admin.drive.on.sa')) : `<span class="idle-badge">${t(cfg.driveMode === 'locked' ? 'admin.drive.locked' : 'admin.drive.off')}</span>`}</div>
   `;
   renderRooms(lastRooms);
   renderAnalytics(lastAnalytics);
@@ -431,11 +433,9 @@ function configEdit(): void {
   const cfg = lastCfg ?? {};
   $<HTMLInputElement>('#cfg-domains').value = (cfg.allowedDomains ?? []).join(', ');
   $<HTMLInputElement>('#cfg-from').value = cfg.fromEmail ?? '';
-  $<HTMLInputElement>('#cfg-resend').value = '';
   $<HTMLInputElement>('#cfg-drive-folder').value = cfg.driveFolderId ?? '';
-  $<HTMLTextAreaElement>('#cfg-drive-sa').value = '';
-  $<HTMLInputElement>('#cfg-drive-clientid').value = cfg.driveClientId ?? '';
-  $<HTMLInputElement>('#cfg-drive-secret').value = '';
+  $<HTMLElement>('#drive-status').textContent = '';
+  $<HTMLButtonElement>('#drive-disconnect').disabled = !['locked', 'oauth'].includes(cfg.driveMode);
   $<HTMLElement>('#drive-redirect-uri').textContent = `${location.origin}/api/drive/oauth-callback`;
   $<HTMLElement>('#config-edit-form').classList.remove('hidden');
   $<HTMLButtonElement>('#config-edit').classList.add('hidden');
@@ -449,11 +449,7 @@ async function configSave(): Promise<void> {
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
   const fromEmail = $<HTMLInputElement>('#cfg-from').value.trim();
-  const resendApiKey = $<HTMLInputElement>('#cfg-resend').value.trim();
   const driveFolderId = $<HTMLInputElement>('#cfg-drive-folder').value.trim();
-  const driveServiceAccount = $<HTMLTextAreaElement>('#cfg-drive-sa').value.trim();
-  const driveClientId = $<HTMLInputElement>('#cfg-drive-clientid').value.trim();
-  const driveClientSecret = $<HTMLInputElement>('#cfg-drive-secret').value.trim();
   if (domains.length === 0) {
     status.textContent = t('admin.err.missing.domains');
     return;
@@ -464,11 +460,7 @@ async function configSave(): Promise<void> {
       body: {
         allowedDomains: domains,
         fromEmail,
-        resendApiKey: resendApiKey || undefined,
         driveFolderId,
-        driveServiceAccount: driveServiceAccount || undefined,
-        driveClientId,
-        driveClientSecret: driveClientSecret || undefined,
       },
     });
     if (r.error) {
@@ -502,31 +494,31 @@ async function testEmail(): Promise<void> {
 
 async function driveConnect(): Promise<void> {
   const status = $<HTMLElement>('#drive-status');
-  const clientId = $<HTMLInputElement>('#cfg-drive-clientid').value.trim();
-  const clientSecret = $<HTMLInputElement>('#cfg-drive-secret').value.trim();
-  if (!clientId || !clientSecret) {
+  if (!lastCfg?.oauthReady) {
     status.textContent = t('admin.drive.missing');
     return;
   }
-  status.textContent = t('admin.test.sending');
-  await api('/api/admin/config', {
-    method: 'PUT',
-    body: { driveClientId: clientId, driveClientSecret: clientSecret },
-  });
-  const redirectUri = `${location.origin}/api/drive/oauth-callback`;
-  const r = await api<{ url?: string; error?: string }>(
-    `/api/admin/drive/oauth-url?redirectUri=${encodeURIComponent(redirectUri)}`,
-  );
-  if (r.url) {
-    window.location.href = r.url;
-  } else {
-    status.textContent = t('api.fallback', { code: r.error ?? 'unknown' });
+  try {
+    const redirectUri = `${location.origin}/api/drive/oauth-callback`;
+    const r = await api<{ url?: string }>(
+      `/api/admin/drive/oauth-url?redirectUri=${encodeURIComponent(redirectUri)}`,
+    );
+    if (r.url) window.location.href = r.url;
+    else status.textContent = t('admin.config.failed');
+  } catch {
+    status.textContent = t('admin.config.failed');
   }
 }
 
 async function driveDisconnect(): Promise<void> {
-  await api('/api/admin/config', { method: 'PUT', body: { driveRefreshToken: '' } });
-  await loadDashboard();
+  try {
+    const r = await api('/api/admin/drive/oauth', { method: 'DELETE' });
+    if (!r.ok) throw new Error();
+    configCancel();
+    await loadDashboard();
+  } catch {
+    $<HTMLElement>('#drive-status').textContent = t('admin.config.failed');
+  }
 }
 
 // ---- bindings -------------------------------------------------------------

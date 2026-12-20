@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { randomBytes, createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -11,14 +10,10 @@ process.env.DATA_DIR = dir;
 process.env.RECORDINGS_DIR = path.join(dir, 'recordings');
 const file = path.join(dir, 'openroom.json');
 const email = 'admin@example.test';
-const admin = randomBytes(32).toString('hex'), host = randomBytes(32).toString('hex');
-const idOf = token => 'cookie:' + createHash('sha256').update(token).digest('hex');
-const expiresAt = Date.now() + 3600_000;
 // Existing stores have no privacy settings or download log.
-fs.writeFileSync(file, JSON.stringify({ sessions: {
-  [idOf(admin)]: { role: 'admin', email, expiresAt },
-  [idOf(host)]: { role: 'host', email: 'host@example.test', expiresAt },
-} }));
+fs.writeFileSync(file, JSON.stringify({ admin: { configured: true, email, allowedDomains: ['example.test'] } }));
+const { issueSession, revokeSession } = await import('../dist/auth.js');
+const admin = issueSession(email, 'admin'), host = issueSession('host@example.test', 'host');
 const { store } = await import('../dist/store.js');
 const { handleApi } = await import('../dist/httpApi.js');
 const server = http.createServer(async (req, res) => {
@@ -71,11 +66,12 @@ test('audit only authorized recording downloads, durable before streaming, no se
   assert.ok(Number.isSafeInteger(downloads[0].ts));
   assert.deepEqual(downloads[0], { ts: downloads[0].ts, email, recordingId: id });
   assert.deepEqual(JSON.parse(fs.readFileSync(file)).downloads, downloads);
-  fs.mkdirSync(file + '.tmp');
+  fs.renameSync(file, file + '.backup');
+  fs.mkdirSync(file);
   try {
     assert.equal((await request(route)).status, 500, 'do not serve when audit cannot commit');
     assert.equal(store.data.downloads.length, 1);
-  } finally { fs.rmdirSync(file + '.tmp'); }
+  } finally { fs.rmdirSync(file); fs.renameSync(file + '.backup', file); }
 });
 
 const meetings = await import('../dist/sessions.js');
@@ -101,7 +97,7 @@ test('retention expires closed and idle history, old names and audit but preserv
   meetings.logMeetingEvent('live', 'joined', 'Current');
   const clock = meetings.status('live');
   store.data.downloads.push({ email, recordingId: 'old', ts: old.closedAt });
-  store.prune();
+  store.retain();
   assert.equal((await analytics()).totalSessions, 4, 'default preserves old data');
   assert.equal((await retention(1)).status, 200);
   assert.equal((await analytics()).totalSessions, 2);
@@ -115,7 +111,7 @@ test('retention expires closed and idle history, old names and audit but preserv
   assert.equal(store.data.meetings.idle.joins, 1);
   assert.equal((await analytics()).totalSessions, 3);
   oldMeeting('hourly').closedAt = Date.now() - day;
-  store.prune();
+  store.retain();
   assert.equal(store.data.meetings.hourly, undefined);
 });
 
@@ -125,11 +121,12 @@ test('purge clears reports and audit atomically, retaining invites, clocks, conf
   meetings.pause('idle', null);
   const paused = meetings.status('idle').pause;
   const since = meetings.status('live').since;
-  fs.mkdirSync(file + '.tmp');
+  fs.renameSync(file, file + '.backup');
+  fs.mkdirSync(file);
   try {
     assert.equal((await purge()).status, 500);
     assert.equal((await analytics()).totalSessions, 3);
-  } finally { fs.rmdirSync(file + '.tmp'); }
+  } finally { fs.rmdirSync(file); fs.renameSync(file + '.backup', file); }
   assert.equal((await purge()).status, 200);
   assert.equal((await analytics()).totalSessions, 0);
   assert.deepEqual((await (await request('/api/admin/sessions')).json()).meetings, []);
@@ -153,7 +150,7 @@ test('no stale names after event rollover, no pre-purge minutes in new analytics
   const m = oldMeeting('rolled');
   m.events = [{ts: Date.now(), type: 'joined', displayName: 'Recent'}];
   m.uniqueNames.push('Recent');
-  store.prune();
+  store.retain();
   assert.deepEqual(store.data.meetings.rolled.uniqueNames, ['Recent']);
   store.data.meetings.live.clock.elapsed = 600_000;
   assert.equal((await request(endpoint, 'DELETE')).status, 200);
@@ -167,7 +164,7 @@ test('no stale names after event rollover, no pre-purge minutes in new analytics
 test('a long break is not permission to retain expired attendance or analytics', async () => {
   const m = oldMeeting('break');
   m.clock = { elapsed: 600_000, since: null, pause: { at: m.createdAt, until: null }, round: 1, history: [] };
-  store.prune();
+  store.retain();
   assert.ok(meetings.status('break').pause);
   assert.equal(store.data.meetings.break.joins, 0);
   assert.equal((await analytics()).totalSessions, 1);
@@ -181,7 +178,7 @@ test('an operational clock retained during deletion expires once no longer neede
   const m = oldMeeting('finished');
   m.historyCleared = true;
   m.clock = { elapsed: 600_000, since: null, pause: null, round: 2, history: [] };
-  store.prune();
+  store.retain();
   assert.equal(store.data.meetings.finished.clock, undefined);
 });
 
@@ -211,7 +208,7 @@ for (const mode of ['purge', 'expiry']) {
 test('a policy change cannot be authorized with a session revoked while reading the body', async () => {
   const { Readable } = await import('node:stream');
   const req = Readable.from((async function* () {
-    delete store.data.sessions[idOf(admin)];
+    revokeSession(admin);
     yield JSON.stringify({ retentionDays: 365 });
   })());
   Object.assign(req, { url: endpoint, method: 'PUT', headers: { cookie: `__Host-openroom=${admin}`, host: 'localhost', origin: 'http://localhost', 'x-openroom': '1' } });
