@@ -25,6 +25,9 @@ export interface RoomRecord {
   e2ee?: string; // Public key commitment only; never the room key.
   roomId: string;
   inviteCode: string;
+  inviteExpiresAt?: number; // absent on legacy rooms
+  inviteRevoked?: boolean;
+  waitingRoom?: boolean;
   hostEmail: string;
   name: string;
   createdAt: number;

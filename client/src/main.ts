@@ -67,6 +67,10 @@ class App {
   private socket!: Socket;
   private epoch = 0;
   private joining = false;
+  private cancelWait?: () => void;
+  private inviteTimer?: number;
+  private inviteRevision = 0;
+  private requests = new Map<string, string>();
   private protectedMedia?: ProtectedMedia;
   private retry?: number;
   private retryCount = 0;
@@ -159,6 +163,7 @@ class App {
     // Re-render dynamic labels (people list, controls) when the language changes.
     document.addEventListener('openroom:lang', () => {
       this.resetRoster();
+      this.renderWaiting();
       this.render();
     });
     this.bindUI();
@@ -173,7 +178,10 @@ class App {
     const email = localStorage.getItem('openroom:email');
     if (email) $<HTMLInputElement>('#host-email').value = email;
     if (params.get('tab') === 'host') this.showTab('host');
-    if (invite && sessionStorage.getItem('openroom:guest') !== invite) {
+    const roomId = params.get('room');
+    if (roomId && !invite) {
+      void this.openOwnedRoom(roomId);
+    } else if (invite && sessionStorage.getItem('openroom:guest') !== invite) {
       void this.autoJoinHost(invite);
     }
     if (invite && name && sessionStorage.getItem('openroom:guest')===invite) {
@@ -192,6 +200,7 @@ class App {
     $<HTMLButtonElement>('#tab-guest').addEventListener('click', () => this.showTab('guest'));
     $<HTMLButtonElement>('#tab-host').addEventListener('click', () => this.showTab('host'));
 
+    $('#waiting-cancel').addEventListener('click', () => this.cancelWait?.());
     $<HTMLButtonElement>('#guest-join').addEventListener('click', () => void this.guestJoin());
     $<HTMLInputElement>('#guest-code').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') void this.guestJoin();
@@ -430,6 +439,46 @@ class App {
 
   // ---- join --------------------------------------------------------------
 
+  private async openOwnedRoom(id: string): Promise<void> {
+    try {
+      const [me, { rooms }] = await Promise.all([
+        api<{ email?: string }>('/api/auth/me'),
+        api('/api/rooms'),
+      ]);
+      if (this.inviteCode || this.joining || this.socket?.connected) return;
+      const room = rooms?.find((r: { roomId: string }) => r.roomId === id);
+      if (!me.email || !room) return this.showTab('host');
+      this.hostEmail = me.email;
+      this.hostRoomId = id;
+      this.roomName = room.name;
+      this.displayName = this.hostName();
+      await this.hostJoinRoom(room.e2ee);
+    } catch { this.showJoinError(t('err.unreachable')); }
+  }
+
+  private async refreshInvite(): Promise<void> {
+    const socket = this.socket;
+    const id = this.hostRoomId;
+    const revision = ++this.inviteRevision;
+    clearTimeout(this.inviteTimer);
+    this.inviteCode = '';
+    $('#invite-bar').classList.add('hidden');
+    $('#invite-code-display').textContent = '';
+    this.renderControls();
+    try {
+      const { rooms } = await api('/api/rooms');
+      if (socket !== this.socket || !socket.connected || revision !== this.inviteRevision) return;
+      const room = rooms?.find((r: { roomId: string }) => r.roomId === id);
+      if (!room || room.inviteRevoked || room.inviteExpiresAt <= Date.now()) return;
+      this.inviteCode = room.inviteCode;
+      $('#invite-code-display').textContent = this.inviteCode;
+      $('#invite-bar').classList.remove('hidden');
+      this.renderControls();
+      if (room.inviteExpiresAt) this.inviteTimer = window.setTimeout(() => void this.refreshInvite(),
+        Math.min(2147483647, room.inviteExpiresAt - Date.now()));
+    } catch { /* Never offer a stale link when refresh fails. */ }
+  }
+
   private async guestJoin(): Promise<void> {
     if (this.joining || this.socket?.connected) return;
     const code = $<HTMLInputElement>('#guest-code').value.trim().toUpperCase();
@@ -523,10 +572,29 @@ class App {
     const socket = this.socket = io({ transports: ['websocket','polling'], reconnection:false, timeout:8000 });
     if (!retry) this.showJoinError(t('connecting'), false);
     try {
-      const ack = await socket.timeout(12500).emitWithAck('join',payload);
+      let admitted!: (response: unknown) => void;
+      const admission = new Promise<any>(resolve => { admitted = resolve; });
+      const disconnected = () => admitted({ error: 'unreachable' });
+      socket.once('admission', admitted);
+      socket.once('disconnect', disconnected);
+      let ack = await socket.timeout(12500).emitWithAck('join',payload);
+      if (epoch !== this.epoch) return;
+      if (ack?.waiting === true) {
+        this.showJoinScreen();
+        this.showJoinError('');
+        dismissToast('conn');
+        this.cancelWait = () => admitted({ error: 'cancelled' });
+        this.setWaiting(true);
+        ack = await admission;
+        this.cancelWait = undefined;
+        this.setWaiting(false);
+      }
+      socket.off('admission', admitted);
+      socket.off('disconnect', disconnected);
       if (epoch!==this.epoch) return;
       if (!ack?.ok) {
         this.leave();
+        if (ack?.error === 'cancelled') { this.showJoinError(''); $('#guest-join').focus(); return; }
         if (payload.role==='host') this.showTab('host');
         this.showJoinError(this.humanizeError(ack?.error ?? 'unexpected'));
         return;
@@ -537,6 +605,7 @@ class App {
       }
       $('#verify-key').classList.toggle('hidden', !this.protectedMedia);
       this.ticket = payload;
+      this.roomName = ack.roomName ?? this.roomName;
       this.routerCaps = ack.routerRtpCapabilities;
       this.selfId = ack.selfId;
       this.selfRole = ack.role;
@@ -551,12 +620,17 @@ class App {
       const label=$<HTMLElement>('#room-label');
       label.textContent = label.title = this.roomName;
       const host = this.selfRole==='host';
-      $('#invite-bar').classList.toggle('hidden',!host);
-      $('#invite-code-display').textContent = host ? this.inviteCode : '';
-      if (this.inviteCode) {
+      $('#invite-bar').classList.add('hidden');
+      this.requests.clear();
+      if (host) {
+        history.replaceState(null, '', '/?room=' + encodeURIComponent(this.hostRoomId));
+        void this.refreshInvite();
+        for (const req of ack.waiting ?? []) this.requests.set(req.id, req.displayName);
+      } else {
         history.replaceState(null,'','/?invite='+encodeURIComponent(this.inviteCode));
-        if (!host) sessionStorage.setItem('openroom:guest',this.inviteCode);
+        sessionStorage.setItem('openroom:guest',this.inviteCode);
       }
+      this.renderWaiting();
       this.rest.update(ack.clock,host);
       this.render();
       if (!this.rest.paused) await this.openMedia();
@@ -570,6 +644,50 @@ class App {
       if (this.ticket) this.reconnect();
       else { this.leave(); this.showJoinError(t('conn.unreachable',{msg:(err as Error).message})); }
     } finally { if (this.socket===socket) this.joining=false; }
+  }
+
+  private setWaiting(active: boolean): void {
+    $('#waiting-status').classList.toggle('hidden', !active);
+    $('#guest-form').classList.toggle('hidden', active);
+    for (const id of ['#tab-host', '#tab-guest']) $<HTMLButtonElement>(id).disabled = active;
+    if (active) $('#waiting-cancel').focus();
+  }
+
+  private renderWaiting(): void {
+    const list = $('#waiting-requests');
+    const hadFocus = list.contains(document.activeElement);
+    list.replaceChildren();
+    $('#waiting-list').classList.toggle('hidden', !this.requests.size);
+    for (const [id, name] of this.requests) {
+      const row = document.createElement('div');
+      const label = document.createElement('span');
+      label.textContent = name;
+      row.append(label);
+      for (const admit of [true, false]) {
+        const button = document.createElement('button');
+        button.className = admit ? 'tonal compact' : 'ghost compact';
+        button.textContent = t(admit ? 'waiting.admit' : 'waiting.reject');
+        button.setAttribute('aria-label', `${button.textContent}: ${name}`);
+        button.onclick = async () => {
+          const socket = this.socket;
+          if (!socket.connected) return;
+          for (const b of row.querySelectorAll('button')) b.disabled = true;
+          try {
+            const result = await socket.timeout(5000).emitWithAck('waiting:decide', { id, admit });
+            if (result.error) toast(this.humanizeError(result.error), { tone: 'warn' });
+          } catch { toast(t('err.unreachable'), { tone: 'warn' }); }
+          finally { for (const b of row.querySelectorAll('button')) b.disabled = false; }
+        };
+        row.append(button);
+      }
+      list.append(row);
+    }
+    if (hadFocus) $('#people-search').focus();
+    if (!this.requests.size) return dismissToast('admission');
+    toast(t('waiting.count', { n: String(this.requests.size) }), {
+      key: 'admission', sticky: true,
+      action: { label: t('toast.view'), run: () => this.togglePanel('people-panel', true) },
+    });
   }
 
   private async openMedia(): Promise<void> {
@@ -683,6 +801,18 @@ class App {
     this.socket.on('consumerPaused', (data: { consumerId: string }) => this.onConsumerPaused(data.consumerId, true));
     this.socket.on('consumerResumed', (data: { consumerId: string }) => this.onConsumerPaused(data.consumerId, false));
     this.socket.on('producerClosed', (data: { peerId: string; producerId: string }) => this.render());
+
+    if (this.selfRole === 'host') {
+      this.socket.on('invite:changed', () => void this.refreshInvite());
+      this.socket.on('waiting:add', ({ id, displayName }) => {
+        this.requests.set(id, displayName);
+        this.renderWaiting();
+      });
+      this.socket.on('waiting:remove', ({ id }) => {
+        this.requests.delete(id);
+        this.renderWaiting();
+      });
+    }
 
     // Raise-hand / speak permission.
     this.socket.on('hand-raised', (data: { peerId: string; displayName: string }) => {
@@ -1263,6 +1393,10 @@ class App {
   }
 
   private leave(): void {
+    this.cancelWait?.();
+    this.requests.clear();
+    this.renderWaiting();
+    clearTimeout(this.inviteTimer);
     this.ticket=undefined; this.joining=false;
     clearTimeout(this.retry); this.retry=undefined; this.retryCount=0;
     sessionStorage.removeItem('openroom:guest');

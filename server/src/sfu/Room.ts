@@ -42,6 +42,7 @@ export class Room extends EventEmitter {
   private stageBench: Peer | null = null;
 
   private closed = false;
+  private idleTimer?: NodeJS.Timeout;
   private recomputeTimer: ReturnType<typeof setTimeout> | null = null;
   private recheckTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -75,12 +76,16 @@ export class Room extends EventEmitter {
     this.activeSpeakerObserver.on('dominantspeaker', ({ producer }) =>
       this.onDominantSpeaker(producer),
     );
+    // All pending joins can fail after sharing this router's creation.
+    this.scheduleIdleClose();
   }
 
   // --- Peer lifecycle ----------------------------------------------------
 
   addPeer(peer: Peer): void {
     if (this.closed) return;
+    clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
     this.peers.set(peer.id, peer);
     // The signaling layer announces the join as a single `peerJoined`; the full
     // roster is only rebroadcast when someone's state changes.
@@ -109,12 +114,14 @@ export class Room extends EventEmitter {
     this.emit('peer:left', peer);
     this.scheduleRecompute();
 
-    if (this.peers.size === 0) {
-      const t = setTimeout(() => {
-        if (this.peers.size === 0) this.close();
-      }, 30_000);
-      t.unref?.();
-    }
+    if (this.peers.size === 0) this.scheduleIdleClose();
+  }
+
+  private scheduleIdleClose(): void {
+    this.idleTimer = setTimeout(() => {
+      if (this.peers.size === 0) this.close();
+    }, 30_000);
+    this.idleTimer.unref();
   }
 
   // --- Transports --------------------------------------------------------
@@ -521,6 +528,7 @@ export class Room extends EventEmitter {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    clearTimeout(this.idleTimer);
     if (this.recomputeTimer) clearTimeout(this.recomputeTimer);
     if (this.recheckTimer) clearTimeout(this.recheckTimer);
     for (const peer of this.peers.values()) peer.close();
