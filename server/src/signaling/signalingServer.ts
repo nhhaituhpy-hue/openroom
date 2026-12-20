@@ -212,6 +212,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           iceCandidates: transport.iceCandidates,
           dtlsParameters: transport.dtlsParameters,
           sctpParameters: transport.sctpParameters,
+          iceServers: config.iceServers,
+          iceTransportPolicy: config.iceTransportPolicy,
         });
       } catch (err) {
         ackErr(ack, (err as Error).message);

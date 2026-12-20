@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { logger } from './logger.js';
 import { store } from './store.js';
+import { sendSmtpEmail } from './smtp.js';
 import type { Session } from './store.js';
 
 // --- OTP -------------------------------------------------------------------
@@ -24,7 +25,7 @@ export function generateRoomId(): string {
   return crypto.randomBytes(8).toString('hex');
 }
 
-// --- Email (Resend) ---------------------------------------------------------
+// --- Email (own SMTP, or Resend as fallback) ---------------------------------------------------------
 
 interface SendResult {
   ok: boolean;
@@ -32,9 +33,12 @@ interface SendResult {
 }
 
 export async function sendEmail(to: string[], subject: string, html: string): Promise<SendResult> {
-  const apiKey = config.resendApiKey || store.data.admin.resendApiKey;
-  if (!apiKey) return { ok: false, error: 'resend-not-configured' };
   const from = store.data.admin.fromEmail || config.fromEmail;
+  // Self-hosted SMTP wins over Resend so OTP/invite mail need not leave
+  // infrastructure the operator controls.
+  if (config.smtpHost) return sendSmtpEmail(to, subject, html, from);
+  const apiKey = config.resendApiKey || store.data.admin.resendApiKey;
+  if (!apiKey) return { ok: false, error: 'email-not-configured' };
   try {
     const resp = await fetch('https://api.resend.com/emails', {
       method: 'POST',
