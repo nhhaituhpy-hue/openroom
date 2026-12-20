@@ -8,6 +8,8 @@ import { config } from '../config.js';
 import { logger } from '../logger.js';
 import { store } from '../store.js';
 import { validateSession } from '../auth.js';
+import { oidcSettings } from '../oidc.js';
+import { browserSession } from '../oidcSession.js';
 import { logMeetingEvent, touchMeetingPeak, status, pause, resume, stop } from '../sessions.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
@@ -94,6 +96,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     };
 
     let peerToken = '';
+    const hostSession = (token: string) => token ? validateSession(token)
+      : browserSession(socket.handshake.headers, oidcSettings()?.origin, true);
     let joining = false;
     const onBreak = () => !!(roomId && store.data.meetings[roomId]?.clock?.pause);
     socket.on('join', async (data: any, ack: Ack) => {
@@ -110,7 +114,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         let email = '';
 
         if (role === 'host') {
-          const session = validateSession(data?.token);
+          const session = hostSession(data?.token);
           if (!session) return ackErr(ack, 'unauthorized');
           const rawRoomId = String(data?.roomId ?? '').trim();
           if (!ROOM_ID_RE.test(rawRoomId)) return ackErr(ack, 'invalid-room-id');
@@ -118,7 +122,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           if (!rec) return ackErr(ack, 'room-not-found');
           if (session.role !== 'admin' && rec.hostEmail !== session.email)
             return ackErr(ack, 'forbidden');
-          peerToken = data.token;
+          peerToken = data.token || '';
           targetRoomId = rawRoomId;
           email = session.email;
         } else {
@@ -177,7 +181,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
     for (const action of ['pause','resume'] as const) {
       socket.on(`meeting:${action}`, (data: any, ack: Ack) => {
-        if (!roomId || peer?.role !== 'host' || !validateSession(peerToken)) return ackErr(ack,'forbidden');
+        if (!roomId || peer?.role !== 'host' || !hostSession(peerToken)) return ackErr(ack,'forbidden');
         const room = sfu.getRoom(roomId);
         if (!room || room.getPeer(peer.id) !== peer) return ackErr(ack,'not-joined');
         try {

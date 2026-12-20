@@ -1,11 +1,14 @@
 // Tiny fetch helper for the OpenRoom REST API (same origin in production).
+export function sessionHeaders(token?: string): Record<string, string> {
+  return token ? { authorization: `Bearer ${token}` } : { 'x-openroom-session': '1' };
+}
+
 export async function api<T = any>(
   path: string,
   opts: { method?: string; body?: unknown; token?: string } = {},
 ): Promise<T> {
-  const headers: Record<string, string> = {};
+  const headers = sessionHeaders(opts.token);
   if (opts.body !== undefined) headers['content-type'] = 'application/json';
-  if (opts.token) headers.authorization = `Bearer ${opts.token}`;
   const resp = await fetch(path, {
     method: opts.method || 'GET',
     headers,
@@ -13,4 +16,14 @@ export async function api<T = any>(
   });
   const data = await resp.json().catch(() => ({}));
   return data as T;
+}
+
+/** Prefer a verified browser session over any stale OTP credentials. */
+export async function browserIdentity(): Promise<{ role: string; email: string } | undefined> {
+  const me = await api('/api/auth/me').catch(() => null);
+  if (!me?.email) return;
+  localStorage.removeItem('openroom:admin-token');
+  localStorage.removeItem('openroom:host-token');
+  localStorage.removeItem('openroom:host-email');
+  return me;
 }

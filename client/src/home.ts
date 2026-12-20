@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api, browserIdentity } from './api';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import './style.css';
@@ -27,8 +27,8 @@ interface Room {
 
 type Status = 'paused' | 'live' | 'upcoming' | 'past';
 
-const token = localStorage.getItem(TOKEN_KEY) ?? '';
-const email = localStorage.getItem(EMAIL_KEY) ?? '';
+let token = '';
+let email = '';
 
 let allRooms: Room[] = [];
 let query = '';
@@ -395,22 +395,17 @@ function bind(): void {
   });
 }
 
-async function revealAdminLink(): Promise<void> {
-  try {
-    const me = await api<{ role?: string }>('/api/auth/me', { token });
-    if (me.role === 'admin') $('#admin-link').classList.remove('hidden');
-  } catch {
-    /* non-admin / offline — leave hidden */
-  }
-}
-
-if (!token || !email) {
-  location.replace('/?tab=host');
-} else {
+async function init(): Promise<void> {
+  const browser = await browserIdentity();
+  token = browser ? '' : localStorage.getItem(TOKEN_KEY) ?? '';
+  email = browser?.email ?? localStorage.getItem(EMAIL_KEY) ?? '';
+  if ((!browser && !token) || !email) return location.replace('/?tab=host');
   initI18n();
   document.addEventListener('openroom:lang', () => render());
   bind();
   render();
   void loadRooms();
-  void revealAdminLink();
+  const me = browser ?? await api('/api/auth/me', { token }).catch(() => null);
+  if (me?.role === 'admin') $('#admin-link').classList.remove('hidden');
 }
+void init();

@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api, browserIdentity, sessionHeaders } from './api';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import './style.css';
@@ -86,9 +86,15 @@ async function init(): Promise<void> {
   document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', wizardBack));
   updateWizard();
   try {
-    const status = await api<{ configured?: boolean }>('/api/admin/status');
+    const status = await api<{ configured?: boolean; oidc?: boolean }>('/api/admin/status');
+    if (status.oidc) $('#oidc-login').classList.remove('hidden');
     if (!status.configured) return show('setup-view');
     show('login-view');
+    const browser = status.oidc && await browserIdentity();
+    if (browser) {
+      adminToken = '';
+      if (browser.role === 'admin') return await loadDashboard();
+    }
     if (adminToken) {
       const me = await api<{ role?: string }>('/api/auth/me', { token: adminToken });
       if (me.role === 'admin') return await loadDashboard();
@@ -323,7 +329,7 @@ function renderRecordings(recordings: any[]): void {
 
 async function downloadRecording(id: string): Promise<void> {
   try {
-    const resp = await fetch(`/api/recordings/${id}`, { headers: { authorization: `Bearer ${adminToken}` } });
+    const resp = await fetch(`/api/recordings/${id}`, { headers: sessionHeaders(adminToken) });
     const blob = await resp.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -498,7 +504,8 @@ $<HTMLButtonElement>('#config-cancel').addEventListener('click', configCancel);
 $<HTMLButtonElement>('#test-email').addEventListener('click', () => void testEmail());
 $<HTMLButtonElement>('#drive-connect').addEventListener('click', () => void driveConnect());
 $<HTMLButtonElement>('#drive-disconnect').addEventListener('click', () => void driveDisconnect());
-$<HTMLButtonElement>('#dash-logout').addEventListener('click', () => {
+$<HTMLButtonElement>('#dash-logout').addEventListener('click', async () => {
+  await api('/api/auth/logout', { method: 'POST', token: adminToken });
   adminToken = '';
   localStorage.removeItem('openroom:admin-token');
   show('login-view');

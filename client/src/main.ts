@@ -1,6 +1,6 @@
 import { Device } from 'mediasoup-client';
 import { io, type Socket } from 'socket.io-client';
-import { api } from './api';
+import { api, browserIdentity, sessionHeaders } from './api';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import { toast, dismissToast, clearToasts } from './toast';
@@ -175,12 +175,24 @@ class App {
     const email = localStorage.getItem('openroom:email');
     if (email) $<HTMLInputElement>('#host-email').value = email;
     if (params.get('tab') === 'host') this.showTab('host');
-    const hostToken = localStorage.getItem('openroom:host-token');
-    const hostEmail = localStorage.getItem('openroom:host-email');
-    if (hostToken && hostEmail) {
-      this.hostToken = hostToken;
-      this.hostEmail = hostEmail;
-      if (invite && sessionStorage.getItem('openroom:guest')!==invite) void this.autoJoinHost(invite);
+    if (params.get('oidc') === 'failed') {
+      this.showJoinError(t('oidc.failed'));
+      $('#join-error').dataset.i18n = 'oidc.failed';
+    }
+    void api('/api/admin/status').then(status => {
+      if (status.oidc) $('#oidc-login').classList.remove('hidden');
+    }).catch(() => {});
+    if (invite && sessionStorage.getItem('openroom:guest') !== invite) {
+      void browserIdentity().then(browser => {
+        if (this.joining || this.socket || this.inviteCode) return;
+        const token = localStorage.getItem('openroom:host-token');
+        const email = browser?.email ?? localStorage.getItem('openroom:host-email');
+        if (email && (browser || token)) {
+          this.hostToken = browser ? '' : token!;
+          this.hostEmail = email;
+          void this.autoJoinHost(invite);
+        }
+      });
     }
     if (invite && name && sessionStorage.getItem('openroom:guest')===invite) {
       void this.guestJoin();
@@ -600,6 +612,7 @@ class App {
 
   private showJoinError(msg: string, isError = true): void {
     const el = $<HTMLDivElement>('#join-error');
+    delete el.dataset.i18n;
     el.textContent = msg;
     el.classList.toggle('hidden', !msg);
     el.classList.toggle('error', isError);
@@ -1142,7 +1155,7 @@ class App {
         const timer=window.setTimeout(()=>controller.abort(),60000);
         try {
           const resp=await fetch(`/api/recordings?room=${encodeURIComponent(run.room)}&filename=${name}`,{
-            method:'POST',headers:{authorization:`Bearer ${run.token}`},body:blob,signal:controller.signal});
+            method:'POST',headers:sessionHeaders(run.token),body:blob,signal:controller.signal});
           const result=await resp.json();
           if (!resp.ok || !result.ok || result.size!==size) throw new Error('unconfirmed');
         } catch {
