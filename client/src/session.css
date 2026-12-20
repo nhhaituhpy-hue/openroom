@@ -75,3 +75,10 @@ dialog::backdrop {overflow:hidden;overscroll-behavior:contain;}
 #break-preview {display:block; margin-top:6px;color:var(--accent-ink);font-size:13px;font-weight:600;}
 #break-dialog input:focus-visible {box-shadow:none;}
 #break-dialog button:disabled {cursor:wait;}
+/* A protected room never displays its key in the meeting chrome. */
+#schedule-dialog .secure-option {display:flex; align-items:center; gap:10px; min-height:44px; cursor:pointer;}
+#schedule-dialog #sched-e2ee {width:20px; height:20px; min-height:0; margin:0; accent-color:var(--accent);}
+#sched-key, #compare-code {font-family:var(--font-mono); user-select:all;}
+#compare-code {color:var(--accent-ink); background:var(--accent-soft); padding:12px; border-radius:var(--r-md); text-align:center; font-size:clamp(16px,4vw,22px);}
+#verify-key {padding:0 9px; font-size:12px; min-height:44px;}
+@media(max-width:520px) { .topbar:has(#verify-key:not(.hidden)) .brand { display:none; } }

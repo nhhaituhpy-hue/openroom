@@ -125,6 +125,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
         const role: PeerRole = data?.role === 'host' ? 'host' : 'guest';
         let targetRoomId: string | null = null;
+        let e2ee: string | undefined;
         let email = '';
 
         if (role === 'host') {
@@ -136,15 +137,19 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           if (!rec) return ackErr(ack, 'room-not-found');
           if (session.role !== 'admin' && rec.hostEmail !== session.email)
             return ackErr(ack, 'forbidden');
+          e2ee = rec.e2ee;
           targetRoomId = rawRoomId;
           email = session.email;
         } else {
           const inviteCode = String(data?.inviteCode ?? '').trim().toUpperCase();
           const rec = store.data.rooms[inviteCode];
           if (!rec) return ackErr(ack, 'invalid-invite');
+          e2ee = rec.e2ee;
           targetRoomId = rec.roomId;
         }
 
+        // A mode check, not proof of possession: the commitment is public.
+        if (data?.e2ee !== e2ee) return ackErr(ack, 'e2ee-required');
         const room = await sfu.getOrCreateRoom(targetRoomId!);
         if (!socket.connected || !store.data.meetings[targetRoomId!] || store.data.meetings[targetRoomId!].closedAt) {
           if (!room.peerCount) room.close();
@@ -171,6 +176,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
         ack?.({
           ok: true,
+          e2ee,
           selfId: peer.id,
           role,
           canSpeak: peer.canSpeak,
