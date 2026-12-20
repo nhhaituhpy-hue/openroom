@@ -14,6 +14,9 @@ const esc = (s: string): string =>
 interface Room {
   roomId: string;
   inviteCode: string;
+  inviteExpiresAt?: number;
+  inviteRevoked?: boolean;
+  waitingRoom?: boolean;
   hostEmail: string;
   name: string;
   createdAt: number;
@@ -32,6 +35,7 @@ let email = '';
 let allRooms: Room[] = [];
 let query = '';
 let loaded = false;
+let expiryTimer: number | undefined;
 let pendingDelete: Room | null = null;
 
 const locale = (): string => (lang() === 'vi' ? 'vi-VN' : 'en-US');
@@ -104,6 +108,9 @@ function agendaItem(r: Room, status: Status): string {
   const joinLabel = status==='paused' ? t('break.enter') : status === 'past' ? t('home.open') : t('home.join');
   const joinIcon = status === 'past' ? 'video' : 'log-in';
   const name = esc(r.name);
+  const active = !r.inviteRevoked && (!r.inviteExpiresAt || r.inviteExpiresAt > Date.now());
+  const expiration = r.inviteExpiresAt
+    ? t('access.until', { date: new Date(r.inviteExpiresAt).toLocaleString(locale()) }) : t('access.legacy');
   return `
     <article class="agenda-item is-${status}">
       ${dateStamp(r.scheduledAt ?? r.createdAt)}
@@ -116,13 +123,16 @@ function agendaItem(r: Room, status: Status): string {
         </div>
         <div class="room-meta">
           <span class="ico">${icon(r.scheduledAt ? 'clock' : 'video', 14)}${esc(when)}</span>
-          <span class="code-chip" title="${t('home.code')}">${esc(r.inviteCode)}</span>
+          <span class="code-chip" title="${t('home.code')}">${active ? esc(r.inviteCode) : t('access.closed')}</span>
+          ${active ? `<span>${expiration}</span>` : ''}
+          ${r.waitingRoom ? `<span>${t('waiting.title')}</span>` : ''}
         </div>
         ${r.description ? `<p class="room-desc">${esc(r.description)}</p>` : ''}
       </div>
       <div class="room-actions">
-        <button class="${joinClass} compact" data-join="${esc(r.inviteCode)}">${icon(joinIcon, 16)}<span>${joinLabel}</span></button>
-        <button class="ghost icon-only" data-copy="${esc(r.inviteCode)}" title="${t('home.copy')}" aria-label="${t('home.copy')}: ${name}">${icon('copy', 18)}</button>
+        <button class="${joinClass} compact" data-join="${esc(r.roomId)}">${icon(joinIcon, 16)}<span>${joinLabel}</span></button>
+        <button class="ghost icon-only" data-access="${esc(r.roomId)}" title="${t('access.title')}" aria-label="${t('access.title')}: ${name}">${icon('settings', 18)}</button>
+        <button class="ghost icon-only" ${active ? '' : 'disabled'} data-copy="${esc(r.inviteCode)}" title="${t('home.copy')}" aria-label="${t('home.copy')}: ${name}">${icon('copy', 18)}</button>
         <button class="ghost icon-only quiet-danger" data-del="${esc(r.roomId)}" title="${t('home.delete')}" aria-label="${t('home.delete')}: ${name}">${icon('trash-2', 18)}</button>
       </div>
     </article>`;
@@ -196,11 +206,17 @@ function render(): void {
          </div>`;
   }
 
+  clearTimeout(expiryTimer);
+  let next = Infinity;
+  for (const r of list) {
+    if (!r.inviteRevoked && r.inviteExpiresAt && r.inviteExpiresAt > now) next = Math.min(next, r.inviteExpiresAt);
+  }
+  if (Number.isFinite(next)) expiryTimer = window.setTimeout(render, Math.min(2147483647, next - now));
   container.innerHTML = html;
 
   container.querySelectorAll<HTMLButtonElement>('[data-join]').forEach((b) =>
     b.addEventListener('click', () => {
-      location.href = `/?invite=${b.dataset.join}`;
+      location.href = `/?room=${b.dataset.join}`;
     }),
   );
   container.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((b) =>
@@ -214,6 +230,9 @@ function render(): void {
         b.title = t('home.copy');
       }, 1400);
     }),
+  );
+  container.querySelectorAll<HTMLButtonElement>('[data-access]').forEach(b =>
+    b.addEventListener('click', () => openAccess(allRooms.find(r => r.roomId === b.dataset.access)!)),
   );
   container.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) =>
     b.addEventListener('click', () => askDelete(b.dataset.del ?? '')),
@@ -250,7 +269,53 @@ async function loadRooms(): Promise<void> {
   }
 }
 
-async function createRoom(opts: { name?: string; scheduledAt?: number; description?: string; e2ee?: string }): Promise<string | null> {
+function openAccess(room: Room): void {
+  const dialog = $<HTMLDialogElement>('#access-dialog');
+  const end = $<HTMLInputElement>('#access-end');
+  const waiting = $<HTMLInputElement>('#access-wait');
+  const cancel = $<HTMLButtonElement>('#access-cancel');
+  const revoke = $<HTMLButtonElement>('#access-revoke');
+  const rotate = $<HTMLButtonElement>('#access-rotate');
+  const status = $('#access-status');
+  const date = new Date(Math.max(Date.now(), room.scheduledAt ?? 0) + 7 * 86400000);
+  end.value = `${localDate(date)}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  waiting.checked = !!room.waitingRoom;
+  $('#access-name').textContent = room.name;
+  status.textContent = '';
+  cancel.disabled = rotate.disabled = false;
+  revoke.disabled = !!room.inviteRevoked;
+  dialog.oncancel = event => { if (cancel.disabled) event.preventDefault(); };
+  cancel.onclick = () => dialog.close();
+  revoke.onclick = () => void change('revoke');
+  rotate.onclick = () => void change('rotate');
+  dialog.showModal();
+
+  async function change(action: 'revoke' | 'rotate') {
+    if (cancel.disabled) return;
+    const inviteExpiresAt = new Date(end.value).getTime();
+    if (action === 'rotate' && !(inviteExpiresAt > Date.now())) {
+      status.textContent = t('break.invalid');
+      end.focus();
+      return;
+    }
+    cancel.disabled = rotate.disabled = revoke.disabled = true;
+    status.textContent = '';
+    try {
+      const result = await api(`/api/rooms/${room.roomId}/access`, { method: 'POST',
+        body: { action, inviteCode: room.inviteCode, inviteExpiresAt, waitingRoom: waiting.checked } });
+      if (!result.ok) throw new Error();
+      dialog.close();
+      await loadRooms();
+      (document.querySelector<HTMLButtonElement>(`[data-access="${room.roomId}"]`) ?? $('#new-meeting')).focus();
+    } catch {
+      status.textContent = t('access.failed');
+      cancel.disabled = false;
+      cancel.focus();
+    }
+  }
+}
+
+async function createRoom(opts: { waitingRoom?: boolean; name?: string; scheduledAt?: number; description?: string; e2ee?: string }): Promise<string | null> {
   try {
     const r = await api<{ inviteCode?: string; e2ee?: string; error?: string }>('/api/rooms', { method: 'POST', body: opts });
     if (r.e2ee !== opts.e2ee || r.error || !r.inviteCode) throw new Error(r.error ?? 'unknown');
@@ -342,6 +407,7 @@ function openSchedule(): void {
   $<HTMLInputElement>('#sched-time').value = `${String(next.getHours()).padStart(2, '0')}:00`;
   $<HTMLInputElement>('#sched-name').value = '';
   $<HTMLTextAreaElement>('#sched-desc').value = '';
+  $<HTMLInputElement>('#sched-wait').checked = false;
   $('#sched-status').textContent = '';
   $<HTMLButtonElement>('#sched-submit').disabled = false;
   $<HTMLDialogElement>('#schedule-dialog').showModal();
@@ -372,12 +438,13 @@ async function scheduleMeeting(): Promise<void> {
   protect.disabled = true;
   status.textContent = t('home.schedule.creating');
   const desc = $<HTMLTextAreaElement>('#sched-desc').value.trim();
+  const waitingRoom = $<HTMLInputElement>('#sched-wait').checked;
   let e2ee: string | undefined;
   if (protect.checked) {
     try { e2ee = (await roomKey(secret.value)).check; }
     catch { protect.disabled = submit.disabled = false; status.textContent = t('secure.failed'); return; }
   }
-  const code = await createRoom({ name, scheduledAt: dt.getTime(), description: desc, e2ee });
+  const code = await createRoom({ name, scheduledAt: dt.getTime(), description: desc, waitingRoom, e2ee });
   protect.disabled = false;
   if (code) {
     $<HTMLDialogElement>('#schedule-dialog').close();

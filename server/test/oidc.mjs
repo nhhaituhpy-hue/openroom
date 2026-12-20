@@ -207,7 +207,7 @@ test('host signaling resolves cookie only on the configured origin and rechecks 
   const handshake = h => new Promise(resolve => io.engine.middlewares[0]({ method: 'GET', headers: h }, {}, resolve));
   assert.ok(await handshake({ ...headers, origin: issuer }));
   assert.equal(await handshake(headers), undefined);
-  socket.request = { headers };
+  socket.request = { headers, socket: { remoteAddress: '127.0.0.1' } };
   socket.use = () => {};
   io.of('/').listeners('connection')[0](socket);
   const joinHost = () => new Promise(resolve => socket.emit('join', { role: 'host', displayName: 'Teacher', roomId: 'fixture' }, resolve));

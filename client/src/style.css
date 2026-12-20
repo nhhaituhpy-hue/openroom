@@ -1150,8 +1150,27 @@ textarea {
   white-space: nowrap;
 }
 
+dialog .access-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+dialog .access-check input[type="checkbox"] {
+  width: 20px;
+  min-height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+#access-dialog .note { margin: 10px 0 18px; }
+#access-name { overflow-wrap: anywhere; }
+#access-dialog .dialog-actions { flex-wrap: wrap; }
+
 .room-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -1951,6 +1970,25 @@ dialog h2 {
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
+
+#waiting-list {
+  padding: 14px;
+  max-height: 40%;
+  overflow: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+#waiting-requests > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  font-size: 14px;
+}
+
+#waiting-requests span { flex: 1; overflow-wrap: anywhere; }
+#waiting-requests button { min-height: 44px; }
+#waiting-status p { margin-bottom: 16px; }
 
 .panel-header {
   flex: none;

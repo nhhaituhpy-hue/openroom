@@ -101,6 +101,10 @@
             </div>
           </div>
 
+          <div id="waiting-status" class="hidden" role="status">
+            <p data-i18n="waiting.hint"></p>
+            <button id="waiting-cancel" class="ghost block" data-i18n="home.cancel"></button>
+          </div>
           <div id="join-error" class="error hidden" role="status"></div>
         </div>
       </div>
@@ -202,6 +206,10 @@
 
       <aside id="people-panel" class="side-panel hidden">
         <div class="panel-header"><span data-i18n="panel.people"></span><button class="ghost icon-only" data-close-panel data-icon="x" data-i18n-title="panel.close"></button></div>
+        <section id="waiting-list" class="hidden" aria-labelledby="waiting-header">
+          <strong id="waiting-header" data-i18n="waiting.title"></strong>
+          <div id="waiting-requests"></div>
+        </section>
         <label class="roster-search">
           <span class="ico" data-icon="search"></span>
           <input id="people-search" type="search" data-i18n-placeholder="people.search.ph" autocomplete="off" spellcheck="false" />

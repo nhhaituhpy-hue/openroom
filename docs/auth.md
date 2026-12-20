@@ -16,6 +16,8 @@ For an internet deployment, configure a verified sender and your SMTP server. Re
 
 A host may approve an existing hand or grant permission from the list. Approval never opens a microphone or camera. The guest chooses which device to start. Revocation closes guest producers. A new guest connection requires a new grant. A room invite is not proof of identity; share it as a private access link.
 
+See [Guest access · Quyền tham gia](invites.md) for expiry, revocation, rate limits and the optional waiting room. Admission is separate from permission to speak.
+
 ## Optional organization sign-in (OIDC)
 
 Finish private setup first. OTP and guest access stay available; this is **not** an SSO-only policy. Use one trusted tenant that controls verified, non-recycled email addresses and group membership. OpenRoom still identifies room owners by normalized email, not by the provider subject.
@@ -34,7 +36,7 @@ OIDC_HOST_GROUP=room-hosts
 
 3. Use **Sign in with your organization** on the Host tab or `/admin`. Only the configured admin email **and** exact admin group grant admin access. Other users require both an allowed domain and exact host group. Groups are case-sensitive and must be distinct. A host group never grants the admin address access. Failed login returns to the Host tab; check provider settings and system time, or use OTP.
 
-The start endpoint `/api/auth/oidc/start` binds a five-minute, single-use transaction to the browser. The callback exchanges only the authorization code server-side and redirects to `/admin` or `/home`. Disable query logging at every upstream proxy and rate-limit these routes. Serve UI, API and WebSocket on the same HTTPS origin; preserve Origin and Fetch Metadata headers. OTP and OIDC share the `__Host-openroom` cookie, session store and logout controls. Organization sessions last at most one hour (or `SESSION_TTL_HOURS` if shorter), including across server restarts. Signing out of all devices revokes both kinds of login for this email and disconnects their host sockets, not the provider session. Group changes apply at next login. Unset `OIDC_ENABLED` and restart to disable new organization logins; revoke existing sessions separately. No store migration.
+The start endpoint `/api/auth/oidc/start` binds a five-minute, single-use transaction to the browser. The callback exchanges only the authorization code server-side and redirects to `/admin` or `/home`. Disable query logging at every upstream proxy and rate-limit these routes. Serve UI, API and WebSocket on the same HTTPS origin; preserve Origin and Fetch Metadata headers. OTP and OIDC share the `__Host-openroom` cookie, session store and logout controls. Organization sessions last at most one hour (or `SESSION_TTL_HOURS` if shorter); a server restart invalidates all sessions. Signing out of all devices revokes both kinds of login for this email and disconnects their host sockets, not the provider session. Group changes apply at next login. Unset `OIDC_ENABLED` and restart to disable new organization logins. No store migration.
 
 ### Đăng nhập qua tổ chức (OIDC)
 
@@ -42,7 +44,7 @@ Hoàn tất thiết lập riêng tại `/admin` trước. OTP và khách dùng m
 
 Cấu hình các biến trên và cấp riêng `OIDC_CLIENT_SECRET` qua môi trường máy chủ, sau đó tạo lại máy chủ. Chọn **Đăng nhập qua tổ chức** ở thẻ Host hoặc `/admin`. Quản trị viên phải khớp cả email quản trị và nhóm quản trị. Người khác phải thuộc nhóm host và dùng tên miền được phép. Tên nhóm phân biệt hoa thường. Nếu gặp lỗi, kiểm tra cấu hình, đồng hồ máy chủ hoặc dùng OTP.
 
-Dùng cùng nguồn HTTPS cho web, API và WebSocket. Tắt ghi chuỗi truy vấn và giới hạn tần suất tại proxy. OTP và OIDC dùng chung cookie `__Host-openroom` và cơ chế thu hồi phiên. Phiên OIDC có hiệu lực tối đa một giờ (hoặc ngắn hơn theo `SESSION_TTL_HOURS`), kể cả khi khởi động lại. Đăng xuất khỏi mọi thiết bị thu hồi cả hai loại phiên của cùng email và ngắt kết nối chủ phòng, nhưng không đăng xuất ở nhà cung cấp. Thay đổi nhóm có hiệu lực khi đăng nhập lại. Bỏ `OIDC_ENABLED` rồi khởi động lại để tắt đăng nhập mới; thu hồi riêng các phiên hiện có.
+Dùng cùng nguồn HTTPS cho web, API và WebSocket. Tắt ghi chuỗi truy vấn và giới hạn tần suất tại proxy. OTP và OIDC dùng chung cookie `__Host-openroom` và cơ chế thu hồi phiên. Phiên OIDC có hiệu lực tối đa một giờ (hoặc ngắn hơn theo `SESSION_TTL_HOURS`); khởi động lại máy chủ sẽ vô hiệu hóa mọi phiên. Đăng xuất khỏi mọi thiết bị thu hồi cả hai loại phiên của cùng email và ngắt kết nối chủ phòng, nhưng không đăng xuất ở nhà cung cấp. Thay đổi nhóm có hiệu lực khi đăng nhập lại. Bỏ `OIDC_ENABLED` rồi khởi động lại để tắt đăng nhập mới.
 
 ## Credentials and storage
 
@@ -85,6 +87,7 @@ Khi nâng cấp, sao lưu dữ liệu, cập nhật cả máy chủ và giao di�
 | `POST /api/rooms` | Cookie | Create a room → invite code |
 | `GET /api/rooms` | Cookie | List my rooms (admin: all) |
 | `DELETE /api/rooms/:id` | Cookie | Close a room (owner or admin) |
+| `POST /api/rooms/:id/access` | Cookie | Revoke or replace the current invite (owner or admin) |
 | `GET /api/invites/:code` | — | Validate an invite code |
 
 ## socket.io signaling additions
