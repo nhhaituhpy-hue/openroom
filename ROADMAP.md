@@ -23,9 +23,9 @@ These are priorities, not deadlines or guarantees. The criteria below describe e
 - **Goal:** preview the camera, microphone level and connection state locally. Provide recovery guidance for missing devices and denied permissions.
 - **Check:** deny access, disconnect a device, retry and cancel. Verify that cancel releases capture and no media reaches the class until the participant has permission and starts sharing. Exercise keyboard controls and a narrow phone screen.
 
-### Planned · Restricted school networks
+### Configurable, not yet field-tested · Restricted school networks
 
-- **Goal:** show operators how to configure TURN with short-lived credentials.
+- **Goal:** optional self-hosted TURN (coturn profile) with short-lived credentials can be configured today; it has not yet been tested on public NAT or real school networks.
 - **Check:** compare direct media with a relay-only path on two networks. Confirm the selected candidate type and decoded audio and video at both endpoints. Publish the tested setup, failure cases and bandwidth implications without credentials.
 
 ### Planned · Recording recovery
@@ -57,7 +57,7 @@ Các mục dưới đây là kế hoạch, không phải tính năng đã phát 
 | --- | --- | --- |
 | Đang xử lý · [#2](https://github.com/nhhaituhpy-hue/openroom/issues/2) | Giữ tiếng ổn định khi nhiều người nói | Giảm số trình duyệt trên mỗi máy, đối chiếu với mic và thiết bị nghe thật. So sánh một người, ba người và nhiều người nói chồng nhau. Công bố kết quả trước và sau theo từng nguồn tiếng, tách khoảng mất tiếng, số lần đổi nguồn, mất gói và tải CPU. Bổ sung kiểm thử để lỗi không tái diễn. |
 | Tiếp theo | Kiểm tra mic, camera và kết nối trước giờ học | Thử từ chối quyền, rút thiết bị, thử lại và hủy trên điện thoại và bằng bàn phím. Hủy phải giải phóng thiết bị. Lớp chỉ nhận hình, tiếng khi người học đã có quyền và chủ động bật. |
-| Dự kiến | Kết nối từ mạng trường học | Thử TURN với thông tin xác thực ngắn hạn, so sánh đường trực tiếp và đường chuyển tiếp. Xác nhận cả hai đầu nhận được tiếng và hình; công bố cấu hình an toàn, lỗi thường gặp và nhu cầu băng thông. |
+| Đã cấu hình được, chưa thử thực tế | Kết nối từ mạng trường học | TURN tự quản (coturn) với thông tin xác thực ngắn hạn đã cấu hình được, chưa thử trên NAT công cộng hay mạng trường thật. Thử TURN, so sánh đường trực tiếp và đường chuyển tiếp. Xác nhận cả hai đầu nhận được tiếng và hình; công bố cấu hình an toàn, lỗi thường gặp và nhu cầu băng thông. |
 | Dự kiến | Khôi phục bản ghi bị gián đoạn | Mô phỏng mất mạng, mất phản hồi sau khi lưu, đầy đĩa và mở lại trình duyệt. Chỉ gửi lại phần còn thiếu, không tạo bản trùng và kiểm tra phát lại đúng thứ tự. |
 
 ### Bạn có thể bắt đầu từ đâu?
