@@ -39,6 +39,24 @@ const putDrive = async body => call(route, { driveRevision: (await cfg()).driveR
 const drive = await import('../dist/driveVault.js');
 const folderRoute = 'admin/drive/folder';
 const mimeType = 'application/vnd.google-apps.folder';
+function quotedName(q) {
+  const marker = "name = '";
+  const start = q.indexOf(marker);
+  if (start < 0) return undefined;
+  let name = '';
+  for (let i = start + marker.length; i < q.length; i++) {
+    if (q[i] === "'") return name;
+    if (q[i] === '\\' && ++i === q.length) return undefined;
+    name += q[i];
+  }
+  return undefined;
+}
+
+test('folder fixture decodes escaped literals and rejects a missing closing quote in linear work', {timeout:2000},()=>{
+  assert.equal(quotedName("name = 'O\\'Brien' and trashed = false"),"O'Brien");
+  assert.equal(quotedName("name = '"+'\\a'.repeat(35000)),undefined);
+});
+
 function google(t) {
   const token=crypto.randomUUID(), folders=[], uploads=[], creates=[];
   const item = (id,name,parent='root') => ({ id,name,mimeType,parents:[parent],trashed:false,capabilities:{canAddChildren:true} });
@@ -65,7 +83,7 @@ function google(t) {
       if(state.listError)return Response.json({error:token},{status:403});
       const q=u.searchParams.get('q')??'';
       const parent=q.match(/'([\w-]+)' in parents/)?.[1];
-      const name=q.match(/name = '((?:\\.|[^'])*)'/)?.[1]?.replace(/\\(.)/g,'$1');
+      const name=quotedName(q);
       const files=folders.filter(f=>(!parent||f.parents.includes(parent)) && (!name||f.name===name) && !f.trashed);
       return Response.json({files});
     }
