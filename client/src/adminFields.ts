@@ -27,3 +27,10 @@ export function allowedDomain(value: string): boolean {
   // Preserve the existing all-hosts and subdomain policies.
   return value === '*' || domain(value.startsWith('*.') ? value.slice(2) : value);
 }
+
+export function strongPassword(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 256 || /[\x00-\x1f\x7f]/.test(value)) return false;
+  const length = Array.from(value).length;
+  return length >= 15 && length <= 128 && value.trim().length >= 15 && new Set(value).size >= 6 &&
+    !/^(password|qwerty|123456|openroom|letmein)[\d!@#$%._-]*$/i.test(value);
+}

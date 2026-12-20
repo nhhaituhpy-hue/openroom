@@ -20,7 +20,7 @@ node loadtest/session-flow.mjs
   trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true; rm -rf -- "$scratch"' EXIT
   curl -fsS --retry 12 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/health
   kill -0 "$pid"
-  curl -fsS -H 'Origin: http://127.0.0.1:3000' -H 'X-OpenRoom: 1' -H 'Content-Type: application/json' --data '{"adminEmail":"review@example.test","allowedDomains":["example.test"]}' http://127.0.0.1:3000/api/admin/setup
+  curl -fsS -H 'Origin: http://127.0.0.1:3000' -H 'X-OpenRoom: 1' -H 'Content-Type: application/json' --data "$(node -p 'JSON.stringify({adminEmail:"review@example.test",name:"CI",password:require("crypto").randomBytes(24).toString("hex"),allowedDomains:["example.test"]})')" http://127.0.0.1:3000/api/admin/setup
   node loadtest/break-flow.mjs
 )
 ```

@@ -12,13 +12,13 @@ OpenRoom is a two-part system: a **signaling + SFU server** (Node.js, mediasoup)
    │                    │                             │          │
    └─────WebRTC────────▶│  mediasoup workers           │          │
       (SRTP/UDP/TCP)    │   ├─ worker 1 (routers)       │          │
-        on 40000–49999  │   ├─ worker 2 …               │          │
+        on 52400–52431  │   ├─ worker 2 …               │          │
                         │   └─ worker N                 │          │
                         └─────────────────────────────────────────┘
 ```
 
 - **Signaling** (socket.io): room join/leave, WebRTC transport setup, producer/consumer lifecycle, chat, presence.
-- **Media** (WebRTC/SRTP): flows between the browser and mediasoup (directly by default, or via [self-hosted TURN](turn.md)), **not** through the Node signaling server or nginx. This is why the RTC port range must be open on the firewall.
+- **Media** (WebRTC/SRTP): flows between the browser and mediasoup (directly by default, or via [self-hosted TURN](turn.md)), **not** through the Node signaling server or nginx. The diagram shows the local Compose range. For remote devices, publish the configured range on a reachable interface and allow it through both firewalls.
 
 ## Server components
 

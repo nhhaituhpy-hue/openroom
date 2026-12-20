@@ -1,10 +1,10 @@
 # OpenRoom
 
-**v1.0.0-beta.1** · [Lộ trình phát triển](ROADMAP.md#vi) · [Video hướng dẫn](site/walkthrough.mp4) · [Góp ý bản thử](https://github.com/nhhaituhpy-hue/openroom/issues/3)
+[Lộ trình phát triển](ROADMAP.md#vi) · [Video hướng dẫn](site/walkthrough.mp4) · [Góp ý bản thử](https://github.com/nhhaituhpy-hue/openroom/issues/3)
 
-[English](README.md) · [Triển khai máy chủ (beta, chưa kiểm thử xâm nhập độc lập)](docs/deployment.md) · [Kết quả kiểm thử](docs/distributed-qa.md) · [Đóng góp](CONTRIBUTING.md)
+[English](README.md) · [Cài trong năm phút](docs/install.vi.md) · [Triển khai máy chủ (beta, chưa kiểm thử xâm nhập độc lập)](docs/deployment.md#trien-khai) · [Kết quả kiểm thử](docs/distributed-qa.md) · [Đóng góp](CONTRIBUTING.md)
 
-OpenRoom là phần mềm họp và dạy học trực tuyến chạy trên máy chủ của bạn. Giáo viên đăng nhập bằng mã gửi qua email, tạo phòng và gửi liên kết cho học viên. Học viên không cần tài khoản. Mọi người có thể nghe, xem, nhắn tin và giơ tay. Khi giáo viên duyệt, học viên tự bật mic hoặc camera.
+OpenRoom là phần mềm họp và dạy học trực tuyến chạy trên máy chủ của bạn. Giáo viên tạo phòng và gửi liên kết cho học viên. Học viên không cần tài khoản. Mọi người có thể nghe, xem, nhắn tin và giơ tay. Khi giáo viên duyệt, học viên tự bật mic hoặc camera.
 
 Khi nghỉ trưa hoặc học tiếp vào hôm sau, cả lớp dùng lại liên kết cũ. Thao tác **Tạm nghỉ** dừng đồng hồ, ghi hình và kết nối âm thanh, hình ảnh. Giờ hẹn hiển thị theo múi giờ của từng người. Chỉ chủ phòng mới có thể tiếp tục buổi học. Mic và camera không tự bật lại.
 
@@ -14,36 +14,27 @@ OpenRoom là dự án mã nguồn mở độc lập. Chúng tôi dùng các mô 
 
 ## Dùng thử trên một máy tính
 
-Cần Git, Docker Engine 28 trở lên có Compose và trình duyệt Chrome hoặc Chromium. Bản thử dùng container Linux, không cần tên miền hay tài khoản gửi email.
+Dùng máy tính riêng có Git, Docker Engine 28 trở lên, Compose 2.24 trở lên và Chromium hoặc Chrome. Không cần `.env`, tên miền hay dịch vụ gửi thư.
 
 ```sh
 git clone https://github.com/nhhaituhpy-hue/openroom.git
 cd openroom
-docker compose -f compose.demo.yaml up -d --build --wait
+docker compose up
 ```
 
-**Chỉ dùng trên máy cá nhân đáng tin cậy.** Bản thử giới hạn tám người, dùng vùng dữ liệu riêng và chỉ mở cổng trên `127.0.0.1`. API trả thẳng mã đăng nhập và trình duyệt tự điền mã. Không công khai bản này qua proxy hay đường hầm mạng.
+1. Mở [http://localhost:8088](http://localhost:8088). Lần đầu, trang tự chuyển đến `/admin`. Nhập tên, email và mật khẩu riêng (15–128 ký tự, ít nhất 6 ký tự khác nhau). Bạn đăng nhập ngay, không cần OTP.
+2. Bỏ qua bước gửi email hoặc mở cài đặt thư. Tạo phòng ngay trên trang quản trị, giữ phòng chờ đang bật. Sao chép liên kết mời hoặc tải mã QR, sau đó chọn **Vào với vai trò chủ phòng**.
+3. Mở liên kết trong cửa sổ ẩn danh trên **cùng máy**, nhập tên khách rồi duyệt khách ở cửa sổ chủ phòng. Thử giơ tay, duyệt phát biểu và bật mic của khách.
 
-1. Vào [trang thiết lập](http://127.0.0.1:8080/admin), chọn **VI**. Dùng email `teacher@example.test`, tên miền cho phép `example.test`, để trống phần cấu hình gửi email. Chọn **Lưu & hoàn tất**. Nếu đã thiết lập, bỏ qua bước này và dùng tài khoản ban đầu.
-2. Mở [Host (Giáo viên)](http://127.0.0.1:8080/?tab=host), nhập email trên và bấm **Gửi mã OTP**. Xác nhận mã được điền tự động. Bản thử không gửi email.
-3. Chọn **Cuộc họp mới**, bật camera và sao chép liên kết mời. Mở cửa sổ ẩn danh trên **cùng máy**, dán liên kết, nhập tên học viên rồi vào phòng. Nên dùng tai nghe để tránh tiếng vọng.
-4. Học viên bấm **Xin phát biểu**. Giáo viên mở **Mọi người** và bấm **Duyệt**. Học viên tự bật mic. Thử **Tạm nghỉ** rồi **Tiếp tục họp**.
-
-Kiểm tra [tình trạng máy chủ](http://127.0.0.1:8080/health). Để dừng bản thử mà vẫn giữ dữ liệu:
-
-```sh
-docker compose -f compose.demo.yaml down
-```
+**Chỉ cho người quản trị truy cập lúc cài.** Ai hoàn tất bước 1 trước sẽ là quản trị viên. Thời hạn 15 phút tính từ lần khởi động đầu tiên, không gia hạn khi khởi động lại. Nhấn `Ctrl+C` để dừng và giữ nguyên `./data` cho lần đăng nhập sau. [Cài trong năm phút và xử lý sự cố](docs/install.vi.md) · [Nâng cấp máy chủ cũ](docs/auth.md#nang-cap)
 
 ## Khi mời người ở nơi khác
 
-Dùng [hướng dẫn triển khai](docs/deployment.md) và tệp `docker-compose.yml` riêng, không dùng bản thử. Cần HTTPS, địa chỉ IP mà người tham gia truy cập được, cổng WebRTC cho cả UDP và TCP, cùng máy chủ SMTP riêng (ưu tiên), hoặc Resend chỉ khi không đặt SMTP. Hoàn tất thiết lập quản trị trước khi cho phép truy cập công khai. Kiểm tra mic và camera từ mạng khác, không chỉ kiểm tra trang đăng nhập.
+Sau khi thiết lập riêng, làm theo [hướng dẫn triển khai](docs/deployment.md#trien-khai). Cấu hình HTTPS và cổng WebRTC, rồi kiểm tra âm thanh, hình ảnh từ mạng khác. Lấy liên kết mời ở trang HTTPS: mã QR hoặc liên kết `localhost` chỉ dùng được trên máy ban đầu.
 
 Nếu mạng hạn chế kết nối trực tiếp, xem [cách bật TURN tự quản và mở cổng tường lửa](docs/turn.vi.md). Mặc định không dùng STUN/TURN công cộng. TURN tự quản đã cấu hình được nhưng chưa thử trên NAT công cộng hay mạng trường thật.
 
-Tệp JSON có quyền `0600` lưu mã mời, lịch sử phòng và cấu hình. Bản chụp JSON cũ có thể còn chứa khóa dịch vụ, hãy thay khóa khi nâng cấp như mục dưới. OTP và phiên đăng nhập chỉ nằm trong bộ nhớ và hết hiệu lực khi khởi động lại.
-
-**Trước khi nâng cấp:** Dừng máy chủ, sao lưu mã hóa `.env` và `data/`. Đặt `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` và `FROM_EMAIL` trong môi trường máy chủ; chỉ dùng `RESEND_API_KEY` khi không đặt `SMTP_HOST`. Lần khởi động đầu tiên sẽ xóa thông tin xác thực cũ khỏi JSON. Hãy thay khóa cũ, thu hồi quyền Google cũ và đăng nhập lại. Để xuất bản ghi, đặt `DRIVE_CLIENT_ID`, `DRIVE_CLIENT_SECRET`, `DRIVE_VAULT_KEY` (32 byte ngẫu nhiên, 64 ký tự hex) rồi kết nối lại trong `/admin`. Giữ khóa riêng với `data/drive.vault` đã mã hóa. Hoặc đặt `DRIVE_SERVICE_ACCOUNT` (JSON một dòng) và lưu ID thư mục trong `/admin`. Khi cần quay lại phiên bản trước, dừng máy chủ và khôi phục bản sao lưu tương thích trong môi trường riêng. [Chi tiết](docs/auth.md#upgrading-an-existing-installation).
+Tệp JSON lưu cấu hình, mã mời và lịch sử phòng. OTP và phiên đăng nhập chỉ nằm trong bộ nhớ và hết hiệu lực khi khởi động lại. [Sao lưu dữ liệu và khóa trước khi nâng cấp](docs/auth.md#nang-cap). Nếu cần gửi thư, bạn có thể dùng SMTP hoặc Resend.
 
 Bản ghi lưu trên đĩa và có thể sao chép sang Google Drive nếu quản trị viên kết nối dịch vụ. Mặc định, WebRTC chỉ mã hóa đường truyền đến máy chủ trung chuyển. Khi lên lịch, có thể bật [mã hóa đầu cuối âm thanh và hình ảnh (beta)](docs/e2ee.md#vi): chỉ trên trình duyệt Chromium, chỉ tiếng và hình. Tin nhắn chat không được mã hóa đầu cuối, không có forward secrecy, và việc cấm ghi hình cùng kiểm tra sai khóa chỉ do client thực thi, máy chủ không chặn. Chỉ gửi liên kết mời cho người được phép vào phòng.
 

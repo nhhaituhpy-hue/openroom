@@ -1,5 +1,6 @@
 import { initAdminRoom } from './admin-room';
-import { allowedDomain, mailbox, sender } from './adminFields';
+import { renderMailSettings } from './mail-settings';
+import { allowedDomain, mailbox, strongPassword } from './adminFields';
 import { fieldFeedback } from './fieldFeedback';
 import { api } from './api';
 import { bindLogout } from './logout';
@@ -17,7 +18,6 @@ let lastRooms: RoomRecord[] = [];
 let lastAnalytics: any = null;
 let lastSessions: any[] = [];
 let lastRecordings: any[] = [];
-let setupStep = 1;
 let dashboardVersion = 0;
 let downloads: { recordingId: string; email: string; ts: number }[] = [];
 const privacyDialog = $<HTMLDialogElement>('#privacy-dialog');
@@ -48,125 +48,127 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-// ---- setup wizard ---------------------------------------------------------
+// Only a confirmed unclaimed status can show the wizard. Failure never falls back to setup.
+const splitDomains = (text: string) => text.split(/[,\n]/).map(s => s.trim().toLowerCase()).filter(Boolean);
+const cfgDomains = fieldFeedback('cfg-domains', value => splitDomains(value).every(allowedDomain) ? '' : 'field.domains');
+const nameField = fieldFeedback('setup-name', value => value && value.length <= 80 && !/[\x00-\x1f\x7f]/.test(value) ? '' : 'owner.nameError');
+const emailError = (value: string) => mailbox(value) ? '' : 'field.email';
+const emailField = fieldFeedback('setup-email', emailError);
+const loginEmail = fieldFeedback('login-email', emailError);
+const loginPassword = fieldFeedback('login-password', value => value ? '' : 'owner.invalid');
+const newPassword = (id: string) => fieldFeedback(id, () => strongPassword($<HTMLInputElement>(`#${id}`).value) ? '' : 'owner.weak');
+const passwordField = newPassword('setup-password');
+const enrollField = newPassword('enroll-password');
 
-function updateWizard(): void {
-  document.querySelectorAll('.wizard-panel').forEach((el) => {
-    (el as HTMLElement).classList.toggle('hidden', Number((el as HTMLElement).dataset.panel) !== setupStep);
+function checkFields(...fields: ReturnType<typeof fieldFeedback>[]): boolean {
+  const first = fields.filter(field => !field.check())[0];
+  first?.input.focus();
+  return !first;
+}
+
+function blocked(key: string): void {
+  show('setup-view');
+  $('#owner-form').classList.add('hidden');
+  const message = $('#owner-blocked');
+  message.dataset.i18n = key;
+  message.textContent = t(key);
+  message.classList.remove('hidden');
+}
+
+function bindForm(id: string, submit: () => Promise<void>, error: string): void {
+  const form = $<HTMLFormElement>(id);
+  const button = form.querySelector('button')!;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    button.disabled = true;
+    showError(error, '');
+    try { await submit(); }
+    catch { showError(error, t('admin.err.unreachable')); }
+    finally { button.disabled = false; }
   });
-  document.querySelectorAll('.wstep').forEach((el) => {
-    const n = Number((el as HTMLElement).dataset.wstep);
-    el.classList.toggle('active', n === setupStep);
-    el.classList.toggle('done', n < setupStep);
-  });
-  showError('#setup-error', '');
 }
-
-const splitDomains = (text: string): string[] => text.split(/[,\n]/).map(s => s.trim().toLowerCase()).filter(Boolean);
-function domainError(value: string): string {
-  const list = splitDomains(value);
-  if (!list.length) return 'admin.err.missing.domains';
-  return list.every(allowedDomain) ? '' : 'field.domains';
-}
-const fromError = (value: string) => !value || sender(value) ? '' : 'field.from';
-const emailField = fieldFeedback('setup-email', value => mailbox(value) ? '' : 'field.email');
-const setupDomains = fieldFeedback('setup-domains', domainError);
-const setupFrom = fieldFeedback('setup-from', fromError);
-const cfgDomains = fieldFeedback('cfg-domains', domainError);
-const cfgFrom = fieldFeedback('cfg-from', fromError);
-
-function checkFields(fields: ReturnType<typeof fieldFeedback>[], step?: number): boolean {
-  const invalid = fields.filter(field => !field.check());
-  if (!invalid.length) return true;
-  if (step) { setupStep = step; updateWizard(); }
-  invalid[0].input.focus();
-  return false;
-}
-
-function configError(code: string, wizard: boolean): boolean {
-  const from = wizard ? setupFrom : cfgFrom;
-  const domains = wizard ? setupDomains : cfgDomains;
-  let field;
-  let message;
-  if (code === 'invalid-from-email') {
-    field = from;
-    message = from.input.value.trim() ? 'field.from' : 'field.default';
-  } else if (code === 'invalid-allowed-domains' || code === 'missing-allowed-domains') {
-    field = domains;
-    message = code === 'missing-allowed-domains' ? 'admin.err.missing.domains' : 'field.domains';
-  } else if (wizard && code === 'invalid-admin-email') {
-    field = emailField;
-    message = 'field.email';
-  } else return false;
-  if (wizard) { setupStep = field === from ? 3 : 2; updateWizard(); }
-  field.show(message);
-  field.input.focus();
-  return true;
-}
-
-function wizardNext(): void {
-  if (setupStep === 2 && !checkFields([emailField, setupDomains])) return;
-  if (setupStep === 3 && !checkFields([setupFrom])) return;
-  if (setupStep < 4) {
-    setupStep++;
-    updateWizard();
-  }
-}
-
-function wizardBack(): void {
-  if (setupStep > 1) {
-    setupStep--;
-    updateWizard();
-  }
-}
-
-// ---- init -----------------------------------------------------------------
 
 async function init(): Promise<void> {
   initI18n();
   initAdminRoom(loadDashboard);
-  document.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', wizardNext));
-  document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', wizardBack));
-  updateWizard();
+  bindForm('#owner-form', setupSubmit, '#setup-error');
+  bindForm('#login-form', passwordLogin, '#login-error');
+  bindForm('#enroll-form', enroll, '#enroll-error');
+  $('#owner-skip').onclick = () => void loadDashboard();
+  $('#owner-mail').onclick = async () => {
+    await loadDashboard();
+    $('#mail-settings').scrollIntoView({ block: 'start' });
+  };
   try {
-    const status = await api<{ configured?: boolean; oidc?: boolean }>('/api/admin/status');
-    if (status.oidc) $('#oidc-login').classList.remove('hidden');
-    if (!status.configured) return show('setup-view');
-    show('login-view');
-    const me = await api<{ role?: string }>('/api/auth/me');
+    const status = await api('/api/admin/status');
+    if (status.configured === false) {
+      if (!status.setupOpen) return blocked('owner.closed');
+      $('#owner-form').classList.remove('hidden');
+      return show('setup-view');
+    }
+    if (!status.configured) return blocked('admin.err.unreachable');
+    $('#oidc-login').classList.toggle('hidden', !status.oidc);
+    $('#password-login').classList.toggle('hidden', !status.hasPassword);
+    $('#login-send').classList.toggle('hidden', !status.otp);
+    if (!status.hasPassword && !status.otp && !status.oidc) showError('#login-error', t('owner.noLogin'));
+    const me = await api('/api/auth/me');
     if (me.role === 'admin') return await loadDashboard();
-  } catch {
-    show('setup-view');
-  }
+    show('login-view');
+  } catch { blocked('admin.err.unreachable'); }
 }
 
 async function setupSubmit(): Promise<void> {
-  if (!checkFields([emailField, setupDomains], 2) || !checkFields([setupFrom], 3)) return;
+  if (!checkFields(nameField, emailField, passwordField)) return;
   const email = emailField.input.value.trim().toLowerCase();
-  const domains = splitDomains(setupDomains.input.value);
-  const fromEmail = setupFrom.input.value.trim();
+  const r = await api('/api/admin/setup', { method: 'POST', body: {
+    name: nameField.input.value.trim(), adminEmail: email, password: passwordField.input.value,
+  } });
+  if (r.error === 'setup-closed' || r.error === 'already-configured') return location.reload();
+  if (r.error === 'invalid-from-email') return showError('#setup-error', t('field.default'));
+  if (r.error === 'weak-password') return passwordField.show('owner.weak');
+  if (r.error === 'invalid-name') return nameField.show('owner.nameError');
+  if (r.error === 'invalid-admin-email') return emailField.show('field.email');
+  if (!r.ok) return showError('#setup-error', t(r.error === 'rate-limited' ? 'owner.limited' : 'admin.err.unreachable'));
+  passwordField.input.value = '';
+  loginEmail.input.value = email;
+  $('#password-login').classList.remove('hidden');
+  $('#owner-form').classList.add('hidden');
+  $('#owner-optional').classList.remove('hidden');
+  $('#owner-optional h1').focus();
+}
 
-  showError('#setup-error', t('admin.err.saving'), false);
-  try {
-    const r = await api<{ ok?: boolean; error?: string }>('/api/admin/setup', {
-      method: 'POST',
-      body: { adminEmail: email, allowedDomains: domains, fromEmail },
-    });
-    if (r.error && configError(r.error, true)) return;
-    if (r.error) return showError('#setup-error', t('api.fallback', { code: r.error }));
-    showError('#setup-error', '');
-    if (!r.ok) return showError('#setup-error', t('admin.err.unreachable'));
-    $('#claim-reminder').classList.remove('hidden');
-    show('login-view');
-    $<HTMLInputElement>('#login-email').value = email;
-  } catch {
-    showError('#setup-error', t('admin.err.unreachable'));
+async function passwordLogin(): Promise<void> {
+  if ($('#password-login').classList.contains('hidden')) {
+    if (!$('#login-send').classList.contains('hidden')) await loginSend();
+    return;
   }
+  if (!checkFields(loginEmail, loginPassword)) return;
+  const r = await api('/api/auth/password', { method: 'POST', body: {
+    email: loginEmail.input.value.trim(), password: loginPassword.input.value,
+  } });
+  loginPassword.input.value = '';
+  if (!r.ok) {
+    loginPassword.show(r.error === 'rate-limited' ? 'owner.limited' : 'owner.invalid');
+    loginPassword.input.focus();
+    return;
+  }
+  await loadDashboard();
+}
+
+async function enroll(): Promise<void> {
+  if (!checkFields(enrollField)) return;
+  const r = await api('/api/admin/password', { method: 'POST', body: { password: enrollField.input.value } });
+  if (!r.ok) return enrollField.show(r.error === 'rate-limited' ? 'owner.limited' :
+    r.error === 'weak-password' ? 'owner.weak' : 'admin.config.failed');
+  enrollField.input.value = '';
+  $('#owner-saved').classList.remove('hidden');
+  await loadDashboard();
 }
 
 async function loginSend(): Promise<void> {
   const email = $<HTMLInputElement>('#login-email').value.trim().toLowerCase();
-  if (!email) return showError('#login-error', t('admin.err.missing.email'));
+  if (!checkFields(loginEmail)) return;
   showError('#login-error', t('admin.err.sending'), false);
   try {
     const r = await api<{ error?: string; debugCode?: string }>('/api/auth/request-otp', { method: 'POST', body: { email } });
@@ -227,7 +229,9 @@ async function loadDashboard(): Promise<void> {
       api('/api/admin/privacy'),
     ]);
     if (version !== dashboardVersion) return;
-    if (cfg.error) return show('login-view');
+    if (cfg.error || !cfg.email) return show('login-view');
+    $('#owner-enroll').classList.toggle('hidden', !!cfg.hasPassword);
+    void renderMailSettings();
     $('#privacy-section').hidden = !Number.isInteger(privacy.retentionDays) || !Array.isArray(privacy.downloads);
     daysInput.value = String(privacy.retentionDays ?? '');
     downloads = privacy.downloads ?? [];
@@ -247,6 +251,7 @@ async function loadDashboard(): Promise<void> {
 function renderDashboard(): void {
   const cfg = lastCfg ?? {};
   const st = lastStats ?? {};
+  $('#owner-greeting').textContent = cfg.name ? t('owner.greeting', { name: cfg.name }) : t('admin.dash.lede');
 
   $<HTMLElement>('#stat-rooms').textContent = String(st.totalRooms ?? '—');
   $<HTMLElement>('#stat-live').textContent = String(st.liveRooms ?? '—');
@@ -258,8 +263,8 @@ function renderDashboard(): void {
 
   $<HTMLDivElement>('#dash-config').innerHTML = `
     <div class="config-row"><span class="k">${t('admin.cfg.email')}</span><span>${esc(cfg.email ?? '')}</span></div>
-    <div class="config-row"><span class="k">${t('admin.cfg.domains')}</span><span>${esc((cfg.allowedDomains ?? []).join(', '))}</span></div>
-    <div class="config-row"><span class="k">${t('admin.cfg.from')}</span><span>${esc(cfg.fromEmail ?? '')}</span></div>
+    <div class="config-row"><span class="k">${t('admin.cfg.domains')}</span><span>${esc((cfg.allowedDomains ?? []).join(', ') || t('owner.only'))}</span></div>
+    ${provider ? `<div class="config-row"><span class="k">${t('admin.cfg.from')}</span><span>${esc(cfg.fromEmail ?? '')}</span></div>` : ''}
     <div class="config-row"><span class="k">${t('admin.stat.email')}</span>${chip(!!provider, provider || t('admin.stat.email.off'))}</div>
     <div class="config-row"><span class="k">Google Drive</span>${cfg.driveMode === 'oauth' ? chip(true, t('admin.drive.on.oauth')) : cfg.driveMode === 'service-account' ? chip(true, t('admin.drive.on.sa')) : `<span class="idle-badge">${t(cfg.driveMode === 'locked' ? 'admin.drive.locked' : 'admin.drive.off')}</span>`}</div>
   `;
@@ -470,9 +475,7 @@ function renderRooms(rooms: RoomRecord[]): void {
 function configEdit(): void {
   const cfg = lastCfg ?? {};
   cfgDomains.show('');
-  cfgFrom.show('');
   cfgDomains.input.value = (cfg.allowedDomains ?? []).join(', ');
-  cfgFrom.input.value = cfg.fromEmail ?? '';
   $<HTMLInputElement>('#cfg-drive-folder').value = cfg.driveFolderId ?? '';
   $<HTMLElement>('#drive-status').textContent = '';
   $<HTMLButtonElement>('#drive-disconnect').disabled = !['locked', 'oauth'].includes(cfg.driveMode);
@@ -485,24 +488,27 @@ function configEdit(): void {
 async function configSave(): Promise<void> {
   const status = $<HTMLElement>('#config-status');
   status.textContent = '';
-  if (!checkFields([cfgDomains, cfgFrom])) return;
+  if (!checkFields(cfgDomains)) return;
   const domains = splitDomains(cfgDomains.input.value);
-  const fromEmail = cfgFrom.input.value.trim();
   const driveFolderId = $<HTMLInputElement>('#cfg-drive-folder').value.trim();
   try {
     const r = await api<{ ok?: boolean; error?: string }>('/api/admin/config', {
       method: 'PUT',
       body: {
         allowedDomains: domains,
-        fromEmail,
         driveFolderId,
       },
     });
-    if (r.error && configError(r.error, false)) return;
+    if (r.error === 'invalid-allowed-domains') {
+      cfgDomains.show('field.domains');
+      cfgDomains.input.focus();
+      return;
+    }
     if (r.error) {
       status.textContent = t('api.fallback', { code: r.error });
       return;
     }
+    if (!r.ok) return void (status.textContent = t('admin.config.failed'));
     status.textContent = t('admin.config.saved');
     $<HTMLElement>('#config-edit-form').classList.add('hidden');
     $<HTMLButtonElement>('#config-edit').classList.remove('hidden');
@@ -515,17 +521,6 @@ async function configSave(): Promise<void> {
 function configCancel(): void {
   $<HTMLElement>('#config-edit-form').classList.add('hidden');
   $<HTMLButtonElement>('#config-edit').classList.remove('hidden');
-}
-
-async function testEmail(): Promise<void> {
-  const status = $<HTMLElement>('#test-email-status');
-  status.textContent = t('admin.test.sending');
-  try {
-    const r = await api<{ ok?: boolean; error?: string }>('/api/admin/test-email', { method: 'POST' });
-    status.textContent = r.error ? t('admin.test.failed') : t('admin.test.sent');
-  } catch {
-    status.textContent = t('admin.test.failed');
-  }
 }
 
 async function driveConnect(): Promise<void> {
@@ -559,7 +554,6 @@ async function driveDisconnect(): Promise<void> {
 
 // ---- bindings -------------------------------------------------------------
 
-$<HTMLButtonElement>('#setup-submit').addEventListener('click', () => void setupSubmit());
 $<HTMLButtonElement>('#login-send').addEventListener('click', () => void loginSend());
 $<HTMLButtonElement>('#login-verify').addEventListener('click', () => void loginVerify());
 $<HTMLInputElement>('#login-otp').addEventListener('keydown', (e) => {
@@ -569,12 +563,20 @@ $<HTMLButtonElement>('#dash-refresh').addEventListener('click', () => void loadD
 $<HTMLButtonElement>('#config-edit').addEventListener('click', configEdit);
 $<HTMLButtonElement>('#config-save').addEventListener('click', () => void configSave());
 $<HTMLButtonElement>('#config-cancel').addEventListener('click', configCancel);
-$<HTMLButtonElement>('#test-email').addEventListener('click', () => void testEmail());
 $<HTMLButtonElement>('#drive-connect').addEventListener('click', () => void driveConnect());
 $<HTMLButtonElement>('#drive-disconnect').addEventListener('click', () => void driveDisconnect());
 bindLogout($('#dash-logout'), '/admin');
 
 // Re-render the dashboard when the language changes.
+document.addEventListener('openroom:mail-changed', () => {
+  const version = dashboardVersion;
+  void api('/api/admin/config').then(cfg => {
+    if (version !== dashboardVersion || !cfg.email) return;
+    lastCfg = cfg;
+    renderDashboard();
+  }).catch(() => showError('#config-status', t('admin.err.unreachable')));
+});
+
 document.addEventListener('openroom:lang', () => {
   if (lastCfg) renderDashboard();
 });

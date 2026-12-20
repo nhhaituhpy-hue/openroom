@@ -16,7 +16,7 @@ test('every admin and mail field has a localized example immediately below it', 
   const read = file => readFileSync(new URL(file, import.meta.url), 'utf8');
   const messages = read('../src/i18n.ts').split('  vi: {');
   assert.equal(messages.length, 2);
-  for (const page of ['admin', 'setup-mail']) {
+  for (const page of ['admin']) {
     const html = read(`../${page}.html`);
     const inputs = [...html.matchAll(/(<(?:input|textarea)\b[^>]*?id="([^"]+)"[^>]*>(?:<\/textarea>)?)\s*(<[^>]+>)/g)];
     assert.ok(inputs.length > 0);

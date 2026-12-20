@@ -11,6 +11,7 @@ export async function api<T = any>(
   if (opts.body !== undefined) headers['content-type'] = 'application/json';
   const resp = await fetch(path, {
     credentials: 'same-origin',
+    redirect: 'error',
     method: opts.method || 'GET',
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,

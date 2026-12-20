@@ -2,8 +2,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { logger } from './logger.js';
 import { store } from './store.js';
-import { mailKey } from './mailVault.js';
-import { sendSmtpEmail } from './smtp.js';
+import { deliverMail, currentMail } from './mailTransport.js';
 
 export interface Session {
   email: string;
@@ -46,25 +45,7 @@ interface SendResult {
 }
 
 export async function sendEmail(to: string[], subject: string, html: string): Promise<SendResult> {
-  const from = store.data.admin.fromEmail || config.fromEmail;
-  // Self-hosted SMTP wins over Resend so OTP/invite mail need not leave
-  // infrastructure the operator controls.
-  if (config.smtpHost) return sendSmtpEmail(to, subject, html, from);
-  const apiKey = mailKey();
-  if (!apiKey) return { ok: false, error: 'email-not-configured' };
-  try {
-    const resp = await fetch('https://api.resend.com/emails', {
-      method: 'POST', redirect: 'error',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ from, to, subject, html }),
-    });
-    return resp.ok ? { ok: true } : { ok: false, error: 'resend-rejected' };
-  } catch {
-    return { ok: false, error: 'resend-failed' };
-  }
+  return deliverMail(currentMail(), to, subject, html);
 }
 
 export async function sendOtpEmail(email: string, code: string): Promise<SendResult> {

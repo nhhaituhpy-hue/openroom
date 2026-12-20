@@ -10,11 +10,11 @@ Security fixes target `main`. There are no maintained backport branches or guara
 
 ## Operator checklist
 
-- Restrict first setup to the administrator. The first valid setup request initializes the instance. Do not expose an unconfigured server.
+- Restrict the whole site and API to the operator before first boot. **The first valid claim wins** without email verification. Keep setup private until administrator sign-in is confirmed. The [15-minute window and lock](docs/deployment.md#setup-window) are not access controls for a public site. Neither restarting nor rearming can replace the administrator account.
 - Never run the local demo in a shared environment. `LOG_OTP=1` returns login codes in API responses and the client fills them in. Never enable it on a shared instance. `DEBUG` does not enable demo login. Keep debug logging off. Recreate containers after changing environment variables.
 - Serve the web application over HTTPS. Keep the Node HTTP port and `/debug` private. Restrict and rotate logs: they may include addresses, display names, room identifiers and invite codes.
 - An invite is sufficient for guest access; display names do not verify identity. Restrict the host domain list. An allowed domain includes subdomains. Do not use `*` unless you intend to allow any email domain.
-- Protect `.env`, `data/`, backups and browser sessions. The JSON store contains private invites, email addresses and history. Older snapshots may also contain login and provider secrets. [Rotate credentials before upgrading](docs/auth.md#upgrading-an-existing-installation). Keep the Drive vault key separate from the data volume. Use one writer and encrypted backups. Restrict access to the host and Docker daemon.
+- Protect `.env`, `data/`, backups and browser sessions. The JSON store contains private invites, email addresses and history. Older snapshots may also contain login and provider secrets. [Back up before upgrading](docs/auth.md#upgrading-an-existing-installation). Preserve the matching mail and Drive keys. A local `mail-settings.key` and its vault can both be in `data/`; encrypt backups independently. Use one writer and encrypted backups. Restrict access to the host and Docker daemon.
 - Default WebRTC transport encryption terminates at the SFU. [Optional E2EE](docs/e2ee.md) is a beta for Chromium-based browsers: it protects audio and video only, with trusted clients and separate key exchange. Chat is not end-to-end encrypted, and there is no forward secrecy. The recording ban in protected rooms and the wrong-key check are enforced by the client only; the server does not enforce them, so a modified client can still record or join signaling (it just cannot decrypt the media). Get consent before recording and set a retention policy for local and exported copies.
 
 - STUN/TURN is empty by default, so no public STUN/TURN operator sees
@@ -27,7 +27,6 @@ Security fixes target `main`. There are no maintained backport branches or guara
   uses the relay address for media at the SFU. The relay and web front end
   still see source addresses. Protect the shared secret, Docker access and
   signaling; do not log ICE credentials or paste expanded Compose config.
-- Set `SMTP_HOST` to send OTP and invite mail through your own mail server;
-  Resend is only a fallback when SMTP is not configured. Google Drive export
+- [Mail](docs/deployment.md#optional-email-after-sign-in) is optional. Use a verified sender, TLS and limited sending privileges. Keep provider credentials out of public endpoints, logs and client configuration. Google Drive export
   is opt-in and sends recording copies to Google under its terms; leave it
   off if recordings must stay on your infrastructure.

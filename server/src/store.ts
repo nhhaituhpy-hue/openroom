@@ -4,7 +4,7 @@ import { config } from './config.js';
 
 /**
  * Tiny JSON-file persistence for a single-node self-hosted app. Holds the
- * non-secret admin preferences, rooms, meeting history and recording metadata.
+ * owner verifier, admin preferences, rooms, meeting history and recording metadata.
  *
  * Writes are atomic (tmp file + rename) so a crash mid-write never corrupts
  * state. For a single box this is plenty; swap the backend behind the same
@@ -13,6 +13,8 @@ import { config } from './config.js';
 
 export interface AdminConfig {
   configured: boolean;
+  name?: string;
+  passwordHash?: string;
   email: string;
   // Allowed domains for "host" accounts, e.g. ['example.com'] or ['*'].
   allowedDomains: string[];
@@ -105,6 +107,9 @@ function snapshot(raw: Partial<StateShape>): StateShape {
   if (!admin || typeof admin.configured !== 'boolean' || typeof admin.email !== 'string' ||
       (admin.configured && !admin.email) || !Array.isArray(admin.allowedDomains) ||
       !admin.allowedDomains.every(d => typeof d === 'string') ||
+      (admin.name !== undefined && typeof admin.name !== 'string') ||
+      (admin.passwordHash !== undefined && (!admin.configured || typeof admin.passwordHash !== 'string' ||
+        !/^scrypt-v1:[a-f0-9]{32}:[a-f0-9]{64}$/.test(admin.passwordHash))) ||
       (admin.fromEmail !== undefined && typeof admin.fromEmail !== 'string') ||
       (admin.driveFolderId !== undefined && typeof admin.driveFolderId !== 'string') ||
       (admin.setupAt !== undefined && !Number.isFinite(admin.setupAt)) ||
@@ -117,6 +122,8 @@ function snapshot(raw: Partial<StateShape>): StateShape {
   return {
     admin: {
       configured: admin.configured, email: admin.email, allowedDomains: admin.allowedDomains,
+      ...(admin.name === undefined ? {} : { name: admin.name }),
+      ...(admin.passwordHash === undefined ? {} : { passwordHash: admin.passwordHash }),
       fromEmail: admin.fromEmail ?? config.fromEmail, setupAt: admin.setupAt ?? 0,
       driveFolderId: admin.driveFolderId ?? '',
     },

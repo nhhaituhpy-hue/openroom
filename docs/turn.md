@@ -6,7 +6,7 @@ Leave all ICE settings unset for direct media with no STUN/TURN. For networks th
 
 ## Enable
 
-1. Start from the production `.env`, **not** the demo. Use a public IPv4 `ANNOUNCED_IP` assigned to the host. For 1:1 NAT set `TURN_LISTEN_IP` to the actual local interface IPv4, forward ports unchanged and verify that this host can reach its own public SFU address (hairpin NAT). If not, use a separate relay you operate. Synchronize clocks.
+1. Start from the [server `.env`](deployment.md#ports), **not** the demo. Use a public IPv4 `ANNOUNCED_IP` assigned to the host. For 1:1 NAT set `TURN_LISTEN_IP` to the actual local interface IPv4 (also used to publish RTC unless `RTC_BIND_IP` overrides it), forward ports unchanged and verify that this host can reach its own public SFU address (hairpin NAT). If not, use a separate relay you operate. Synchronize clocks.
 2. In a private shell with tracing off, generate the secret **once** (do not append a duplicate key). Protect `.env`, Docker access and backups. Do not print expanded Compose config, log signaling payloads or use a `VITE_` variable.
 
 ```sh
@@ -31,7 +31,7 @@ Apply each row at **both** the cloud security group/network ACL and the host fir
 | 443; 80 only if needed | TCP | Browsers to HTTPS proxy; redirects/certificates |
 | 3478 | UDP **and** TCP | Browsers to coturn; TCP here is not TLS |
 | 50000–50255 | UDP | SFU to coturn relay sockets; restrict to actual SFU source addresses |
-| `RTC_MIN_PORT`–`RTC_MAX_PORT` (default 40000–49999) | UDP **and** TCP | Direct media and relay to SFU; in relay-only mode restrict to the relay |
+| `RTC_MIN_PORT`–`RTC_MAX_PORT` (Compose default 52400–52431) | UDP **and** TCP | Direct media and relay to SFU; in relay-only mode restrict to the relay |
 
 Keep the ranges separate and free. No TURN TLS/DTLS listener (do not open 5349), CLI or public Node port 3000. The relay allows only the announced SFU IP as peer, **not** a specific port; limit relay egress to the SFU RTC UDP range and isolate other services. Budget bandwidth and ports: 256 total allocations, 8 per username, not 256 guaranteed participants. Each browser may allocate several. Only share invites with trusted users.
 
