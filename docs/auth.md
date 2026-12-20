@@ -4,7 +4,7 @@
 
 Before exposing a new instance, complete `/admin` over a private connection. The first valid setup request does not require a previous login. Choose a single admin address and a list of domains whose members may create rooms. `example.org` includes its subdomains. `*` admits every domain. The admin address is allowed independently of that list.
 
-For an internet deployment, configure a verified sender and an API key for [Resend](https://resend.com). The environment key takes precedence over a stored key. See [deployment](deployment.md) and [first meeting](getting-started.md). Never expose the local demo or enable debug OTP for a shared instance.
+For an internet deployment, configure a verified sender and your SMTP server. Resend is used only when `SMTP_HOST` is unset. Setup and config reject provider credential fields. See [deployment](deployment.md) and [first meeting](getting-started.md). Never expose the local demo or enable debug OTP for a shared instance.
 
 ## Roles
 
@@ -46,19 +46,24 @@ Dùng cùng nguồn HTTPS cho web, API và WebSocket. Tắt ghi chuỗi truy v�
 
 ## Credentials and storage
 
-Default OTP settings: six digits, five minutes, five attempts and a 30-second request cooldown per address. After OTP verification, the browser receives a host-only `__Host-openroom` cookie (`HttpOnly; Secure; SameSite=Strict; Path=/`). No session secret is returned in JSON, read by browser scripts or sent in a join event. The server stores a digest of each new session ID. The fixed OTP session lifetime is **12 hours** by default (`SESSION_TTL_HOURS`, set before issuing sessions). Signing in replaces this browser’s previous session across Home and Admin.
+Default OTP settings: six digits, five minutes, five attempts and a 30-second request cooldown per address. After OTP verification, the browser receives a host-only `__Host-openroom` cookie (`HttpOnly; Secure; SameSite=Strict; Path=/`). No session secret is returned in JSON, read by browser scripts or sent in a join event. The server keeps OTP challenges and SHA-256 session digests only in memory. Restarting invalidates both. Logout does not depend on the JSON store being writable. The fixed OTP session lifetime is **12 hours** by default (`SESSION_TTL_HOURS`, set before issuing sessions). Signing in replaces this browser’s previous session across Home and Admin.
 
 In `/home` or `/admin`, select the sign-out icon and choose **Sign out of this browser** or **Sign out of all devices**. The latter revokes every login for your email, including this one, not other accounts. Expiry and revocation disconnect affected hosts even during a break, release media and stop recording. Save recordings before signing out. Sign in again by OTP and reopen your room. Guests still use an invite and display name, without login.
 
-**Upgrade:** replace client and server together and refresh open tabs. Old bearer sessions cannot be reused; the new client removes legacy storage keys. Rooms, history and recordings remain. Do not roll back to bearer authentication with old sessions still in the store: a downgrade can reactivate unexpired credentials. Back up the private data directory first.
-
 **Proxy and CSRF:** serve the client, API and Socket.IO on one dedicated HTTPS origin. Preserve the external `Host` including any non-default port, `Origin`, cookies and Fetch Metadata; do not add permissive CORS. All non-GET API calls (including setup, login, logout and WebM uploads) require a matching `Origin` and `X-OpenRoom: 1`. Browsers set Origin automatically. Socket.IO checks Origin on upgrades and polling; same-origin polling GETs without Origin use `Sec-Fetch-Site`. HTTP origins are accepted only on loopback (`localhost`, `127.0.0.1`, `[::1]`); Secure remains mandatory. If a browser rejects Secure cookies on loopback HTTP, use local HTTPS. Do not share this hostname with unrelated services, even on other ports.
 
-Protect the browser profile and the server data directory. With `LOG_OTP=1` or `DEBUG=1` codes can appear both in logs and API responses. See [security](../SECURITY.md).
+Protect the browser profile and the server data directory. The standalone local demo and CI explicitly set the compatibility flag `LOG_OTP=1` to return `debugCode` in the response, never the log. `DEBUG` alone does not enable it. See [security](../SECURITY.md).
+
+## Upgrading an existing installation
+
+1. Finish meetings, stop the single writer and make a tested, encrypted backup of `.env` and `data/` outside the checkout. Protect old logs, snapshots and any stale `openroom.json.tmp` as sensitive. Remove stale temp files after verifying your backup. Keep directories private (`0700`) and files owner-only (`0600`).
+2. **Before first start**, provision fresh [mail credentials](deployment.md) in the server environment and optionally [Drive credentials](recording.md). Rotate legacy keys and revoke old Google grants. Never paste secrets into the wizard. Upgrade the client and server together; refresh old browser tabs. The new client removes legacy storage keys; old bearer sessions cannot be reused.
+3. Startup atomically rewrites legacy `openroom.json` without login records or provider credentials. It preserves admin identity, domains, sender, folder ID, rooms, invites, history and recording metadata. It does not import old credentials or create a plaintext backup. Invalid JSON or a failed migration stops startup; fix permissions or restore a compatible backup rather than starting with an empty volume.
+4. Sign in again, check delivery, reconnect OAuth if used and verify the export destination. To roll back, isolate and stop the service, restore the previous build with its matching protected backup and rotate secrets again. A restored old store may re-enable old sessions and discard newer data.
 
 ## Tiếng Việt: phiên đăng nhập
 
-Sau khi xác thực OTP, quản trị viên và chủ phòng dùng chung một phiên trong trình duyệt. Cookie `__Host-openroom` có các thuộc tính `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`. Phiên OTP hết hạn sau **12 giờ** kể từ khi đăng nhập theo mặc định (`SESSION_TTL_HOURS`). Đăng nhập lại thay thế phiên trước trong trình duyệt này. Khách vẫn vào bằng mã mời và tên hiển thị, không cần OTP.
+Sau khi xác thực OTP, quản trị viên và chủ phòng dùng chung một phiên trong trình duyệt. Cookie `__Host-openroom` có các thuộc tính `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`. Phiên OTP hết hạn sau **12 giờ** kể từ khi đăng nhập theo mặc định (`SESSION_TTL_HOURS`). Máy chủ chỉ giữ OTP và mã băm của phiên trong bộ nhớ. Khi khởi động lại, mọi phiên và OTP đều hết hiệu lực. Đăng nhập lại thay thế phiên trước trong trình duyệt này. Khách vẫn vào bằng mã mời và tên hiển thị, không cần OTP.
 
 Trên `/home` hoặc `/admin`, chọn biểu tượng đăng xuất rồi chọn **Đăng xuất khỏi trình duyệt này** hoặc **Đăng xuất khỏi mọi thiết bị**. Lựa chọn thứ hai thu hồi tất cả phiên của cùng địa chỉ email, kể cả phiên hiện tại. Khi phiên hết hạn hoặc bị thu hồi, chủ phòng bị ngắt kết nối ngay cả trong giờ nghỉ và việc ghi hình dừng lại. Hãy lưu bản ghi trước khi đăng xuất. Đăng nhập lại bằng OTP để trở về phòng.
 

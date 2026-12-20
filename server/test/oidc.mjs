@@ -7,6 +7,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
 
 const dir = mkdtempSync(join(tmpdir(), 'openroom-oidc-'));
 process.env.DATA_DIR = dir;
+Object.assign(process.env, { LOG_OTP: '1', SMTP_HOST: '', RESEND_API_KEY: '', OTP_RATE_LIMIT_SECONDS: '0' });
 after(() => rmSync(dir, { recursive: true, force: true }));
 for (const key of Object.keys(process.env)) if (key.startsWith('OIDC_')) delete process.env[key];
 const { handleApi } = await import('../dist/httpApi.js');
@@ -223,8 +224,8 @@ test('host signaling resolves cookie only on the configured origin and rechecks 
 });
 async function otpLogin(email, headers) {
   const { Readable } = await import('node:stream');
-  const code = randomBytes(8).toString('hex');
-  store.data.otp[email] = { code, expiresAt: Date.now() + 30000, attempts: 0 };
+  const { debugCode: code } = await auth.requestOtp(email);
+  assert.ok(code);
   const req = Object.assign(Readable.from([JSON.stringify({email, code})]), { method:'POST', url:'/api/auth/verify-otp', headers });
   let result, cookie;
   await handleApi(req, {

@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -42,7 +42,7 @@ async function start(extra = {}) {
     cwd: new URL('../server/', import.meta.url), stdio: 'ignore',
     env: {
       DATA_DIR: dir, HOST: '127.0.0.1', PORT: String(port), ANNOUNCED_IP: '127.0.0.1',
-      RTC_MIN_PORT: '53000', RTC_MAX_PORT: '53040', MEDIA_WORKERS: '1',
+      RTC_MIN_PORT: process.env.RTC_MIN_PORT || '53000', RTC_MAX_PORT: process.env.RTC_MAX_PORT || '53040', MEDIA_WORKERS: '1',
       LOG_OTP: '1', OTP_RATE_LIMIT_SECONDS: '0.001', ...extra,
     },
   });
@@ -87,15 +87,27 @@ async function login(email, seconds = 43200, prior = '') {
 try {
   const legacy = randomBytes(32).toString('hex');
   const file = join(dir, 'openroom.json');
+  function checkSnapshot(...cookies) {
+    const raw = readFileSync(file, 'utf8');
+    const snapshot = JSON.parse(raw);
+    assert.ok(!('sessions' in snapshot) && !('otp' in snapshot) && !raw.includes(legacy));
+    for (const cookie of cookies) {
+      const token = cookie.split('=')[1];
+      const digest = createHash('sha256').update(token).digest('hex');
+      assert.ok(!raw.includes(token) && !raw.includes(digest), 'session material on disk');
+    }
+  }
   writeFileSync(file, JSON.stringify({
+    admin: { configured: false, email: '', allowedDomains: [] },
     sessions: { [legacy]: { email: admin, role: 'admin', expiresAt: Date.now() + 60000 } },
   }));
   await start();
+  checkSnapshot();
   assert.equal((await request('auth/me', `__Host-openroom=${legacy}`)).status, 401);
   assert.equal((await request('admin/setup', '', { adminEmail: admin, allowedDomains: ['example.test'] })).status, 200);
   const a = await login(admin);
   const h = await login(host);
-  assert.ok(!readFileSync(file, 'utf8').includes(h.split('=')[1]), 'new cookies must not be persisted in plaintext');
+  checkSnapshot(a, h);
   const bearer = { authorization: `Bearer ${a.split('=')[1]}` };
   assert.equal((await request('auth/me', '', undefined, bearer)).status, 401);
   assert.equal((await request('auth/me', '__Host-openroom=constructor')).status, 401);
@@ -149,24 +161,21 @@ try {
   await rotating;
   const another = connect(second);
   assert.equal((await joinRoom(another, role)).role, 'host');
-  // Block the atomic write, then retry with the same browser cookie.
-  async function failLogout(path, cookie, sessions) {
-    mkdirSync(`${file}.tmp`);
+  // Block replacement at the final path, regardless of the private temp filename.
+  async function logoutWithoutStorage(path, cookie) {
+    const backup = `${file}.saved`;
+    renameSync(file, backup);
     try {
-      const failed = await request(path, cookie, {});
+      mkdirSync(file);
+      // Positive control: a real settings write must fail, but logout must still work.
+      const failed = await request('admin/config', a, { driveFolderId: 'blocked' }, {}, 'PUT');
       assert.equal(failed.status, 500);
-      assert.equal(failed.headers.has('set-cookie'), false);
-      for (const [sessionCookie, socket] of sessions) {
-        assert.equal((await request('auth/me', sessionCookie)).status, 200);
-        assert.ok(socket.connected);
-      }
+      return await request(path, cookie, {});
     } finally {
-      rmSync(`${file}.tmp`, { recursive: true });
+      rmSync(file, { recursive: true, force: true });
+      renameSync(backup, file);
     }
   }
-  // Check before shutdown or any later save can mask an unpersisted retry.
-  const savedHosts = () => Object.values(JSON.parse(readFileSync(file, 'utf8')).sessions)
-    .filter(session => session.email === host).length;
 
   // Start an authenticated write before logout and finish its body afterwards.
   let stream;
@@ -175,52 +184,63 @@ try {
     body: new ReadableStream({ start(c) { stream = c; c.enqueue(Buffer.from('{')); } }),
   });
   await delay(100);
-  await failLogout('auth/logout', second, [[second, another]]);
   const single = disconnected(another);
-  const logout = await request('auth/logout', second, {});
+  const logout = await logoutWithoutStorage('auth/logout', second);
   assert.equal(logout.status, 200);
   assert.ok(logout.headers.get('set-cookie')?.includes('Max-Age=0'));
-  assert.equal(savedHosts(), 1);
+  checkSnapshot(a, h, second, other);
   await single;
   stream.enqueue(Buffer.from('}'));
   stream.close();
   assert.equal((await pending).status, 401);
   assert.equal(owner.connected, true);
+  assert.equal((await request('auth/me', h)).status, 200);
+  assert.equal((await request('auth/logout', second, {})).status, 200, 'logout retry is idempotent');
   assert.equal((await request('auth/me', second)).status, 401);
   const third = await login(host);
   const sibling = connect(third);
   assert.equal((await joinRoom(sibling, role)).role, 'host');
-  await failLogout('auth/logout-all', h, [[h, owner], [third, sibling]]);
   const done = Promise.all([disconnected(owner), disconnected(sibling)]);
-  const all = await request('auth/logout-all', h, {});
+  const all = await logoutWithoutStorage('auth/logout-all', h);
   assert.equal(all.status, 200);
   assert.ok(all.headers.get('set-cookie')?.includes('Max-Age=0'));
-  assert.equal(savedHosts(), 0);
+  checkSnapshot(a, h, second, third, other);
   await done;
   assert.equal((await joinRoom(connect(third), role)).error, 'unauthorized');
   assert.equal((await request('auth/me', h)).status, 401);
   assert.equal((await request('auth/me', third)).status, 401);
+  assert.equal((await request('auth/logout-all', h, {})).status, 401, 'revoked session cannot repeat account logout');
   assert.equal((await request('auth/me', a)).status, 200);
   assert.ok(guest.connected && moderator.connected);
   assert.equal((await request('auth/logout-all', '', {})).status, 401);
-  console.log('PASS: single and account-wide logout stop only matching host connections');
+  console.log('PASS: single and account-wide logout stop only matching hosts even when writes fail');
 
   const adminGone = disconnected(moderator);
   assert.equal((await request('auth/logout-all', a, {})).status, 200);
   await adminGone;
   assert.equal((await request(recording, a)).status, 401);
   assert.equal((await request('auth/me', other)).status, 200);
+  const pendingOtp = await (await request('auth/request-otp', '', { email: host })).json();
+  assert.ok(pendingOtp.debugCode);
   await stop();
+  checkSnapshot(a, h, second, third, other);
+  assert.ok(!readFileSync(file, 'utf8').includes(JSON.stringify(pendingOtp.debugCode)), 'pending OTP on disk');
   await start({ SESSION_TTL_HOURS: '0.0006' });
   assert.equal((await request('auth/me', third)).status, 401);
-  assert.equal((await request('auth/me', other)).status, 200);
+  assert.equal((await request('auth/me', other)).status, 401, 'restart must invalidate an active session');
+  assert.equal((await joinRoom(connect(other), role)).error, 'unauthorized');
+  assert.equal((await request('auth/verify-otp', '', { email: host, code: pendingOtp.debugCode })).status, 401);
+  const freshAdmin = await login(admin, 2);
+  assert.equal(await (await request(recording, freshAdmin)).text(), 'fixture');
   const expiring = await login(host, 2);
   const live = connect(expiring);
   assert.equal((await joinRoom(live, role)).role, 'host');
+  assert.ok((await live.timeout(1500).emitWithAck('meeting:pause', { until: null })).clock.pause);
   await disconnected(live);
   assert.equal((await request('auth/me', expiring)).status, 401);
   assert.equal((await joinRoom(connect(expiring), role)).error, 'unauthorized');
-  console.log('PASS: restart persistence, expiry without traffic, no replay');
+  checkSnapshot(freshAdmin, expiring);
+  console.log('PASS: restart clears sessions and OTPs, retains rooms and recordings; idle expiry, no replay');
 } finally {
   sockets.forEach(s => s.close());
   await stop();

@@ -45,7 +45,7 @@
             <button class="ghost" data-back data-i18n="setup.back"></button>
           </div>
 
-          <!-- Step 3: email (Resend) -->
+          <!-- Step 3: email -->
           <div class="wizard-panel hidden" data-panel="3">
             <h2 data-i18n="setup.step3.title"></h2>
             <p class="muted" data-i18n="setup.step3.body"></p>
@@ -55,19 +55,12 @@
                 <li data-i18n="setup.guide.1"></li>
                 <li data-i18n="setup.guide.2"></li>
                 <li data-i18n="setup.guide.3"></li>
-                <li data-i18n="setup.guide.4"></li>
-                <li data-i18n="setup.guide.5"></li>
               </ol>
             </div>
-            <label>
-              <span data-i18n="admin.resend.label"></span> <span class="muted" data-i18n="admin.resend.hint"></span>
-              <input id="setup-resend" type="password" data-i18n-placeholder="admin.resend.ph" />
-            </label>
             <label>
               <span data-i18n="admin.from.label"></span> <span class="muted" data-i18n="admin.from.hint"></span>
               <input id="setup-from" type="text" data-i18n-placeholder="admin.from.ph" />
             </label>
-            <p class="muted small" data-i18n="setup.resend.later"></p>
             <button class="primary" data-next data-i18n="setup.next"></button>
             <button class="ghost" data-back data-i18n="setup.back"></button>
           </div>
@@ -138,7 +131,6 @@
             <div id="config-edit-form" class="hidden edit-form">
               <label><span data-i18n="admin.domains.label"></span><input id="cfg-domains" type="text" /></label>
               <label><span data-i18n="admin.from.label"></span><input id="cfg-from" type="text" /></label>
-              <label><span data-i18n="admin.resend.label"></span><input id="cfg-resend" type="password" data-i18n-placeholder="admin.resend.ph" /></label>
               <div class="drive-oauth-box">
                 <div class="guide-box">
                   <div class="guide-title" data-i18n="admin.drive.guide.title"></div>
@@ -152,8 +144,6 @@
                   </ol>
                   <p class="muted small"><span data-i18n="admin.drive.redirect.note"></span> <code id="drive-redirect-uri"></code></p>
                 </div>
-                <label><span data-i18n="admin.drive.clientId.label"></span><input id="cfg-drive-clientid" type="text" /></label>
-                <label><span data-i18n="admin.drive.clientSecret.label"></span><input id="cfg-drive-secret" type="password" /></label>
                 <div class="row">
                   <button id="drive-connect" class="primary" data-i18n="admin.drive.connect"></button>
                   <button id="drive-disconnect" class="ghost compact" data-i18n="admin.drive.disconnect"></button>
@@ -161,7 +151,7 @@
                 </div>
               </div>
               <label><span data-i18n="admin.drive.label"></span> <span class="muted" data-i18n="admin.drive.hint"></span><input id="cfg-drive-folder" type="text" /></label>
-              <label><span data-i18n="admin.drive.sa.label"></span><textarea id="cfg-drive-sa" rows="4"></textarea></label>
+              <p class="muted small" data-i18n="admin.drive.sa.hint"></p>
               <div class="row">
                 <button id="config-save" class="primary" data-i18n="admin.config.save"></button>
                 <button id="config-cancel" class="ghost compact" data-i18n="admin.config.cancel"></button>

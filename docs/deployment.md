@@ -13,7 +13,7 @@ umask 077
 cp .env.example .env
 ```
 
-Edit the root `.env` before starting anything. The following is an example, not a working public IP or a universal capacity recommendation. Replace the documentation IP, domain and sender. Set a real sending-only `RESEND_API_KEY` in `.env` or enter it during private setup. Use a different project directory and data store from the local demo.
+Edit the root `.env` before starting anything. The following is an example, not a working public IP or a universal capacity recommendation. Replace the documentation IP, domain and sender. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_PASS` in the server environment. Use STARTTLS (default port 587) or set `SMTP_SECURE=1` for implicit TLS on 465. Without `SMTP_HOST`, configure a sending-only `RESEND_API_KEY` instead. Use a different project directory and data store from the local demo.
 
 ```dotenv
 ANNOUNCED_IP=203.0.113.10
@@ -57,7 +57,7 @@ On the workstation visit `http://127.0.0.1:18080/admin`. Complete [the wizard](g
   }
   ```
 
-- Proxy the whole site, including `/socket.io/` WebSocket upgrades and `/api/`. Allow recording uploads of at least 32 MiB and long-lived connections. Avoid logging invite query strings. Apply request limits to authentication and setup routes without throttling normal signaling.
+- Proxy the whole site, including `/socket.io/` WebSocket upgrades and `/api/`. Allow recording uploads of at least 32 MiB and long-lived connections. Exclude invite paths, query strings (including OAuth callbacks), Referer, authorization headers and bodies from all proxy and application logs. Apply request limits to authentication and setup routes without throttling normal signaling.
 - Allow the selected media range on **both UDP and TCP** in the host firewall and provider security rules. If behind NAT, forward the same ports without renumbering. Verify Docker's published ports as well as the host firewall. A DNS or HTTPS proxy alone does not carry the media.
 - Set `ANNOUNCED_IP` to the reachable media IP, not loopback or a Docker bridge address. Match the range exactly. A port collision or a huge published range can prevent Docker startup. Plan capacity across all simultaneous rooms, not just one.
 - The supplied client does not configure TURN servers. Installing a TURN daemon alone does not add relay candidates. Some restrictive networks will fail until the client has an appropriate ICE configuration. Test from a different network with an actual microphone and camera.
@@ -66,6 +66,6 @@ On the workstation visit `http://127.0.0.1:18080/admin`. Complete [the wizard](g
 
 Keep `.env` and `./data` private. The default bind mount stores `openroom.json` and `recordings/` under `./data`; custom paths need their own persistent mounts. Use a single server process against this data. Do not share the store across replicas.
 
-Before upgrading, let meetings finish, note `git rev-parse HEAD`, stop the stack with `docker compose stop`, and make a protected backup of `.env` and `data/` outside the checkout. Verify it can be restored. Review [changes](../CHANGELOG.md), fast-forward a clean checkout to the chosen revision, then run `docker compose up -d --build --wait`. Recheck health, admin state and a two-browser meeting. To roll back, stop the stack and use the previous revision with a compatible backup; restoring old data can discard newer activity.
+Before upgrading, [prepare the credential migration](auth.md#upgrading-an-existing-installation), let meetings finish, note `git rev-parse HEAD`, stop the stack with `docker compose stop`, and make a protected backup of `.env` and `data/` outside the checkout. Verify it can be restored. Review [changes](../CHANGELOG.md), fast-forward a clean checkout to the chosen revision, then run `docker compose up -d --build --wait`. Recheck health, admin state and a two-browser meeting. To roll back, stop the stack and use the previous revision with a compatible backup; restoring old data can discard newer activity.
 
 For diagnostics, run `docker compose logs --tail=50 server` locally. The server-only `/debug` endpoint is sensitive and is not proxied by the bundled nginx. Do not post raw output. See [support](../SUPPORT.md), [security](../SECURITY.md) and [capacity planning](capacity-planning.md).

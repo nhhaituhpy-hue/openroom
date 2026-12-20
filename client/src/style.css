@@ -790,6 +790,11 @@ textarea {
   font-size: 14px;
 }
 
+.guide-box,
+#config-edit-form {
+  overflow-wrap: anywhere;
+}
+
 .guide-box {
   margin-bottom: 16px;
   padding: 14px 16px;
