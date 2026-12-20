@@ -7,7 +7,8 @@ import { Peer } from '../sfu/Peer.js';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
 import { store } from '../store.js';
-import { validateSession } from '../auth.js';
+import { sameOrigin, sessionCookie } from '../browserSession.js';
+import { validateSession, watchSession } from '../auth.js';
 import { logMeetingEvent, touchMeetingPeak, status, pause, resume, stop } from '../sessions.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
@@ -19,16 +20,24 @@ type Ack = ((resp: unknown) => void) | undefined;
  * socket.io signaling. Maps each socket to one Peer (peer.id === socket.id).
  *
  * Access model:
- *   - host/admin (authenticated) → `join` with { roomId, token } → can speak
+ *   - host/admin (authenticated) → `join` with { roomId } and a session cookie → can speak
  *     immediately and manage the room (approve/revoke guests).
  *   - guest → `join` with { inviteCode } → listen-only; must raise hand and be
  *     approved before producing audio/video.
  */
 export function createSignalingServer(httpServer: http.Server, sfu: SfuManager): Server {
   const io = new Server(httpServer, {
-    cors: { origin: '*' },
     transports: ['websocket', 'polling'],
     maxHttpBufferSize: 4e6,
+  });
+
+  // Check upgrades and subsequent polling requests as well as handshakes.
+  // Same-origin XHR GETs often have Fetch Metadata but no Origin header.
+  io.engine.use((req: http.IncomingMessage, _res: unknown, next: (err?: Error) => void) => {
+    const localPoll = req.method === 'GET' && !req.headers.upgrade &&
+      req.headers['sec-fetch-site'] === 'same-origin';
+    const allowed = req.headers.origin !== undefined ? sameOrigin(req) : !sessionCookie(req) || localPoll;
+    next(allowed ? undefined : new Error('forbidden'));
   });
 
   const boundRooms = new Set<string>();
@@ -93,7 +102,16 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (roomId) io.to(roomId).emit('peerUpdated', changed.publicInfo());
     };
 
-    let sessionActive: (() => boolean) | undefined;
+    const session = validateSession(sessionCookie(socket.request));
+    let unwatch: (() => void) | undefined;
+    const endSession = () => {
+      socket.emit('session:ended');
+      socket.disconnect(true);
+    };
+    socket.use((_event, next) => {
+      if (peer?.role === 'host' && !session?.active()) return endSession();
+      next();
+    });
     let joining = false;
     const onBreak = () => !!(roomId && store.data.meetings[roomId]?.clock?.pause);
     socket.on('join', async (data: any, ack: Ack) => {
@@ -111,15 +129,13 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         let email = '';
 
         if (role === 'host') {
-          const session = validateSession(data?.token);
-          if (!session) return ackErr(ack, 'unauthorized');
+          if (!session?.active()) return ackErr(ack, 'unauthorized');
           const rawRoomId = String(data?.roomId ?? '').trim();
           if (!ROOM_ID_RE.test(rawRoomId)) return ackErr(ack, 'invalid-room-id');
           const rec = Object.values(store.data.rooms).find((r) => r.roomId === rawRoomId);
           if (!rec) return ackErr(ack, 'room-not-found');
           if (session.role !== 'admin' && rec.hostEmail !== session.email)
             return ackErr(ack, 'forbidden');
-          sessionActive = session.active;
           e2ee = rec.e2ee;
           targetRoomId = rawRoomId;
           email = session.email;
@@ -138,6 +154,11 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           if (!room.peerCount) room.close();
           return ackErr(ack, 'room-not-found');
         }
+        const liveSession = role === 'host' ? session : null;
+        if (role === 'host' && !liveSession?.active()) {
+          if (!room.peerCount) room.close();
+          return ackErr(ack, 'unauthorized');
+        }
         if (room.peerCount >= config.maxPeersPerRoom) return ackErr(ack, 'room-full');
 
         bindRoom(room);
@@ -145,6 +166,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         peer = new Peer(socket.id, displayName, role, email);
         roomId = targetRoomId;
         room.addPeer(peer);
+        if (liveSession) unwatch = watchSession(liveSession, endSession);
         socket.join(targetRoomId!);
         const firstHost = role === 'host' && !status(targetRoomId!).since;
         logMeetingEvent(targetRoomId!, 'joined', displayName, role);
@@ -170,6 +192,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           `[room:${targetRoomId}] ${role} ${peer.id} joined as "${displayName}" (${room.peerCount} total)`,
         );
       } catch (err) {
+        unwatch?.();
+        unwatch = undefined;
         logger.error('join failed:', (err as Error).message);
         if (roomId && peer) {
           sfu.getRoom(roomId)?.removePeer(peer.id);
@@ -183,7 +207,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
     for (const action of ['pause','resume'] as const) {
       socket.on(`meeting:${action}`, (data: any, ack: Ack) => {
-        if (!roomId || peer?.role !== 'host' || !sessionActive?.()) return ackErr(ack,'forbidden');
+        if (!roomId || peer?.role !== 'host' || !session?.active()) return ackErr(ack,'forbidden');
         const room = sfu.getRoom(roomId);
         if (!room || room.getPeer(peer.id) !== peer) return ackErr(ack,'not-joined');
         try {
@@ -399,6 +423,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     });
 
     const onLeave = (): void => {
+      unwatch?.();
+      unwatch = undefined;
       if (roomId && peer) {
         const room = sfu.getRoom(roomId);
         room?.removePeer(peer.id);

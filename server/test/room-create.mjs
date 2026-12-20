@@ -25,8 +25,9 @@ try {
     const req = Readable.from([JSON.stringify({ name: 'Retry', e2ee: 'a'.repeat(64) })]);
     req.method = 'POST';
     req.url = '/api/rooms';
-    req.headers = { authorization: `Bearer ${token}` };
+    req.headers = { host: 'localhost', origin: 'http://localhost', 'x-openroom': '1', cookie: `__Host-openroom=${token}` };
     const res = {
+      setHeader() {},
       writeHead(status) { this.status = status; },
       end(body) { this.body = JSON.parse(body); },
     };

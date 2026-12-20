@@ -14,7 +14,7 @@ Object.assign(process.env, {
   DATA_DIR: dir, RECORDINGS_DIR: path.join(dir, 'recordings'), LOG_OTP: '1', DEBUG: '',
   SMTP_HOST: '', RESEND_API_KEY: '', DRIVE_SERVICE_ACCOUNT: '', DRIVE_CLIENT_SECRET: '',
   DRIVE_CLIENT_ID: '', DRIVE_VAULT_KEY: '', OTP_RATE_LIMIT_SECONDS: '30', OTP_MAX_ATTEMPTS: '5',
-  SESSION_TTL_HOURS: '168', OTP_TTL_MINUTES: '5',
+  SESSION_TTL_HOURS: '12', OTP_TTL_MINUTES: '5',
 });
 const { store } = await import('../dist/store.js');
 const auth = await import('../dist/auth.js');
@@ -38,6 +38,43 @@ test('demo OTP and session survive a save only in memory; logout revokes', async
   assert.ok(!auth.validateSession('constructor'));
   auth.revokeSession(token);
   assert.ok(!auth.validateSession(token));
+});
+
+test('issued sessions use the configured or explicit lifetime without writing credentials', t => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const save = t.mock.method(store, 'save', () => { throw new Error('no disk'); });
+  assert.equal(typeof auth.issueSession, 'function');
+  const first = auth.issueSession(email, 'admin');
+  const short = auth.issueSession('host@example.test', 'host', 1500);
+  assert.ok(/^[a-f0-9]{64}$/.test(first) && first !== short);
+  assert.equal(auth.validateSession(first)?.expiresAt, now + config.sessionTtlMs);
+  assert.equal(auth.validateSession(short)?.role, 'host');
+  now += 1500;
+  assert.ok(!auth.validateSession(short));
+  assert.ok(auth.validateSession(first));
+  auth.revokeSession(first);
+  assert.equal(save.mock.callCount(), 0);
+});
+
+test('account logout invalidates all matching sessions before notifying live watchers', t => {
+  const first = auth.issueSession(email, 'admin');
+  const second = auth.issueSession(email, 'admin');
+  const other = auth.issueSession('other@example.test', 'host');
+  const closed = [];
+  const unwatch = [first, second, other].map((token, i) => auth.watchSession(auth.validateSession(token), () => {
+    assert.ok(!auth.validateSession(first) && !auth.validateSession(second));
+    closed.push(i);
+  }));
+  t.mock.method(store, 'save', () => { throw new Error('no disk'); });
+  try {
+    auth.revokeSession(first, true);
+    assert.deepEqual(closed, [0, 1]);
+    assert.ok(auth.validateSession(other));
+  } finally {
+    unwatch.forEach(stop => stop());
+    auth.revokeSession(other);
+  }
 });
 
 test('failed delivery never activates an OTP or reflects provider diagnostics', async t => {
@@ -112,10 +149,13 @@ test('corrupt store neither reopens setup nor leaks JSON fragments', async () =>
 const { handleApi } = await import('../dist/httpApi.js');
 async function api(method, url, body, token) {
   const req = Readable.from(body ? [JSON.stringify(body)] : []);
-  Object.assign(req, { method, url: '/api/' + url, headers: token ? { authorization: `Bearer ${token}` } : {} });
-  const result = {};
+  const headers = { host: 'localhost', origin: 'http://localhost', 'x-openroom': '1' };
+  if (token) headers.cookie = `__Host-openroom=${token}`;
+  Object.assign(req, { method, url: '/api/' + url, headers });
+  const result = { headers: {} };
   await handleApi(req, {
-    writeHead(status, headers) { Object.assign(result, { status, headers }); },
+    setHeader(name, value) { result.headers[name.toLowerCase()] = value; },
+    writeHead(status, headers) { result.status = status; Object.assign(result.headers, headers); },
     end(data) { if (data) result.body = JSON.parse(data); },
   }, {});
   return result;
@@ -125,7 +165,10 @@ async function login() {
   const otp = await api('POST', 'auth/request-otp', { email });
   const verified = await api('POST', 'auth/verify-otp', { email, code: otp.body.debugCode });
   assert.equal(verified.status, 200);
-  return verified.body.token;
+  assert.ok(!('token' in verified.body));
+  const cookie = verified.headers['set-cookie'];
+  assert.ok(cookie?.startsWith('__Host-openroom=') && cookie.includes('HttpOnly'));
+  return cookie.split(';')[0].split('=')[1];
 }
 
 test('admin routes reject credentials before mutation and show only provider status', async () => {
@@ -159,6 +202,7 @@ test('admin routes reject credentials before mutation and show only provider sta
 });
 
 test('Drive OAuth requires server settings, encrypts refresh across restart and disconnects', async t => {
+  store.save();
   const token = await login();
   const route = 'admin/drive/oauth-url?redirectUri=https://example.test/api/drive/oauth-callback';
   assert.equal((await api('GET', route, null, token)).status, 400);
@@ -219,7 +263,7 @@ test('provider failures cannot return token payloads; both Drive export modes wo
   assert.equal(uploads, 2);
 });
 
-test('expiry, attempts and restart fail closed; a digest cannot be used as bearer', async t => {
+test('expiry, attempts and restart fail closed; a digest cannot be used as a cookie', async t => {
   let now = Date.now();
   t.mock.method(Date, 'now', () => now);
   config.otpRateLimitMs = 0;
@@ -257,7 +301,7 @@ test('DEBUG alone never enables OTP disclosure', async () => {
   assert.equal(production.logOtp, false);
 });
 
-test('a connected host can check revocation without keeping its raw bearer', async () => {
+test('a connected host can check revocation without keeping its raw cookie', async () => {
   const token = await login();
   const session = auth.validateSession(token);
   assert.ok(session && !JSON.stringify(session).includes(token));

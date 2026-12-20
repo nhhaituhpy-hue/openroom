@@ -188,14 +188,19 @@ export function verifyOtp(email: string, code: string): OtpVerifyResult {
 
   challenges.delete(clean);
   const role: 'admin' | 'host' = clean === store.data.admin.email ? 'admin' : 'host';
-  const token = crypto.randomBytes(32).toString('hex');
-  const id = sessionKey(token);
-  const expiresAt = Date.now() + config.sessionTtlMs;
-  sessions.set(id, { email: clean, role, expiresAt, active: () => sessions.has(id) && Date.now() < expiresAt });
-  return { ok: true, token, role };
+  return { ok: true, token: issueSession(clean, role), role };
 }
 
 // --- Sessions -----------------------------------------------------------------
+
+// Return the raw value only to the cookie issuer; retain only its digest.
+export function issueSession(email: string, role: Session['role'], ttlMs = config.sessionTtlMs): string {
+  const token = crypto.randomBytes(32).toString('hex');
+  const id = sessionKey(token);
+  const expiresAt = Date.now() + ttlMs;
+  sessions.set(id, { email, role, expiresAt, active: () => sessions.has(id) && Date.now() < expiresAt });
+  return token;
+}
 
 export function validateSession(token: string | undefined): Session | null {
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return null;
@@ -209,6 +214,41 @@ export function validateSession(token: string | undefined): Session | null {
   return session;
 }
 
-export function revokeSession(token: string | undefined): void {
-  if (token) sessions.delete(sessionKey(token));
+// Session object identity is stable for the life of this single-writer process.
+// Revoke immediately; don't wait for a host to send the next event.
+const listeners = new WeakMap<Session, Set<() => void>>();
+
+export function watchSession(session: Session, close: () => void): () => void {
+  const active = listeners.get(session) ?? new Set<() => void>();
+  listeners.set(session, active);
+  active.add(close);
+  // Long operator-configured lifetimes may exceed Node's timer limit.
+  const schedule = (): NodeJS.Timeout => {
+    const ms = Math.max(1, session.expiresAt - Date.now());
+    return setTimeout(() => {
+      if (Date.now() >= session.expiresAt) close();
+      else timer = schedule();
+    }, Math.min(ms, 2_147_483_647)).unref();
+  };
+  let timer = schedule();
+  return () => {
+    clearTimeout(timer);
+    active.delete(close);
+  };
+}
+
+export function revokeSession(token: string | undefined, all = false): void {
+  const current = validateSession(token);
+  if (!current) return;
+  // Invalidate the whole set before closing sockets. Logout never needs a disk write.
+  const revoked: Session[] = [];
+  for (const [id, session] of sessions) {
+    if (all ? session.email === current.email : session === current) {
+      sessions.delete(id);
+      revoked.push(session);
+    }
+  }
+  for (const session of revoked) {
+    for (const close of listeners.get(session) ?? []) close();
+  }
 }

@@ -1298,6 +1298,16 @@ dialog h2 {
   margin-top: 20px;
 }
 
+.logout-dialog .dialog-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.logout-dialog button {
+  white-space: normal;
+  min-height: 44px;
+}
+
 .dialog-actions .note {
   margin: 0 auto 0 0;
 }
