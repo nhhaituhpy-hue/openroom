@@ -348,6 +348,20 @@ textarea {
 
 /* ---- brand + language --------------------------------------------------- */
 
+.ghost[data-page-back] {
+  min-height: 44px;
+  padding-inline: 12px;
+  gap: 6px;
+}
+
+.join-screen > [data-page-back] {
+  position: absolute;
+  top: 16px;
+  left: 20px;
+}
+
+.agenda-page .agenda-bar { flex-wrap: wrap; }
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -791,7 +805,7 @@ textarea {
 }
 
 .bar-inner {
-  justify-content: space-between;
+  flex-wrap: wrap;
   max-width: var(--wrap);
   min-height: 64px;
   margin: 0 auto;
@@ -819,6 +833,7 @@ textarea {
 }
 
 .bar-end {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2638,9 +2653,9 @@ dialog h2 {
   }
 }
 
-@media (max-width: 400px) {
-  #dash-view .bar-inner { flex-wrap: wrap; gap: 6px; padding-block: 6px; }
-  #dash-view .bar-end { margin-left: auto; }
+@media (max-width: 32rem) {
+  .home-topbar .bar-inner { justify-content: space-between; gap: 6px; padding-block: 6px; }
+  .ghost[data-page-back] { font-size: 13px; padding-inline: 9px; gap: 4px; }
 }
 
 @media (max-width: 720px) {

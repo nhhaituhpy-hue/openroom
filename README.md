@@ -1,6 +1,6 @@
 # OpenRoom
 
-[Tiếng Việt](README.vi.md) · [Project site](https://nhhaituhpy-hue.github.io/openroom/?lang=en) · [Five-minute install](docs/install.md) · [Connect an AI agent](docs/mcp.md) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
+[Tiếng Việt](README.vi.md) · [Project site](https://nhhaituhpy-hue.github.io/openroom/?lang=en) · [Five-minute install](docs/install.md) · [Schedules](#class-and-meeting-schedules) · [Connect an AI agent](docs/mcp.md) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
 
 OpenRoom is an open-source (MIT) WebRTC classroom and meeting app you host on your own server. Create a room in Admin or ask an AI agent to schedule it through MCP. Guests follow a link or scan a QR code, enter a name and wait for admission if the waiting room is on. No student accounts needed.
 
@@ -37,7 +37,27 @@ Press `Ctrl+C` to stop; keep `./data` for your next sign-in. [Five-minute guide 
 
 ## Class and meeting schedules
 
-From Admin, open **Monthly calendar** (`/calendar`) and select a day to view, create or edit sessions. **Public schedule** (`/schedule`) shows a day or month in the viewer’s time zone. Sessions are private unless explicitly listed. Guests still need a separate invitation. [Schedule and privacy guide](docs/schedule.md)
+### Monthly calendar for administrators · `/calendar`
+
+Open **Admin → Monthly calendar**. Each date with scheduled sessions shows a count and short titles. Use the arrows to change months or **Today** to return to the current month. Select a date to see every session, edit one or choose **Schedule a session** with the date already filled in.
+
+Both day views show the full week from **Monday to Sunday**. Select any day to see its sessions below. The arrows move one week at a time, keeping the selected weekday even across month boundaries.
+
+### Public schedule for attendees · `/schedule`
+
+**Every session starts private.** When creating or editing one, enter an **Audience**, optionally select **Mark as important**, then enable **Show on the public calendar** and save. Clear that option and save to unlist the session without cancelling the room.
+
+At 09:15, for example, two sessions that started at 09:00 are easy to tell apart:
+
+| Local time | Session | Audience | Scheduled status |
+| --- | --- | --- | --- |
+| 09:00–09:45 | **Physics 10 · Important** | Class A students | Live now |
+| 09:00–09:30 | Start-of-term meeting | Parents | Live now |
+| 10:00–10:30 | Orientation | New students | Upcoming |
+
+Share `/schedule` on your server. Anyone can browse by day or month without signing in. **Upcoming → Live now → Ended** updates automatically at the planned start and end times, not when people join or leave.
+
+**Viewing the schedule does not grant admission.** The board excludes internal notes, attendee emails, invitation codes, guest links and QR codes. Use group labels in public fields and send invitations separately. [Schedule guide](docs/schedule.md) · [See the example on the project site](https://nhhaituhpy-hue.github.io/openroom/?lang=en#schedule)
 
 ## Connect an AI agent through MCP
 
@@ -51,7 +71,7 @@ In **Settings → API keys → Create API key**, name the key, set an expiry and
 | `rooms:write` | `rooms_create`, `rooms_reschedule`, `rooms_cancel` — schedule, move or cancel a session |
 | `invites:write` | `invites_get`, `invites_rotate` — retrieve or replace a guest code, link and PNG QR |
 
-To list a new session publicly, grant `schedule:publish` alongside `rooms:write` and set `publicSchedule: true`.
+To publish a new session with `rooms_create`, grant both `rooms:write` and `schedule:publish`. Supply `scheduledAt` with a time zone and explicitly set `publicSchedule: true`. Use `audience` for the group label and `important` for priority. The `description` stays internal. Existing keys do not gain publishing rights.
 
 The key appears once. Save it in your client’s secret manager, not in chat. Check last use, rotate or revoke it in Admin. Permissions cover all ordinary rooms hosted by the administrator. They exclude end-to-end encrypted rooms, key management and system settings.
 
