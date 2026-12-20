@@ -4,7 +4,7 @@ import fs from 'node:fs';
 /**
  * Google Drive export. Two credential modes:
  *
- *   1. OAuth (recommended) — the operator sets server credentials, the
+ *   1. OAuth (recommended) — the admin saves client credentials, the
  *      user clicks "Connect Google Drive", approves via Google's consent
  *      screen, and recordings land in *their own* Drive. Easiest for
  *      non-technical users — no service account, no folder sharing.
@@ -55,7 +55,7 @@ async function multipartUpload(
     fileBytes,
     Buffer.from(`\r\n--${boundary}--\r\n`),
   ]);
-  const upRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+  const upRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true', {
     method: 'POST',
     headers: {
       authorization: `Bearer ${accessToken}`,

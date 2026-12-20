@@ -4,36 +4,136 @@ import path from 'node:path';
 import { config } from './config.js';
 import { readPrivate, writePrivate } from './privateFile.js';
 
-const file = path.join(config.dataDir, 'drive.vault');
+const file = path.join(config.dataDir, 'drive.vault'); // Existing env-backed OAuth tokens.
+const settings = path.join(config.dataDir, 'drive-settings.vault');
+const localKey = path.join(config.dataDir, 'drive-settings.key');
+const purpose = Buffer.from('openroom:drive-settings:v1');
 
-export function oauthReady(): boolean {
-  return !!config.driveClientId && !!config.driveClientSecret && /^[a-f0-9]{64}$/i.test(config.driveVaultKey);
-}
+type SavedDrive =
+  | { mode: 'off' }
+  | { mode: 'service-account'; serviceAccount: string; folderId: string }
+  | { mode: 'oauth'; clientId: string; clientSecret: string; refresh?: string };
 
-function key(): Buffer {
-  if (!oauthReady()) throw new Error('Drive OAuth not configured');
+function envKey(): Buffer {
+  if (!/^[a-f0-9]{64}$/i.test(config.driveVaultKey)) throw new Error('Invalid Drive key');
   return Buffer.from(config.driveVaultKey, 'hex');
 }
 
-// AES-256-GCM: 12-byte nonce | 16-byte tag | ciphertext. Bind to the OAuth client.
-export function saveRefreshToken(token: string): void {
-  const nonce = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', key(), nonce);
-  cipher.setAAD(Buffer.from(config.driveClientId));
-  const ciphertext = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()]);
-  writePrivate(file, Buffer.concat([nonce, cipher.getAuthTag(), ciphertext]));
+function settingsKey(create = false): Buffer {
+  if (config.driveVaultKey) return envKey();
+  const key = readPrivate(localKey);
+  if (key?.length === 32) return key;
+  if (key || !create) throw new Error('Drive settings locked');
+  const fresh = crypto.randomBytes(32);
+  writePrivate(localKey, fresh);
+  return fresh;
 }
 
-export function readRefreshToken(): string | undefined {
-  const data = readPrivate(file);
-  if (!data) return undefined;
+// Same authenticated envelope as the legacy token; distinct purpose for portal settings.
+function seal(plain: string, key: Buffer, aad: Buffer): Buffer {
+  const nonce = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce);
+  cipher.setAAD(aad);
+  const ciphertext = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+  return Buffer.concat([nonce, cipher.getAuthTag(), ciphertext]);
+}
+
+function open(data: Buffer, key: Buffer, aad: Buffer): string {
   if (data.length <= 28) throw new Error('Invalid Drive vault');
-  const cipher = crypto.createDecipheriv('aes-256-gcm', key(), data.subarray(0, 12));
-  cipher.setAAD(Buffer.from(config.driveClientId));
+  const cipher = crypto.createDecipheriv('aes-256-gcm', key, data.subarray(0, 12));
+  cipher.setAAD(aad);
   cipher.setAuthTag(data.subarray(12, 28));
   return Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString('utf8');
 }
 
+function saved(): SavedDrive | undefined {
+  const data = readPrivate(settings);
+  if (!data) return;
+  const value = JSON.parse(open(data, settingsKey(), purpose));
+  if (value?.mode === 'service-account' && value.folderId && value.serviceAccount) return value;
+  if (value?.mode === 'off' || (value?.mode === 'oauth' && value.clientId && value.clientSecret)) return value;
+  throw new Error('Invalid Drive settings');
+}
+
+// A single atomic write binds the portal's refresh token to the selected OAuth client.
+function save(value: SavedDrive): void {
+  writePrivate(settings, seal(JSON.stringify(value), settingsKey(!readPrivate(settings)), purpose));
+}
+
+// Only a readable legacy file with unusable authorization can be discarded.
+// A failed portal read (including a missing key) must always stay locked.
+export class LegacyDriveLocked extends Error {}
+
+export function effectiveDrive() {
+  const value = saved();
+  if (value) return {
+    source: 'portal', mode: value.mode, clientId: value.mode === 'oauth' ? value.clientId : '',
+    clientSecret: value.mode === 'oauth' ? value.clientSecret : '',
+    refresh: value.mode === 'oauth' ? value.refresh : undefined,
+    serviceAccount: value.mode === 'service-account' ? value.serviceAccount : '',
+    folderId: value.mode === 'service-account' ? value.folderId : '',
+  };
+  const { driveClientId: clientId, driveClientSecret: clientSecret, driveServiceAccount: serviceAccount } = config;
+  const ready = !!clientId && !!clientSecret && /^[a-f0-9]{64}$/i.test(config.driveVaultKey);
+  const token = readPrivate(file);
+  let refresh: string | undefined;
+  if (token) {
+    if (!ready) throw new LegacyDriveLocked();
+    try { refresh = open(token, envKey(), Buffer.from(clientId)); }
+    catch { throw new LegacyDriveLocked(); }
+    if (!refresh) throw new LegacyDriveLocked();
+  }
+  return { source: 'environment', mode: ready ? 'oauth' : 'off', clientId, clientSecret, serviceAccount,
+    folderId: '', refresh };
+}
+
+export function readRefreshToken(): string | undefined { return effectiveDrive().refresh; }
+
+export function saveRefreshToken(refresh: string): void {
+  const current = effectiveDrive();
+  if (current.mode !== 'oauth' || !refresh) throw new Error('Drive not configured');
+  const { clientId, clientSecret } = current;
+  if (current.source === 'portal') save({ mode: 'oauth', clientId, clientSecret, refresh });
+  else writePrivate(file, seal(refresh, envKey(), Buffer.from(clientId)));
+}
+
 export function disconnectDrive(): void {
-  fs.rmSync(file, { force: true });
+  const value = saved();
+  if (!value) fs.rmSync(file, { force: true });
+  else if (value.mode === 'oauth') save({ mode: 'oauth', clientId: value.clientId, clientSecret: value.clientSecret });
+}
+
+// Only the signing identity is needed. Never take provider URLs from a pasted JSON file.
+function serviceCredentials(text: unknown): string | undefined {
+  if (typeof text !== 'string' || text.length > 16384) return;
+  try {
+    const { type, client_email, private_key } = JSON.parse(text);
+    if (type !== 'service_account' || typeof client_email !== 'string' ||
+        !/^[a-z0-9._-]+@[a-z0-9.-]+\.gserviceaccount\.com$/i.test(client_email) ||
+        typeof private_key !== 'string' || !private_key.startsWith('-----BEGIN PRIVATE KEY-----') ||
+        crypto.createPrivateKey(private_key).asymmetricKeyType !== 'rsa') return;
+    return JSON.stringify({ type, client_email, private_key });
+  } catch { return; }
+}
+
+export function applyDriveSettings(input: unknown, saveLegacyFolder: (id: string) => void): string | undefined {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return 'invalid-drive';
+  const b = input as Record<string, unknown>;
+  const only = (...keys: string[]) => Object.keys(b).every(k => k === 'mode' || keys.includes(k));
+  const old = effectiveDrive();
+  if (old.refresh) return 'disconnect-first';
+  if (b.mode === 'oauth' && only('clientId', 'clientSecret')) {
+    if (typeof b.clientId !== 'string' || b.clientId.length > 255 || !/^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(b.clientId)) return 'invalid-client-id';
+    if (typeof b.clientSecret !== 'string' || !/^[A-Za-z0-9_-]{8,512}$/.test(b.clientSecret)) return 'invalid-client-secret';
+    save({ mode:'oauth', clientId:b.clientId, clientSecret:b.clientSecret });
+  } else if (b.mode === 'service-account' && only('serviceAccount', 'folderId')) {
+    if (typeof b.folderId !== 'string' || !/^[a-zA-Z0-9_-]{1,256}$/.test(b.folderId)) return 'invalid-folder-id';
+    const serviceAccount = b.serviceAccount === undefined ? old.serviceAccount : serviceCredentials(b.serviceAccount);
+    if (!serviceAccount) return 'invalid-service-account';
+    // For environment-managed accounts a folder-only change must not copy,
+    // pin or shadow a credential that the operator can rotate externally.
+    if (b.serviceAccount === undefined && old.source === 'environment') saveLegacyFolder(b.folderId);
+    else save({ mode: 'service-account', folderId: b.folderId, serviceAccount });
+  } else if (b.mode === 'off' && only()) save({ mode:'off' });
+  else return 'invalid-drive';
 }

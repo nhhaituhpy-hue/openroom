@@ -1,0 +1,16 @@
+#drive-settings { border-top: 1px solid var(--line); padding-top: 16px; margin-bottom: 0; overflow-wrap: anywhere; }
+#drive-settings > summary { padding-block: 8px; }
+#drive-form { border-top: 0; padding-top: 0; margin-top: 8px; }
+#drive-form .row { margin-block: 14px; }
+#drive-form button { min-height: 44px; max-width: 100%; white-space: normal; }
+#drive-form button[aria-pressed=true] { color: var(--on-accent); background: var(--espresso); }
+#drive-form label { margin-bottom: 6px; }
+#drive-form input { min-width: 0; }
+#drive-form .guide-box { margin-bottom: 14px; }
+#drive-form .guide-list { margin-top: 12px; }
+.drive-pair { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+.drive-uri { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 14px; font-size: 14px; }
+.drive-uri code { user-select: all; font-size: 13px; }
+#drive-state:not(:empty), #drive-form .drive-pair + p { margin-top: 12px; }
+#drive-status { color: var(--accent-ink); font-size: 14px; font-weight: 600; }
+#drive-form [hidden] { display: none; }
