@@ -1,4 +1,5 @@
 import { api, browserIdentity, logoutSession } from './api';
+import { generateKey, roomKey } from './sframe';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import './style.css';
@@ -21,6 +22,7 @@ interface Room {
   scheduledAt?: number;
   description?: string;
   inviteUrl: string;
+  e2ee?: string;
   peers: number;
   clock?:Clock;
 }
@@ -123,6 +125,7 @@ function agendaItem(r: Room, status: Status): string {
       <div class="room-body">
         <div class="room-title-line">
           <h3 class="room-title" title="${name}">${name}</h3>
+          ${r.e2ee ? '<span class="code-chip">E2EE</span>' : ''}
           ${status==='paused' ? `<span class="pause-tag">${t('break.round',{n:String(r.clock?.round)})}</span>` : ''}
           ${status === 'live' ? `<span class="live-badge" title="${t('home.live.people', { n: String(r.peers) })}"><span class="dot"></span>${t('home.live.badge')}${icon('users', 13)}${r.peers}</span>` : ''}
         </div>
@@ -258,10 +261,10 @@ async function loadRooms(): Promise<void> {
   }
 }
 
-async function createRoom(opts: { name?: string; scheduledAt?: number; description?: string }): Promise<string | null> {
+async function createRoom(opts: { name?: string; scheduledAt?: number; description?: string; e2ee?: string }): Promise<string | null> {
   try {
-    const r = await api<{ inviteCode?: string; error?: string }>('/api/rooms', { method: 'POST', token, body: opts });
-    if (r.error || !r.inviteCode) throw new Error(r.error ?? 'unknown');
+    const r = await api<{ inviteCode?: string; e2ee?: string; error?: string }>('/api/rooms', { method: 'POST', token, body: opts });
+    if (r.e2ee !== opts.e2ee || r.error || !r.inviteCode) throw new Error(r.error ?? 'unknown');
     return r.inviteCode;
   } catch {
     return null;
@@ -316,7 +319,33 @@ function localDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+const protect = $<HTMLInputElement>('#sched-e2ee');
+const secret = $<HTMLInputElement>('#sched-key');
+function resetKey() {
+  secret.value = '';
+  protect.checked = false;
+  $('#sched-secret').hidden = true;
+}
+protect.onchange = () => {
+  if (!protect.checked) {
+    $<HTMLButtonElement>('#sched-submit').disabled = false;
+    $('#sched-status').textContent = '';
+    return resetKey();
+  }
+  if (!crypto.subtle || !('RTCRtpScriptTransform' in window) || !/Chrom(e|ium)\//.test(navigator.userAgent)) {
+    $<HTMLButtonElement>('#sched-submit').disabled = true;
+    $('#sched-status').textContent = t('secure.failed');
+    return;
+  }
+  $('#sched-status').textContent = '';
+  secret.value = generateKey();
+  $('#sched-secret').hidden = false;
+  secret.select();
+};
+$('#schedule-dialog').addEventListener('close', resetKey);
 function openSchedule(): void {
+  if (protect.disabled) return;
+  resetKey();
   const next = new Date(Date.now() + 3_600_000);
   next.setMinutes(0, 0, 0);
   $<HTMLInputElement>('#sched-date').value = localDate(next);
@@ -351,9 +380,16 @@ async function scheduleMeeting(): Promise<void> {
     return;
   }
   submit.disabled = true;
+  protect.disabled = true;
   status.textContent = t('home.schedule.creating');
   const desc = $<HTMLTextAreaElement>('#sched-desc').value.trim();
-  const code = await createRoom({ name, scheduledAt: dt.getTime(), description: desc });
+  let e2ee: string | undefined;
+  if (protect.checked) {
+    try { e2ee = (await roomKey(secret.value)).check; }
+    catch { protect.disabled = submit.disabled = false; status.textContent = t('secure.failed'); return; }
+  }
+  const code = await createRoom({ name, scheduledAt: dt.getTime(), description: desc, e2ee });
+  protect.disabled = false;
   if (code) {
     $<HTMLDialogElement>('#schedule-dialog').close();
     await loadRooms();

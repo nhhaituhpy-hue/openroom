@@ -64,7 +64,7 @@ OpenRoom runs on one server. By default, the mediasoup selective forwarding unit
 
 ## Where data goes
 
-The server keeps configuration, login sessions and room history in a JSON file. Recordings are optional and stored on disk. Email delivery uses your own SMTP server when SMTP_HOST is set, or Resend as a fallback; connecting Google Drive sends recording copies to Google. WebRTC encrypts media in transit to the SFU, not end to end between participants. An invite is a bearer link: keep it out of public channels.
+The server keeps configuration, login sessions and room history in a JSON file. Recordings are optional and stored on disk. Email delivery uses your own SMTP server when SMTP_HOST is set, or Resend as a fallback; connecting Google Drive sends recording copies to Google. By default WebRTC encrypts media only as far as the SFU. For scheduled meetings, see [optional end-to-end media encryption (beta)](docs/e2ee.md). An invite is a bearer link: keep it out of public channels.
 
 ## Development
 

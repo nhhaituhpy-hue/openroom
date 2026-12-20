@@ -106,6 +106,25 @@
       </div>
     </div>
 
+    <dialog id="key-dialog" aria-labelledby="key-title">
+      <form id="unlock" autocomplete="off">
+        <h2 id="key-title" data-i18n="secure.option"></h2>
+        <p class="note" data-i18n="secure.ask"></p>
+        <label><span data-i18n="secure.key"></span><input id="media-key" type="password" required autofocus autocomplete="off" aria-describedby="key-error" /></label>
+        <p id="key-error" role="alert" class="error"></p>
+        <div class="dialog-actions">
+          <button id="key-cancel" type="button" class="ghost" data-i18n="home.cancel"></button>
+          <button class="primary" data-i18n="setup.next"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="compare-dialog" aria-labelledby="compare-title">
+      <h2 id="compare-title" data-i18n="secure.verify"></h2>
+      <p id="compare-code" dir="ltr"></p>
+      <p data-i18n="secure.compare"></p>
+      <form method="dialog" class="dialog-actions"><button class="primary" data-i18n="admin.close"></button></form>
+    </dialog>
+
     <!-- Meeting screen -->
     <div id="meeting-screen" class="meeting-screen hidden">
       <header class="topbar">
@@ -115,6 +134,7 @@
           <button id="invite-copy" class="ghost compact icon-only" data-icon="copy" data-i18n-title="room.copy"></button>
         </div>
         <div class="spacer"></div>
+        <button id="verify-key" class="tonal compact hidden" data-i18n-title="secure.verify">E2EE</button>
         <span id="elapsed" data-i18n-title="break.duration"></span>
         <button id="toggle-layout" class="ghost compact" aria-pressed="false" data-i18n-title="layout.spotlight"><span class="ico" data-icon="spotlight"></span><span class="btn-label" data-i18n="layout.spotlight"></span></button>
         <button id="toggle-chat" class="ghost compact" aria-pressed="false" data-i18n-title="toggle.chat"><span class="ico" data-icon="message-square"></span><span class="btn-label" data-i18n="toggle.chat"></span><span id="chat-unread" class="notify-badge" hidden></span></button>
