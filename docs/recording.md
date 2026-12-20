@@ -8,7 +8,7 @@ Ask for consent first. In a browser that supports MediaRecorder with WebM, a hos
 
 The host browser composites available video and mixes its microphone with the remote audio tracks it receives. This is not a separate capture of every participant. The recorder prefers VP8 and Opus. It makes independently playable, numbered WebM parts at roughly two minutes or 12 MiB, whichever comes first. Browser scheduling can change the exact boundaries.
 
-The server stores parts under `data/recordings/` by default. Only admins can list, download or delete saved parts via the API. Low disk space, a slow upload, or a closed browser can interrupt a run. If the page offers a local file, download it before leaving. An unconfirmed response does not prove the server failed to store that part. Check before retrying. See [long sessions](long-sessions.md).
+The server stores parts under `data/recordings/` by default. Only admins can list, download or delete saved parts via the API. Uploads and downloads use the [browser session](auth.md); stop and save before signing out. Low disk space, a slow upload, or a closed browser can interrupt a run. If the page offers a local file, download it before leaving. An unconfirmed response does not prove the server failed to store that part. Check before retrying. See [long sessions](long-sessions.md).
 
 ## Consent, history and downloads
 

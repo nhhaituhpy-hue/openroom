@@ -16,9 +16,6 @@ const $ = <T extends HTMLElement>(sel: string): T => document.querySelector(sel)
 const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
-// `VITE_SIGNALING_URL` overrides the server origin; empty = same origin.
-const SIGNALING_URL: string | undefined = import.meta.env.VITE_SIGNALING_URL;
-
 interface PeerPublic {
   id: string;
   displayName: string;
@@ -90,7 +87,6 @@ class App {
   private selfHandRaised = false;
 
   private hostEmail = '';
-  private hostToken = '';
   private hostRoomId = '';
   private inviteCode = '';
   private roomName = '';
@@ -149,7 +145,7 @@ class App {
 
 
   private recorder: MediaRecorder | null = null;
-  private recRun?: { active:boolean; pending:number; failed:boolean; part:number; stream:MediaStream; name:string; room:string; token:string };
+  private recRun?: { active:boolean; pending:number; failed:boolean; part:number; stream:MediaStream; name:string; room:string };
   private unsaved?: { blob: Blob; name:string };
   private recCanvas: HTMLCanvasElement | null = null;
   private recInterval: number | null = null;
@@ -177,12 +173,8 @@ class App {
     const email = localStorage.getItem('openroom:email');
     if (email) $<HTMLInputElement>('#host-email').value = email;
     if (params.get('tab') === 'host') this.showTab('host');
-    const hostToken = localStorage.getItem('openroom:host-token');
-    const hostEmail = localStorage.getItem('openroom:host-email');
-    if (hostToken && hostEmail) {
-      this.hostToken = hostToken;
-      this.hostEmail = hostEmail;
-      if (invite && sessionStorage.getItem('openroom:guest')!==invite) void this.autoJoinHost(invite);
+    if (invite && sessionStorage.getItem('openroom:guest') !== invite) {
+      void this.autoJoinHost(invite);
     }
     if (invite && name && sessionStorage.getItem('openroom:guest')===invite) {
       void this.guestJoin();
@@ -371,14 +363,11 @@ class App {
     if (!code) return this.showJoinError(t('enter.otp'));
     this.showJoinError(t('verifying'), false);
     try {
-      const r = await api<{ ok?: boolean; token?: string; error?: string }>('/api/auth/verify-otp', {
+      const r = await api<{ ok?: boolean; error?: string }>('/api/auth/verify-otp', {
         method: 'POST',
         body: { email: this.hostEmail, code },
       });
-      if (r.error || !r.token) return this.showJoinError(this.humanizeApiError(r.error ?? 'unknown'));
-      this.hostToken = r.token;
-      localStorage.setItem('openroom:host-token', r.token);
-      localStorage.setItem('openroom:host-email', this.hostEmail);
+      if (r.error || !r.ok) return this.showJoinError(this.humanizeApiError(r.error ?? 'unknown'));
       sessionStorage.removeItem('openroom:guest');
       location.href = this.inviteCode ? '/?invite='+encodeURIComponent(this.inviteCode) : '/home';
     } catch {
@@ -391,7 +380,6 @@ class App {
     try {
       const r = await api<{ roomId?: string; inviteCode?: string; error?: string }>('/api/rooms', {
         method: 'POST',
-        token: this.hostToken,
         body: { name: t('room.name.default') },
       });
       if (r.error || !r.roomId || !r.inviteCode) return this.showJoinError(this.humanizeApiError(r.error ?? 'unknown'));
@@ -422,7 +410,6 @@ class App {
         `/api/rooms/${this.hostRoomId}/invite`,
         {
           method: 'POST',
-          token: this.hostToken,
           body: { emails, inviteUrl: `${location.origin}/?invite=${this.inviteCode}` },
         },
       );
@@ -454,12 +441,16 @@ class App {
   }
 
   private async autoJoinHost(inviteCode: string): Promise<void> {
-    this.inviteCode = inviteCode;
     let roomId = '';
     let roomName = '';
     let e2ee: string | undefined;
     try {
+      const me = await api<{ email?: string }>('/api/auth/me');
+      if (!me.email || this.inviteCode || this.joining) return;
+      this.hostEmail = me.email;
       const inv = await api<{ valid?: boolean; roomId?: string; name?: string; e2ee?: string }>(`/api/invites/${encodeURIComponent(inviteCode)}`);
+      if (this.inviteCode || this.joining) return;
+      this.inviteCode = inviteCode;
       if (inv.valid && inv.roomId) {
         roomId = inv.roomId;
         e2ee = inv.e2ee;
@@ -491,7 +482,6 @@ class App {
       roomId: this.hostRoomId,
       displayName: this.displayName || this.hostName(),
       role: 'host',
-      token: this.hostToken,
     });
   }
 
@@ -526,7 +516,7 @@ class App {
         return this.showJoinError(t(payload.e2ee === undefined ? 'err.unreachable' : 'secure.failed'));
       }
     }
-    const socket = this.socket = io(SIGNALING_URL, { transports: ['websocket','polling'], reconnection:false, timeout:8000 });
+    const socket = this.socket = io({ transports: ['websocket','polling'], reconnection:false, timeout:8000 });
     if (!retry) this.showJoinError(t('connecting'), false);
     try {
       const ack = await socket.timeout(12500).emitWithAck('join',payload);
@@ -716,6 +706,11 @@ class App {
     this.socket.on('speak-approved', () => void this.onSpeakApproved());
     this.socket.on('speak-revoked', () => void this.onSpeakRevoked());
 
+    this.socket.on('session:ended', () => {
+      this.leave();
+      this.showTab('host');
+      this.showJoinError(t('session.ended'));
+    });
     this.socket.on('disconnect', (reason: string) => {
       if (reason === 'io client disconnect') return; // we left on purpose
       this.reconnect();
@@ -1171,7 +1166,7 @@ class App {
       stream.addTrack(mix.stream.getAudioTracks()[0]);
       this.recRun={active:true,pending:0,failed:false,part:0,stream,
         name:new Date().toISOString().slice(0,19).replace(/[:T]/g,'-'),
-        room:this.roomName||'Recording',token:this.hostToken};
+        room:this.roomName||'Recording'};
       this.beginPart();
       this.setRecStatus('recording');
     } catch {
@@ -1214,7 +1209,7 @@ class App {
         const timer=window.setTimeout(()=>controller.abort(),60000);
         try {
           const resp=await fetch(`/api/recordings?room=${encodeURIComponent(run.room)}&filename=${name}`,{
-            method:'POST',headers:{authorization:`Bearer ${run.token}`},body:blob,signal:controller.signal});
+            method:'POST',credentials:'same-origin',headers:{'X-OpenRoom':'1'},body:blob,signal:controller.signal});
           const result=await resp.json();
           if (!resp.ok || !result.ok || result.size!==size) throw new Error('unconfirmed');
         } catch {

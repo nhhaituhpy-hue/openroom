@@ -5,7 +5,8 @@ import { io } from 'socket.io-client';
 const URL = process.env.URL || 'http://127.0.0.1:3200';
 const ROOMID = process.env.ROOMID;
 const INVITE = process.env.INVITE;
-const TOKEN = process.env.TOKEN;
+const COOKIE = process.env.COOKIE;
+if (!COOKIE) throw new Error('missing fixture cookie');
 
 const results = [];
 const ok = (name, cond, extra = '') => {
@@ -13,8 +14,8 @@ const ok = (name, cond, extra = '') => {
   console.log(`${cond ? 'PASS' : 'FAIL'}: ${name}${extra ? ' — ' + extra : ''}`);
 };
 
-function connect() {
-  return io(URL, { transports: ['websocket'], reconnection: false });
+function connect(cookie = '') {
+  return io(URL, { extraHeaders: { origin: new globalThis.URL(URL).origin, cookie }, transports: ['websocket'], reconnection: false });
 }
 
 function join(socket, payload) {
@@ -39,9 +40,9 @@ function waitFor(socket, event, ms = 5000) {
 
 async function main() {
   // --- Host join ---
-  const host = connect();
+  const host = connect(COOKIE);
   await new Promise((r) => host.on('connect', r));
-  const hostJoin = await join(host, { roomId: ROOMID, displayName: 'Giáo viên', role: 'host', token: TOKEN });
+  const hostJoin = await join(host, { roomId: ROOMID, displayName: 'Giáo viên', role: 'host' });
   ok('host join ok', hostJoin.ok === true, JSON.stringify(hostJoin).slice(0, 120));
   ok('host role=host', hostJoin.role === 'host');
   ok('host canSpeak=true', hostJoin.canSpeak === true);
@@ -98,9 +99,9 @@ async function main() {
   });
 
   // Re-join a probe host to read the current peer list.
-  const probe = connect();
+  const probe = connect(COOKIE);
   await new Promise((r) => probe.on('connect', r));
-  const probeJoin = await join(probe, { roomId: ROOMID, displayName: 'Probe', role: 'host', token: TOKEN });
+  const probeJoin = await join(probe, { roomId: ROOMID, displayName: 'Probe', role: 'host' });
   const guestPeer = (probeJoin.peers ?? []).find((p) => p.id === guest.id);
   ok('guest canSpeak=true after approve', guestPeer?.canSpeak === true, JSON.stringify(guestPeer));
   probe.close();

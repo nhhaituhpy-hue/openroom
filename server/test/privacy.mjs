@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -11,12 +11,13 @@ process.env.DATA_DIR = dir;
 process.env.RECORDINGS_DIR = path.join(dir, 'recordings');
 const file = path.join(dir, 'openroom.json');
 const email = 'admin@example.test';
-const admin = randomUUID(), host = randomUUID();
+const admin = randomBytes(32).toString('hex'), host = randomBytes(32).toString('hex');
+const idOf = token => 'cookie:' + createHash('sha256').update(token).digest('hex');
 const expiresAt = Date.now() + 3600_000;
 // Existing stores have no privacy settings or download log.
 fs.writeFileSync(file, JSON.stringify({ sessions: {
-  [admin]: { role: 'admin', email, expiresAt },
-  [host]: { role: 'host', email: 'host@example.test', expiresAt },
+  [idOf(admin)]: { role: 'admin', email, expiresAt },
+  [idOf(host)]: { role: 'host', email: 'host@example.test', expiresAt },
 } }));
 const { store } = await import('../dist/store.js');
 const { handleApi } = await import('../dist/httpApi.js');
@@ -34,7 +35,7 @@ after(() => {
 const endpoint = '/api/admin/privacy';
 function request(route = endpoint, method = 'GET', session = admin, data) {
   return fetch(`http://127.0.0.1:${server.address().port}${route}`, {
-    method, headers: { authorization: `Bearer ${session}` }, body: JSON.stringify(data),
+    method, headers: { cookie: `__Host-openroom=${session}`, origin: `http://127.0.0.1:${server.address().port}`, 'x-openroom':'1' }, body: JSON.stringify(data),
   });
 }
 const retention = retentionDays => request(endpoint, 'PUT', admin, { retentionDays });
@@ -210,10 +211,10 @@ for (const mode of ['purge', 'expiry']) {
 test('a policy change cannot be authorized with a session revoked while reading the body', async () => {
   const { Readable } = await import('node:stream');
   const req = Readable.from((async function* () {
-    delete store.data.sessions[admin];
+    delete store.data.sessions[idOf(admin)];
     yield JSON.stringify({ retentionDays: 365 });
   })());
-  Object.assign(req, { url: endpoint, method: 'PUT', headers: { authorization: `Bearer ${admin}` } });
+  Object.assign(req, { url: endpoint, method: 'PUT', headers: { cookie: `__Host-openroom=${admin}`, host: 'localhost', origin: 'http://localhost', 'x-openroom': '1' } });
   const res = new http.ServerResponse(req);
   await handleApi(req, res, {});
   assert.equal(res.statusCode, 401);
