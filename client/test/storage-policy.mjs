@@ -38,5 +38,5 @@ test('policy is loaded and cleared alongside the Drive settings; automatic remov
 
 test('remote-only entries do not offer missing local download or obsolete delete actions',()=>{
  const code=read('src/admin.ts');
- assert.ok(code.includes('initRecordingLibrary') || (code.includes('r.local !== false') && code.includes('https://drive.google.com/file/d/')));
+ assert.ok(code.includes('initRecordingLibrary') || (code.includes('r.local !== false') && code.includes("t('storage.open')")));
 });
