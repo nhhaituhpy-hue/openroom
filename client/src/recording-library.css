@@ -38,22 +38,27 @@
 #library-totals > div:last-child dd { color: var(--ok); }
 #library-filters {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(165px, 0.8fr) minmax(230px, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
+#library-filters > div { min-inline-size: 0; }
 #library-filters label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
-#library-filters :is(input, select) {
+#library-filters input {
   display: block;
-  width: 100%;
-  min-width: 0;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
   min-height: 44px;
   border-radius: var(--r-md);
   border: 1px solid var(--field-line);
   padding: 9px 10px;
   font: inherit;
+  line-height: 1.35;
   color: var(--ink);
   background: #fffdf7;
 }
+#library-status-text { background: #fffdf7; }
 #library-filters small { font-size: 12px; }
 .library-toolbar, .library-tools, .library-actions, #library-pages {
   display: flex;
@@ -109,11 +114,20 @@
   gap: 18px;
   align-items: center;
   color: var(--surface);
+  scroll-margin-block-start: calc(var(--library-bar, 7rem) + 12px);
   background: var(--espresso);
   border-radius: var(--r-md);
-  scroll-margin-block: 20px;
 }
-#library-video { width: 100%; height: auto; aspect-ratio: 16 / 9; background: #100d0a; border-radius: var(--r-sm); }
+#library-video {
+  width: 100%;
+  height: auto;
+  max-height: max(140px, calc(100vh - var(--library-bar, 7rem) - 52px));
+  max-height: max(140px, calc(100dvh - var(--library-bar, 7rem) - 52px));
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #100d0a;
+  border-radius: var(--r-sm);
+}
 #library-play-status { font-size: 14px; color: var(--accent-soft); }
 .library-playback { display: grid; gap: 12px; }
 #library-player :focus-visible { outline-color: var(--accent-soft); }
@@ -124,21 +138,28 @@
 #library-error:not(:empty), #library-dialog-error:not(:empty) { color: var(--danger); background: var(--danger-soft); }
 #library-dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 #library-target { display: block; margin: 14px 0 8px; }
-@container library (max-width: 700px) {
-  #library-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+/* Keep the native date picker and the longest translated status in separate tracks.
+   Use the card's text size so enlarged text reflows before the controls crowd. */
+@container library (min-width: 33em) {
+  #library-filters { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
   #library-filters > div:first-child { grid-column: 1 / -1; }
+}
+@container library (min-width: 49em) {
+  #library-filters { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 5fr); }
+  #library-filters > div:first-child { grid-column: auto; }
+}
+@container library (max-width: 700px) {
   .library-part, #library-player { grid-template-columns: minmax(0, 1fr); }
   .library-part .library-actions { justify-content: flex-start; }
   #library-totals > div { padding-inline: 12px; }
 }
 @container library (max-width: 460px) {
-  #library-filters, #library-totals { grid-template-columns: minmax(0, 1fr); }
-  #library-totals { gap: 8px; padding-block: 12px; margin-bottom: 14px; }
+  #library-totals { grid-template-columns: minmax(0, 1fr); gap: 8px; padding-block: 12px; margin-bottom: 14px; }
   #library-totals > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   #library-totals > div + div { border: 0; }
   #library-totals dd { margin: 0; font-size: 18px; text-align: right; }
   .library-part, .library-session summary, .library-tools:not(:empty) { padding: 12px; }
   .library-actions > *, .library-tools > * { flex: 1 1 auto; justify-content: center; }
   #library-page { order: -1; width: 100%; text-align: center; }
-  #library-filters :is(input, select) { font-size: 16px; }
+  #library-filters :is(input, .wrapping-select) { font-size: max(1em, 16px); }
 }

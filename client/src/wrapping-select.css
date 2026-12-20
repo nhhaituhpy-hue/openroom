@@ -1,0 +1,41 @@
+/* The selected text can span lines, including a folder ID. Keep the native
+   picker over the entire surface so touch, keyboard and assistive UI stay native. */
+.wrapping-select { position: relative; min-inline-size: 0; }
+.wrapping-select > span {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 9px 36px 9px 12px;
+  background: var(--surface);
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-md);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.wrapping-select > span::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: 15px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-70%) rotate(45deg);
+}
+.wrapping-select select {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  font: inherit;
+  font-size: max(1em, 16px);
+  opacity: 0;
+  cursor: pointer;
+}
+.wrapping-select:focus-within > span { outline: 2px solid var(--accent-hover); outline-offset: 2px; }
+.wrapping-select select:disabled + span { color: var(--ink-2); background: var(--paper); }
+.wrapping-select select:disabled { cursor: default; }

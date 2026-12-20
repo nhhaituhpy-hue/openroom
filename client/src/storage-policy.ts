@@ -20,6 +20,7 @@ export function initStoragePolicy() {
     const temporary = mode.value === 'temporary';
     for (const opt of mode.options) opt.disabled = !state.driveConnected && opt.value !== 'server';
     mode.disabled = busy;
+    el('mode-text').textContent = mode.selectedOptions[0]?.textContent ?? '';
     el('window').hidden = !temporary;
     days.disabled = busy || !temporary;
     const saved = state.storagePolicy;

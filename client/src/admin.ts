@@ -11,6 +11,7 @@ import { bindLogout } from './logout';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import './style.css';
+import './wrapping-select.css';
 import { initRecordingLibrary } from './recording-library';
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;

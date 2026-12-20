@@ -48,6 +48,7 @@ export function initDriveFolder(save: (body: Destination) => void) {
   function renderEditor() {
     button('change').setAttribute('aria-expanded', String(!editor.hidden));
     button('default').disabled = button('change').disabled = busy || !editor.hidden;
+    el('choice-text').textContent = choice.selectedOptions[0]?.textContent ?? '';
     el('create').hidden = choice.value !== 'create';
     name.input.disabled = busy || el('create').hidden;
     el('manual').hidden = choice.value !== 'manual';

@@ -9,6 +9,7 @@
 #drive-form .guide-box { margin-bottom: 14px; }
 #drive-form .guide-list { margin-top: 12px; }
 .drive-pair { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+.drive-pair > div { min-inline-size: 0; }
 .drive-uri { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 14px; font-size: 14px; }
 .drive-uri code { user-select: all; font-size: 13px; }
 #drive-state:not(:empty), #drive-form .drive-pair + p { margin-top: 12px; }
@@ -21,10 +22,4 @@
 #drive-folder-current { font-size: 17px; }
 #drive-folder-form > p:not(:empty), #drive-folder-list-status:not(:empty), #drive-folder-more { margin-top: 8px; }
 #drive-folder-editor { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px; }
-#drive-folder-choice {
-  width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px;
-  border: 1px solid var(--field-line); border-radius: var(--r-md);
-  background: var(--surface); color: var(--ink); font: inherit; font-size: 15px;
-}
-#drive-folder-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #drive-folder-manual, #drive-folder-create, #drive-folder-editor .row { margin-top: 14px; }
