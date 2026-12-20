@@ -10,7 +10,7 @@ Security fixes target `main`. There are no maintained backport branches or guara
 
 ## Operator checklist
 
-- Restrict the whole site and API to the operator before first boot. **The first valid claim wins** without email verification. Keep setup private until administrator sign-in is confirmed. The [15-minute window and lock](docs/deployment.md#setup-window) are not access controls for a public site. Neither restarting nor rearming can replace the administrator account.
+- Open the wizard immediately after deployment. Optional hardening: isolate the site and API until the administrator signs in. **The first valid claim wins** without email verification. Keep setup private until administrator sign-in is confirmed. The [15-minute window and lock](docs/deployment.md#setup-window) are not access controls for a public site. Neither restarting nor rearming can replace the administrator account.
 - Never run the local demo in a shared environment. `LOG_OTP=1` returns login codes in API responses and the client fills them in. Never enable it on a shared instance. `DEBUG` does not enable demo login. Keep debug logging off. Recreate containers after changing environment variables.
 - Serve the web application over HTTPS. Keep the Node HTTP port and `/debug` private. Restrict and rotate logs: they may include addresses, display names, room identifiers and invite codes.
 - An invite is sufficient for guest access; display names do not verify identity. Restrict the host domain list. An allowed domain includes subdomains. Do not use `*` unless you intend to allow any email domain.

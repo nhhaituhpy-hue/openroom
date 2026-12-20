@@ -12,6 +12,8 @@ Khi nghỉ trưa hoặc học tiếp vào hôm sau, cả lớp dùng lại liên
 
 OpenRoom là dự án mã nguồn mở độc lập. Chúng tôi dùng các mô hình GPT của OpenAI để viết mã, kiểm thử và soạn hướng dẫn song ngữ. Bạn có thể tự mở lớp mà không cần tài khoản hay khóa API của OpenAI.
 
+[Kết nối AI Agent: MCP và khóa API](docs/mcp.vi.md)
+
 ## Dùng thử trên một máy tính
 
 Dùng máy tính riêng có Git, Docker Engine 28 trở lên, Compose 2.24 trở lên và Chromium hoặc Chrome. Không cần `.env`, tên miền hay dịch vụ gửi thư.
@@ -26,11 +28,11 @@ docker compose up
 2. Bỏ qua bước gửi email hoặc mở cài đặt thư. Tạo phòng ngay trên trang quản trị, giữ phòng chờ đang bật. Sao chép liên kết mời hoặc tải mã QR, sau đó chọn **Vào với vai trò chủ phòng**.
 3. Mở liên kết trong cửa sổ ẩn danh trên **cùng máy**, nhập tên khách rồi duyệt khách ở cửa sổ chủ phòng. Thử giơ tay, duyệt phát biểu và bật mic của khách.
 
-**Chỉ cho người quản trị truy cập lúc cài.** Ai hoàn tất bước 1 trước sẽ là quản trị viên. Thời hạn 15 phút tính từ lần khởi động đầu tiên, không gia hạn khi khởi động lại. Nhấn `Ctrl+C` để dừng và giữ nguyên `./data` cho lần đăng nhập sau. [Cài trong năm phút và xử lý sự cố](docs/install.vi.md) · [Nâng cấp máy chủ cũ](docs/auth.md#nang-cap)
+**Thiết lập ngay sau khi triển khai.** Người hoàn tất bước 1 đầu tiên sẽ trở thành quản trị viên. Sau đó, trình thiết lập đóng vĩnh viễn. Không cần VPN hay IP cố định. Thời hạn 15 phút tính từ lần khởi động đầu tiên, không gia hạn khi khởi động lại. Nhấn `Ctrl+C` để dừng và giữ nguyên `./data` cho lần đăng nhập sau. [Cài trong năm phút và xử lý sự cố](docs/install.vi.md) · [Nâng cấp máy chủ cũ](docs/auth.md#nang-cap)
 
 ## Khi mời người ở nơi khác
 
-Sau khi thiết lập riêng, làm theo [hướng dẫn triển khai](docs/deployment.md#trien-khai). Cấu hình HTTPS và cổng WebRTC, rồi kiểm tra âm thanh, hình ảnh từ mạng khác. Lấy liên kết mời ở trang HTTPS: mã QR hoặc liên kết `localhost` chỉ dùng được trên máy ban đầu.
+Làm theo [hướng dẫn triển khai](docs/deployment.md#trien-khai). Cấu hình HTTPS và cổng WebRTC, rồi kiểm tra âm thanh, hình ảnh từ mạng khác. Lấy liên kết mời ở trang HTTPS: mã QR hoặc liên kết `localhost` chỉ dùng được trên máy ban đầu.
 
 Nếu mạng hạn chế kết nối trực tiếp, xem [cách bật TURN tự quản và mở cổng tường lửa](docs/turn.vi.md). Mặc định không dùng STUN/TURN công cộng. TURN tự quản đã cấu hình được nhưng chưa thử trên NAT công cộng hay mạng trường thật.
 

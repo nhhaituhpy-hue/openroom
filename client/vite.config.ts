@@ -12,6 +12,7 @@ export default defineConfig({
         ws: true,
         changeOrigin: false,
       },
+      '/mcp': { target: 'http://localhost:3000', changeOrigin: false },
       '/api': {
         target: 'http://localhost:3000',
         changeOrigin: false,

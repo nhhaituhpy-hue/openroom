@@ -34,6 +34,7 @@ export interface RoomRecord {
   name: string;
   createdAt: number;
   scheduledAt?: number; // optional — for scheduled meetings (ms epoch)
+  durationMinutes?: number; // Planned length only; never ends a meeting.
   description?: string;
 }
 

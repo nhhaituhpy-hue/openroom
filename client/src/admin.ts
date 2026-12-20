@@ -1,4 +1,5 @@
 import { initAdminRoom } from './admin-room';
+import { initApiKeys } from './api-keys';
 import { renderMailSettings } from './mail-settings';
 import { allowedDomain, mailbox, strongPassword } from './adminFields';
 import { fieldFeedback } from './fieldFeedback';
@@ -20,6 +21,7 @@ let lastSessions: any[] = [];
 let lastRecordings: any[] = [];
 let dashboardVersion = 0;
 let downloads: { recordingId: string; email: string; ts: number }[] = [];
+const apiKeys = initApiKeys($('#api-keys'));
 const privacyDialog = $<HTMLDialogElement>('#privacy-dialog');
 const daysInput = $<HTMLInputElement>('#retention-days');
 
@@ -31,6 +33,7 @@ function showError(id: string, msg: string, isError = true): void {
 }
 
 function show(view: string): void {
+  if (view !== 'dash-view') apiKeys.hide();
   for (const v of ['setup-view', 'login-view', 'dash-view']) {
     $<HTMLElement>(`#${v}`).classList.toggle('hidden', v !== view);
   }
@@ -232,6 +235,7 @@ async function loadDashboard(): Promise<void> {
     if (cfg.error || !cfg.email) return show('login-view');
     $('#owner-enroll').classList.toggle('hidden', !!cfg.hasPassword);
     void renderMailSettings();
+    apiKeys.show();
     $('#privacy-section').hidden = !Number.isInteger(privacy.retentionDays) || !Array.isArray(privacy.downloads);
     daysInput.value = String(privacy.retentionDays ?? '');
     downloads = privacy.downloads ?? [];

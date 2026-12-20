@@ -14,6 +14,8 @@ OpenRoom is an independent open-source project. We use OpenAI’s GPT models to 
 
 ![OpenRoom during a break: the host can resume, and the microphone and camera are off](assets/break.png)
 
+[Connect AI agents: MCP and API keys](docs/mcp.md)
+
 ## Try it on one computer
 
 On a trusted computer with Git, Docker Engine 28+, Compose 2.24+ and Chromium, start from a clean clone. No `.env`, domain or mail service required.
@@ -28,11 +30,11 @@ docker compose up
 2. Skip email or open mail settings. Create a room in Admin with the waiting room on. Copy the guest link or download its QR code, then select **Join as host**.
 3. Open the link in a private window on the **same computer**. Enter a guest name and admit the guest as host. Try raising a hand, approving it and switching on the guest microphone.
 
-**Keep setup private.** The first person to finish step 1 becomes the administrator. Setup expires 15 minutes after first boot, even across restarts. Press `Ctrl+C` to stop; keep `./data` for your next sign-in. [Five-minute guide and troubleshooting](docs/install.md) · [Upgrading an existing server](docs/auth.md#upgrading-an-existing-installation)
+**Set up immediately after deployment.** The first person to finish step 1 becomes the administrator. Setup then closes permanently. No VPN or fixed IP is required. Setup expires 15 minutes after first boot, even across restarts. Press `Ctrl+C` to stop; keep `./data` for your next sign-in. [Five-minute guide and troubleshooting](docs/install.md) · [Upgrading an existing server](docs/auth.md#upgrading-an-existing-installation)
 
 ## Run a class over the internet
 
-Follow the [deployment guide](docs/deployment.md) after private setup. Configure HTTPS and reachable WebRTC ports, then test sound and video from another network. Copy the invite from the HTTPS site: a localhost link or QR works only on the original computer.
+Follow the [deployment guide](docs/deployment.md). Configure HTTPS and reachable WebRTC ports, then test sound and video from another network. Copy the invite from the HTTPS site: a localhost link or QR works only on the original computer.
 
 | Task | Guide |
 | --- | --- |

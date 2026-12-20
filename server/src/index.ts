@@ -27,11 +27,12 @@ async function main(): Promise<void> {
   const httpServer = http.createServer(async (req, res) => {
     const url = req.url || '/';
 
-    if (url.startsWith('/api/')) {
+    if (url.startsWith('/api/') || url === '/mcp' || url.startsWith('/mcp?')) {
       try {
         if (await handleApi(req, res, sfu)) return;
       } catch {
         logger.error('API request failed');
+        if (res.headersSent || res.destroyed) { res.destroy(); return; }
         res.writeHead(500, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ error: 'internal-error' }));
         return;

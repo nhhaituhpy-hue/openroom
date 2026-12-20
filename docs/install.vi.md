@@ -12,9 +12,11 @@ cd openroom
 docker compose up
 ```
 
-Giữ cửa sổ lệnh mở. Khi giao diện đã khởi động, vào [http://localhost:8088](http://localhost:8088) và chọn **VI**. Nếu trang chưa hiện, kiểm tra [tình trạng máy chủ](http://localhost:8088/health) xem có `ok: true` chưa. Mặc định chỉ máy này truy cập được các cổng web và âm thanh, hình ảnh. **Đừng mở truy cập cho người khác:** ai hoàn tất bước 1 trước sẽ trở thành quản trị viên.
+Giữ cửa sổ lệnh mở. Khi giao diện đã khởi động, vào [http://localhost:8088](http://localhost:8088) và chọn **VI**. Nếu trang chưa hiện, kiểm tra [tình trạng máy chủ](http://localhost:8088/health) xem có `ok: true` chưa. Mặc định chỉ máy này truy cập được các cổng web và âm thanh, hình ảnh.
 
 ## Thiết lập một lần
+
+**Hãy thiết lập ngay sau khi triển khai.** Người hoàn tất bước này đầu tiên sẽ trở thành quản trị viên. Sau đó, trình thiết lập đóng vĩnh viễn. Không cần SSH, WireGuard hoặc IP cố định. Giới hạn theo IP, VPN và khóa bằng biến môi trường là [tùy chọn nâng cao](deployment.md#setup-window).
 
 Khi chưa có tài khoản quản trị, trang `/` tự chuyển đến `/admin`.
 

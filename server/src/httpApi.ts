@@ -1,3 +1,5 @@
+import { handleKeys } from './apiKeys.js';
+import { handleMcp } from './mcp.js';
 import { setupOpen, passwordWork, hashPassword, verifyPassword } from './owner.js';
 import { allowedDomain, mailbox, sender, strongPassword } from './adminFields.js';
 import fs from 'node:fs';
@@ -162,6 +164,10 @@ export async function handleApi(
   sfu: SfuManager,
 ): Promise<boolean> {
   res.setHeader('Cache-Control', 'no-store');
+  if (req.url === '/mcp' || req.url?.startsWith('/mcp?')) {
+    await handleMcp(req, res, sfu);
+    return true;
+  }
   if (req.url === '/api/setup-mail') return sendJson(res, 410, { error: 'gone' });
   if (req.method !== 'GET' && (!sameOrigin(req) || req.headers['x-openroom'] !== '1')) {
     return sendJson(res, 403, { error: 'csrf' });
@@ -171,6 +177,10 @@ export async function handleApi(
   const method = req.method ?? 'GET';
   if (path.startsWith('/api/auth/oidc/')) return handleOidc(req, res, url);
 
+  if (path === '/api/admin/keys' || path.startsWith('/api/admin/keys/')) {
+    await handleKeys(req, res);
+    return true;
+  }
   if (path === '/api/admin/mail' || path === '/api/admin/mail/test') {
     await mailSettings(req, res);
     return true;
