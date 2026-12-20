@@ -4,7 +4,7 @@ import { store } from './store.js';
 import { pruneAuth } from './auth.js';
 import { SfuManager } from './sfu/SfuManager.js';
 import { createSignalingServer } from './signaling/signalingServer.js';
-import { handleApi } from './httpApi.js';
+import { handleApi, startRecordingWorker } from './httpApi.js';
 import { config } from './config.js';
 import { logger } from './logger.js';
 
@@ -13,6 +13,7 @@ async function main(): Promise<void> {
   await sfu.init();
   recover();
   store.retain();
+  void startRecordingWorker();
   setInterval(() => {
     try { checkpoint(); } catch (e) { logger.error('Clock checkpoint failed', e); }
   }, 30_000).unref();

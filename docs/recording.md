@@ -21,7 +21,7 @@ In **/admin → Privacy and retention**:
 - **Delete history** → confirm once to erase all stored meeting reports, attendance, analytics and download logs now. Reusable rooms and invites, running and paused clocks, configuration, login sessions and recording files remain. A new join starts a fresh report. This is not a factory reset. Delete files separately under **Recordings**. Rotate server, proxy and container logs separately; manage backups, local files and Drive copies independently.
 - **Recording download requests** lists the authenticated admin email, recording ID and time, newest first. The file name is shown while available. The server commits each authorized local download request before streaming; if the audit cannot be saved, no bytes are served. Interrupted transfers may appear. The log cannot prove a browser saved a file, track exported copies or distinguish users of a shared account. It is not tamper-proof. Set retention to limit store growth.
 
-Admin bearer only: `GET /api/admin/privacy` returns `retentionDays` and `downloads`; `PUT` accepts `{"retentionDays":30}`; `DELETE` purges metadata without changing the policy. After an uncertain response refresh before retrying. No migration command is needed. Protect a backup before upgrading. Older versions may discard the policy/audit and misreport cleared rooms; rolling back cannot recover deleted data.
+Administrator session only: `GET /api/admin/privacy` returns `retentionDays` and `downloads`; `PUT` accepts `{"retentionDays":30}`; `DELETE` purges metadata without changing the policy. After an uncertain response refresh before retrying. No migration command is needed. Protect a backup before upgrading. Older versions may discard the policy/audit and misreport cleared rooms; rolling back cannot recover deleted data.
 
 Tests after a server build: `(cd server && npm test)` and, with the loadtest lockfile installed, `node loadtest/privacy-flow.mjs` (temporary store, loopback, signaling only). In separate browser profiles cancel and confirm recording, check a late listener and stop, then download a part and verify its audit row. Cancel deletion before testing confirmation with disposable data only.
 
@@ -79,6 +79,27 @@ Bản sao mới được phân theo **thư mục đã chọn / ngày bắt đầ
 Nếu dùng **Tài khoản dịch vụ**, cấp quyền ghi vào thư mục trên bộ nhớ dùng chung, dán nội dung tệp JSON và ID thư mục rồi lưu. Chỉ đổi thư mục thì để trống ô JSON. Kiểm tra bản ghi đầu tiên để xác nhận quyền tải lên. OpenRoom không hiện lại mã bí mật. Bảo vệ thư mục dữ liệu, sao lưu khóa mã hóa cùng đúng tệp cấu hình và mã hóa riêng bản sao lưu.
 
 A configured export is attempted separately for each part. Check both the Drive badge and the destination account; permissions and quotas can prevent export. A failed export does not delete the local file. Deleting the local copy does not remove a Drive copy. Credentials and refresh tokens need the same protection as recordings.
+
+## Storage policy for new parts / Chính sách lưu phần ghi mới
+
+Open **Admin → Google Drive → Recording storage**. The choice is separate from attendance retention and does not attach deletion deadlines to historical recordings. No automatic removal is enabled by upgrading. The recording browser always sends each WebM part to the server first. Its confirmation is **not** confirmation from Google. Ensure there is enough space for pending and failed transfers.
+
+| Policy | What is kept |
+| --- | --- |
+| Server only | New parts stay on this server, even with an authorized Drive account. |
+| Server and Google Drive | Keep the local file even after a successful export. |
+| Google Drive only | The server copy is temporary. Remove it only after verifying the remote ID, size and SHA-256, recording the destination durably and confirming access. |
+| Google Drive with a temporary server copy | Choose 1, 3, 7, 15 or 30 days. Check the remote copy again before releasing the local file. |
+
+For the last two options confirm the risk explicitly. **Drive becomes the only media copy after local cleanup.** A revoked grant, a deleted Drive file or access changes can then make the recording unavailable. Back up your Drive files separately. If the destination cannot be verified, retain the server file. Do not assume a failed transfer will be re-routed to a newly connected account. Check blocked transfers before retiring credentials. OpenRoom does not change permissions or delete the Google copy.
+
+Vào **Quản trị → Google Drive → Chính sách lưu trữ**. Chọn **Chỉ máy chủ**, **Máy chủ và Google Drive**, **Chỉ Google Drive** hoặc **Google Drive và lưu tạm trên máy chủ** (1, 3, 7, 15 hoặc 30 ngày). Nâng cấp không tự xóa video cũ. Cấu hình này tách riêng với thời hạn lưu lịch sử tham dự.
+
+Máy chủ luôn nhận từng phần trước. Xác nhận đã nhận không đồng nghĩa Google đã lưu. Hai chế độ dọn bản máy chủ cần xác nhận rõ ràng. Chỉ dọn sau khi kiểm tra đúng tệp, kích thước, mã kiểm tra SHA-256 và quyền tải, đồng thời lưu thông tin bản Drive. Không xác minh được thì vẫn giữ tệp máy chủ. Hãy dự phòng dung lượng cho phần đang chuyển hoặc chuyển lỗi. **Sau khi dọn, Drive là nơi duy nhất còn video**; hãy sao lưu độc lập và kiểm tra quyền trước khi đổi tài khoản. OpenRoom không xóa tệp trên Google Drive.
+
+The temporary period begins at first verification. Saving a new policy cancels the previous policy’s automatic cleanup deadlines; it never schedules cleanup retroactively. The single writer checks pending work at startup and every 30 seconds, backing off from one minute to six hours after failures. It records an allocated Drive ID before upload and checks that ID again if a response was lost. A changed destination can block a retry.
+
+Thời gian lưu tạm tính từ lần xác minh thành công đầu tiên. Khi lưu chính sách mới, lịch dọn của chính sách trước sẽ bị hủy. Máy chủ rà soát khi khởi động và mỗi 30 giây, tăng dần thời gian chờ thử lại từ một phút đến sáu giờ. Nếu đổi đích, hệ thống có thể chặn việc thử lại để tránh gửi nhầm.
 
 ## What the statistics mean
 

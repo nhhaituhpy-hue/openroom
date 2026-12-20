@@ -188,6 +188,46 @@
                 </div>
                 <p id="drive-folder-status" role="status" aria-live="polite"></p>
               </form>
+              <form id="storage-policy" class="edit-form" autocomplete="off" hidden>
+                <h3 data-i18n="storage.title"></h3>
+                <div class="drive-pair">
+                  <div>
+                    <label for="storage-mode" data-i18n="storage.location"></label>
+                    <select id="storage-mode" aria-describedby="storage-mode-example storage-description" required>
+                      <option value="server" data-i18n="storage.server"></option>
+                      <option value="both" data-i18n="storage.both"></option>
+                      <option value="drive" data-i18n="storage.drive"></option>
+                      <option value="temporary" data-i18n="storage.temporary"></option>
+                    </select>
+                    <small class="field-example" id="storage-mode-example" data-i18n="storage.example"></small>
+                  </div>
+                  <div id="storage-window" hidden>
+                    <label for="storage-days" data-i18n="storage.window"></label>
+                    <select id="storage-days" aria-describedby="storage-days-example" required>
+                      <option value="1" data-i18n="storage.d1"></option>
+                      <option value="3" data-i18n="storage.d3"></option>
+                      <option value="7" data-i18n="storage.d7"></option>
+                      <option value="15" data-i18n="storage.d15"></option>
+                      <option value="30" data-i18n="storage.d30"></option>
+                    </select>
+                    <small class="field-example" id="storage-days-example" data-i18n="storage.daysExample"></small>
+                  </div>
+                </div>
+                <p id="storage-description" class="muted" aria-live="polite"></p>
+                <div class="row">
+                  <button type="submit" class="primary" id="storage-save" data-i18n="storage.save" disabled></button>
+                  <span id="storage-note" role="status"></span>
+                </div>
+              </form>
+              <dialog id="storage-confirm" class="confirm" aria-labelledby="storage-heading" aria-describedby="storage-warning">
+                <h2 id="storage-heading" data-i18n="storage.confirm"></h2>
+                <p id="storage-warning"></p>
+                <p id="storage-error" role="alert"></p>
+                <div class="dialog-actions">
+                  <button type="button" class="ghost" id="storage-keep" autofocus data-i18n="admin.config.cancel"></button>
+                  <button type="button" class="primary" id="storage-accept" data-i18n="storage.apply"></button>
+                </div>
+              </dialog>
               <form id="drive-form" class="edit-form" autocomplete="off" novalidate>
                 <p class="muted" data-i18n="drive.intro"></p>
                 <div class="row" role="group" aria-label="Google Drive">

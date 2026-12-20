@@ -1,3 +1,4 @@
+import { initStoragePolicy } from './storage-policy';
 import { copyCode } from './invite-copy';
 import { initDriveSettings } from './drive-settings';
 import { initAdminRoom } from './admin-room';
@@ -24,7 +25,9 @@ let lastRecordings: any[] = [];
 let dashboardVersion = 0;
 let downloads: { recordingId: string; email: string; ts: number }[] = [];
 const apiKeys = initApiKeys($('#api-keys'));
+const storage = initStoragePolicy();
 const drive = initDriveSettings(cfg => {
+  storage.load(cfg);
   lastCfg = cfg;
   renderDashboard();
 });
@@ -39,7 +42,7 @@ function showError(id: string, msg: string, isError = true): void {
 }
 
 function show(view: string): void {
-  if (view !== 'dash-view') { apiKeys.hide(); drive.clear(); }
+  if (view !== 'dash-view') { apiKeys.hide(); drive.clear(); storage.clear(); }
   for (const v of ['setup-view', 'login-view', 'dash-view']) {
     $<HTMLElement>(`#${v}`).classList.toggle('hidden', v !== view);
   }
@@ -247,6 +250,7 @@ async function loadDashboard(): Promise<void> {
     downloads = privacy.downloads ?? [];
     lastCfg = cfg;
     drive.load(cfg);
+    storage.load(cfg);
     lastStats = stats;
     lastRooms = roomsRes.rooms ?? [];
     lastAnalytics = analytics;
@@ -406,8 +410,10 @@ function renderRecordings(recordings: any[]): void {
         <span class="r-host">${esc(r.roomName)}</span>
         <span class="r-host">${formatSize(r.size)} · ${fmtDateTime(r.uploadedAt)}</span>
         ${r.driveId ? `<span class="live-badge">${icon('check', 12)} Drive</span>` : ''}
-        <button data-dlrec="${esc(r.id)}">${t('admin.recording.download')}</button>
-        <button class="close" data-delrec="${esc(r.id)}">${t('admin.recording.delete')}</button>
+        ${r.local === false && typeof r.driveId === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(r.driveId)
+          ? `<a href="https://drive.google.com/file/d/${r.driveId}/view" target="_blank" rel="noopener noreferrer">${t('storage.open')}</a>` : ''}
+        ${r.local !== false ? `<button data-dlrec="${esc(r.id)}">${t('admin.recording.download')}</button>
+        <button class="close" data-delrec="${esc(r.id)}">${t('admin.recording.delete')}</button>` : ''}
       </div>`,
     )
     .join('');
@@ -417,7 +423,8 @@ function renderRecordings(recordings: any[]): void {
   el.querySelectorAll('[data-delrec]').forEach((b) =>
     b.addEventListener('click', async () => {
       if (!confirm(`${t('admin.recording.delete')}?`)) return;
-      await api(`/api/recordings/${(b as HTMLElement).dataset.delrec}`, { method: 'DELETE' });
+      const result = await api(`/api/recordings/${(b as HTMLElement).dataset.delrec}`, { method: 'DELETE' }).catch(() => null);
+      if (!result?.ok) window.alert(t('storage.check'));
       await loadDashboard();
     }),
   );

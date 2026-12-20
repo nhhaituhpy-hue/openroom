@@ -60,6 +60,7 @@ test('folder fixture decodes escaped literals and rejects a missing closing quot
 function google(t) {
   const token=crypto.randomUUID(), folders=[], uploads=[], creates=[];
   const item = (id,name,parent='root') => ({ id,name,mimeType,parents:[parent],trashed:false,capabilities:{canAddChildren:true} });
+  let allocated = 0;
   const state = { folders, uploads, creates, item, before:null, listError:false };
   t.mock.method(globalThis,'fetch',async (input,opts={})=>{
     const u=new URL(input);
@@ -70,9 +71,10 @@ function google(t) {
     assert.equal(u.origin,'https://www.googleapis.com');
     assert.ok(opts.headers.authorization===`Bearer ${token}`);
     if(state.before) await state.before(u,opts);
+    if(u.pathname==='/drive/v3/files/generateIds') return Response.json({ids:[`uploaded-${++allocated}`]});
     if(u.pathname==='/upload/drive/v3/files') {
       uploads.push(JSON.parse(opts.body.toString().split('\r\n\r\n')[1].split('\r\n')[0]));
-      return Response.json({id:`uploaded-${uploads.length}`});
+      return Response.json({id:uploads.at(-1).id});
     }
     if(u.pathname==='/drive/v3/files' && opts.method==='POST') {
       const body=JSON.parse(opts.body);creates.push(body);
@@ -154,8 +156,9 @@ async function record(room='Lý 10',day='2026-12-20',part=1){
   return store.data.recordings[r.data.id];
 }
 async function exported(...parts) {
-  for(let i=0;i<100 && parts.some(p=>!p.driveId);i++) await new Promise(r=>setTimeout(r,10));
+  for(let i=0;i<100 && parts.some(p=>!p.driveId || p.export?.state==='pending');i++) await new Promise(r=>setTimeout(r,10));
   assert.ok(parts.every(p=>p.driveId));
+  assert.ok(parts.every(p=>p.export.state==='unverified'),'metadata GET 404 must retain each local file');
 }
 
 test('simultaneous uploads share one automatic root, then use host-local part dates and the correct room',async t=>{

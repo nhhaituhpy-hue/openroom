@@ -43,9 +43,10 @@ export async function multipartUpload(
   fileName: string,
   accessToken: string,
   folderId?: string,
+  id?: string,
 ): Promise<DriveUploadResult> {
-  const metadata = { name: fileName, ...(folderId ? { parents: [folderId] } : {}) };
-  const boundary = `openroom-${Date.now()}`;
+  const metadata = { id, name: fileName, ...(folderId ? { parents: [folderId] } : {}) };
+  const boundary = `openroom-${crypto.randomUUID()}`;
   const fileBytes = fs.readFileSync(filePath);
   const body = Buffer.concat([
     Buffer.from(
@@ -70,6 +71,36 @@ export async function multipartUpload(
 
 // --- Service account --------------------------------------------------------
 
+export async function serviceAccess(serviceAccountJson: string): Promise<string> {
+  const sa = JSON.parse(serviceAccountJson) as ServiceAccount;
+  if (!sa.client_email || !sa.private_key) throw new Error('invalid-service-account');
+  const tokenUri = 'https://oauth2.googleapis.com/token';
+  const now = Math.floor(Date.now() / 1000);
+  const jwt = signJwt(
+    {
+      iss: sa.client_email,
+      scope: 'https://www.googleapis.com/auth/drive.file',
+      aud: tokenUri,
+      iat: now,
+      exp: now + 3600,
+    },
+    sa.private_key,
+  );
+  const tokenRes = await fetch(tokenUri, {
+    method: 'POST', redirect:'error', signal:AbortSignal.timeout(15000),
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion: jwt,
+    }),
+  });
+  const tokenData = (await tokenRes.json()) as Record<string, unknown>;
+  if (!tokenRes.ok || typeof tokenData.access_token !== 'string' || !tokenData.access_token) {
+    throw new Error('drive-auth-failed');
+  }
+  return tokenData.access_token;
+}
+
 export async function uploadToDrive(
   filePath: string,
   fileName: string,
@@ -77,33 +108,7 @@ export async function uploadToDrive(
   serviceAccountJson: string,
 ): Promise<DriveUploadResult> {
   try {
-    const sa = JSON.parse(serviceAccountJson) as ServiceAccount;
-    if (!sa.client_email || !sa.private_key) return { ok: false, error: 'invalid-service-account' };
-    const tokenUri = 'https://oauth2.googleapis.com/token';
-    const now = Math.floor(Date.now() / 1000);
-    const jwt = signJwt(
-      {
-        iss: sa.client_email,
-        scope: 'https://www.googleapis.com/auth/drive.file',
-        aud: tokenUri,
-        iat: now,
-        exp: now + 3600,
-      },
-      sa.private_key,
-    );
-    const tokenRes = await fetch(tokenUri, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-        assertion: jwt,
-      }),
-    });
-    const tokenData = (await tokenRes.json()) as Record<string, unknown>;
-    if (!tokenRes.ok || typeof tokenData.access_token !== 'string' || !tokenData.access_token) {
-      return { ok: false, error: 'drive-auth-failed' };
-    }
-    return await multipartUpload(filePath, fileName, tokenData.access_token, folderId);
+    return await multipartUpload(filePath, fileName, await serviceAccess(serviceAccountJson), folderId);
   } catch {
     return { ok: false, error: 'drive-request-failed' };
   }
@@ -179,4 +184,30 @@ export async function uploadWithRefreshToken(
     const token = await oauthAccess(refreshToken, clientId, clientSecret);
     return await multipartUpload(filePath, fileName, token);
   } catch { return { ok: false, error: 'drive-request-failed' }; }
+}
+
+const files = 'https://www.googleapis.com/drive/v3/files';
+export const driveIdValid = (id: unknown): id is string => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(id);
+
+async function readDrive(token: string, path: string) {
+  return fetch(`${files}/${path}`, { headers:{authorization:`Bearer ${token}`},
+    redirect:'error', signal:AbortSignal.timeout(15000) });
+}
+
+export async function allocateDriveId(token: string): Promise<string> {
+  const r = await readDrive(token, 'generateIds?count=1&space=drive&type=files');
+  if (!r.ok) throw new Error('drive-id-failed');
+  const {ids} = await r.json() as {ids?: unknown[]};
+  if (!Array.isArray(ids) || ids.length !== 1 || !driveIdValid(ids[0])) throw new Error('drive-id-failed');
+  return ids[0];
+}
+
+export async function driveMetadata(token: string, id: string) {
+  if (!driveIdValid(id)) throw new Error('invalid-drive-id');
+  const fields = 'id,size,sha256Checksum,parents,trashed,capabilities(canDownload)';
+  const r = await readDrive(token, `${id}?supportsAllDrives=true&fields=${fields}`);
+  if (r.status === 404) return undefined;
+  if (!r.ok) throw new Error('drive-read-failed');
+  return await r.json() as {id:string; size:string; sha256Checksum:string; parents:string[];
+    trashed:boolean; capabilities?:{canDownload:boolean}};
 }
