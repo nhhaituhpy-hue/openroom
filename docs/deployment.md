@@ -4,7 +4,7 @@ The [demo](../compose.demo.yaml) is only for a trusted computer. This guide uses
 
 ## 1. Prepare the host
 
-Use Docker Engine 28 or newer with the Compose plugin on a recent Linux distribution. Check `docker compose version` and `docker info`. The server image uses Node 22 on Debian with a native mediasoup worker. Make sure the Docker builder can reach npm and download the worker for the target CPU and kernel.
+Use Docker Engine 28 or newer with the Compose plugin on a recent Linux distribution. Check `docker compose version` and `docker info`. The server image uses Node 22 on Debian Trixie with a native mediasoup worker. For the locked mediasoup 3.34.1 Linux x64 kernel-7 prebuild, Bookworm lacks GLIBC 2.38, GLIBCXX 3.4.31 and CXXABI 1.3.15. A subsequent “python not found” can be a symptom of falling back to a source build. Do not skip installation scripts: the Dockerfile starts and closes a worker during the build. A successful TypeScript build alone is insufficient. Make sure the Docker builder can reach npm and download the worker for the target CPU and kernel.
 
 ```sh
 git clone https://github.com/nhhaituhpy-hue/openroom.git
@@ -12,6 +12,8 @@ cd openroom
 umask 077
 cp .env.example .env
 ```
+
+If you cloned under a restrictive umask, make the public `coturn/start.sh` script readable by the non-root relay (`chmod 0644 coturn/start.sh`); keep `.env` at `0600` and never make the data directory world-readable.
 
 Edit the root `.env` before starting anything. The following is an example, not a working public IP or a universal capacity recommendation. Replace the documentation IP, domain and sender. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_PASS` in the server environment. Use STARTTLS (default port 587) or set `SMTP_SECURE=1` for implicit TLS on 465. Without `SMTP_HOST`, configure a sending-only `RESEND_API_KEY` instead. Use a different project directory and data store from the local demo.
 
@@ -45,7 +47,9 @@ Check for `ok: true` and a positive worker count. If using SSH from your worksta
 ssh -N -L 18080:127.0.0.1:8080 operator@your-server
 ```
 
-On the workstation visit `http://127.0.0.1:18080/admin`. Complete [the wizard](getting-started.md) and verify OTP delivery. This tunnel is for setup, not the media path. Check that `GET /api/admin/status` reports `configured: true` before opening web access. If the wizard reappears after an update, isolate the service and check the data mount before doing anything else.
+For HTTPS with a publicly trusted certificate, point an unproxied DNS A record at the static IPv4. You may enable the HTTP-01 challenge and HTTP redirect on port 80 before setup, but keep HTTPS restricted at **both** firewall layers to the operator’s address. Do not serve the app or accept setup requests over plain HTTP. The first valid setup request wins; hiding only the `/admin` HTML is insufficient. Do not publish the proxy upstream on all interfaces.
+
+On the workstation visit `http://127.0.0.1:18080/admin`. Complete [the wizard](getting-started.md). Verify OTP delivery and login on the restricted HTTPS origin: the browser uses a Secure, host-only cookie. For a Resend sandbox with no verified domain, leave `SMTP_HOST` empty, set a sending-only `RESEND_API_KEY` in `.env`, keep the sandbox sender, and use the Resend account owner’s email only. This does not enable delivery to other users. This tunnel is for setup, not the media path. Check that `GET /api/admin/status` reports `configured: true` before opening web access. If the wizard reappears after an update, isolate the service and check the data mount before doing anything else.
 
 ## 3. Open web and media access
 
