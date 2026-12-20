@@ -1,5 +1,6 @@
 import { renewTurn } from './turn';
 import { Device } from 'mediasoup-client';
+import { ProtectedMedia } from './protected-media';
 import { io, type Socket } from 'socket.io-client';
 import { api } from './api';
 import { t, lang, initI18n } from './i18n';
@@ -70,6 +71,7 @@ class App {
   private socket!: Socket;
   private epoch = 0;
   private joining = false;
+  private protectedMedia?: ProtectedMedia;
   private retry?: number;
   private retryCount = 0;
   private ticket?: Record<string,unknown>;
@@ -191,6 +193,11 @@ class App {
   // ---- UI wiring ---------------------------------------------------------
 
   private bindUI(): void {
+    $('#verify-key').onclick = () => {
+      if (!this.protectedMedia) return;
+      $('#compare-code').textContent = this.protectedMedia.code;
+      $<HTMLDialogElement>('#compare-dialog').showModal();
+    };
     $<HTMLButtonElement>('#tab-guest').addEventListener('click', () => this.showTab('guest'));
     $<HTMLButtonElement>('#tab-host').addEventListener('click', () => this.showTab('host'));
 
@@ -434,6 +441,7 @@ class App {
   // ---- join --------------------------------------------------------------
 
   private async guestJoin(): Promise<void> {
+    if (this.joining || this.socket?.connected) return;
     const code = $<HTMLInputElement>('#guest-code').value.trim().toUpperCase();
     const name = $<HTMLInputElement>('#guest-name').value.trim();
     if (!code) return this.showJoinError(t('enter.invite'));
@@ -442,14 +450,7 @@ class App {
     this.displayName = name;
     this.inviteCode = code;
 
-    let roomName = '';
-    try {
-      const inv = await api<{ valid?: boolean; name?: string }>(`/api/invites/${code}`);
-      if (inv.valid) roomName = inv.name ?? '';
-    } catch {
-      /* socket join below will validate anyway */
-    }
-    this.roomName = roomName;
+    this.roomName = '';
     await this.connectAndJoin({ inviteCode: code, displayName: name, role: 'guest' });
   }
 
@@ -457,10 +458,12 @@ class App {
     this.inviteCode = inviteCode;
     let roomId = '';
     let roomName = '';
+    let e2ee: string | undefined;
     try {
-      const inv = await api<{ valid?: boolean; roomId?: string; name?: string }>(`/api/invites/${inviteCode}`);
+      const inv = await api<{ valid?: boolean; roomId?: string; name?: string; e2ee?: string }>(`/api/invites/${encodeURIComponent(inviteCode)}`);
       if (inv.valid && inv.roomId) {
         roomId = inv.roomId;
+        e2ee = inv.e2ee;
         roomName = inv.name ?? '';
       }
     } catch {
@@ -470,10 +473,11 @@ class App {
       this.showTab('host');
       return;
     }
+    if (this.joining || this.socket?.connected || this.inviteCode !== inviteCode) return;
     this.hostRoomId = roomId;
     this.roomName = roomName;
     this.displayName = this.hostName();
-    await this.hostJoinRoom();
+    await this.hostJoinRoom(e2ee);
   }
 
   /** The host has no profile yet, so the mailbox name stands in, capitalised. */
@@ -482,8 +486,9 @@ class App {
     return local.charAt(0).toUpperCase() + local.slice(1);
   }
 
-  private async hostJoinRoom(): Promise<void> {
+  private async hostJoinRoom(e2ee?: string): Promise<void> {
     await this.connectAndJoin({
+      e2ee,
       roomId: this.hostRoomId,
       displayName: this.displayName || this.hostName(),
       role: 'host',
@@ -495,6 +500,33 @@ class App {
     if (this.joining || this.socket?.connected) return;
     this.joining = true;
     const epoch = ++this.epoch;
+    if (!retry) {
+      // The public commitment pins the requested mode across reconnects.
+      try {
+        if (payload.role === 'guest') {
+          const inv = await api<{ valid?: boolean; name?: string; e2ee?: string }>(`/api/invites/${encodeURIComponent(this.inviteCode)}`);
+          if (!inv.valid) {
+            this.joining = false;
+            return this.showJoinError(this.humanizeError('invalid-invite'));
+          }
+          this.roomName = inv.name ?? '';
+          payload.e2ee = inv.e2ee;
+        }
+        if (payload.e2ee !== undefined) {
+          if (typeof payload.e2ee !== 'string') throw Error();
+          const media = await ProtectedMedia.create(payload.e2ee, this.device.handlerName, () => {
+            this.leave();
+            this.showJoinError(t('secure.failed'));
+          });
+          if (!media) { this.joining = false; return; }
+          this.protectedMedia = media;
+          payload.e2ee = media.check;
+        }
+      } catch {
+        this.joining = false;
+        return this.showJoinError(t(payload.e2ee === undefined ? 'err.unreachable' : 'secure.failed'));
+      }
+    }
     const socket = this.socket = io(SIGNALING_URL, { transports: ['websocket','polling'], reconnection:false, timeout:8000 });
     if (!retry) this.showJoinError(t('connecting'), false);
     try {
@@ -506,6 +538,11 @@ class App {
         this.showJoinError(this.humanizeError(ack?.error ?? 'unexpected'));
         return;
       }
+      if (ack.e2ee !== this.protectedMedia?.check) {
+        this.leave();
+        return this.showJoinError(t('secure.failed'));
+      }
+      $('#verify-key').classList.toggle('hidden', !this.protectedMedia);
       this.ticket = payload;
       this.routerCaps = ack.routerRtpCapabilities;
       this.selfId = ack.selfId;
@@ -537,7 +574,7 @@ class App {
       if (epoch!==this.epoch) return;
       socket.close();
       if (this.ticket) this.reconnect();
-      else this.showJoinError(t('conn.unreachable',{msg:(err as Error).message}));
+      else { this.leave(); this.showJoinError(t('conn.unreachable',{msg:(err as Error).message})); }
     } finally { if (this.socket===socket) this.joining=false; }
   }
 
@@ -728,6 +765,7 @@ class App {
     this.pendingConsumers.add(data.consumerId);
     try {
       const consumer = await this.recvTransport.consume({
+        onRtpReceiver: this.protectedMedia?.bind(false, data.appData?.mediaType, data.peerId),
         id: data.consumerId,
         producerId: data.producerId,
         kind: data.kind,
@@ -846,11 +884,20 @@ class App {
 
   // ---- local media -------------------------------------------------------
 
+  private protectedOptions(source: 'mic' | 'webcam' | 'screen') {
+    if (!this.protectedMedia) return {};
+    const mime = source === 'mic' ? 'audio/opus' : 'video/vp8';
+    const codec = this.device.rtpCapabilities.codecs?.find(c => c.mimeType.toLowerCase() === mime);
+    if (!codec) throw Error('Required codec unavailable');
+    return { codec, onRtpSender: this.protectedMedia.bind(true, source, this.selfId) };
+  }
+
   private async produceMic(track: MediaStreamTrack): Promise<void> {
     if (!this.sendTransport || !this.selfCanSpeak) {track.stop();return;}
     this.micProducer = await this.sendTransport.produce({
       track,
       codecOptions: { opusStereo: true, opusDtx: true },
+      ...this.protectedOptions('mic'),
       appData: { mediaType: 'mic' },
     });
     this.micMuted = false;
@@ -860,8 +907,9 @@ class App {
     if (!this.sendTransport || !this.selfCanSpeak) {track.stop();return;}
     this.webcamProducer = await this.sendTransport.produce({
       track,
-      encodings: CAM_ENCODINGS,
+      encodings: this.protectedMedia ? [{ maxBitrate: 900_000 }] : CAM_ENCODINGS,
       codecOptions: { videoGoogleStartBitrate: 1000 },
+      ...this.protectedOptions('webcam'),
       appData: { mediaType: 'webcam' },
     });
     this.camOff = false;
@@ -996,6 +1044,7 @@ class App {
         track,
         encodings: [{ maxBitrate: 3_000_000 }],
         codecOptions: { videoGoogleStartBitrate: 1000 },
+        ...this.protectedOptions('screen'),
         appData: { mediaType: 'screen' },
       });
       this.sharing = true;
@@ -1032,6 +1081,7 @@ class App {
   }
 
   private async toggleRecording(): Promise<void> {
+    if (this.protectedMedia) return;
     if (this.recStatus === 'recording') await this.stopRecording();
     else if (!this.recRun && !this.unsaved && !this.rest.paused && this.socket.connected) await this.startRecording();
   }
@@ -1198,6 +1248,10 @@ class App {
     sessionStorage.removeItem('openroom:guest');
     this.socket?.removeAllListeners(); this.socket?.close();
     this.releaseMedia(); this.rest.update(undefined,false);
+    this.protectedMedia?.close();
+    this.protectedMedia = undefined;
+    $<HTMLDialogElement>('#compare-dialog').close();
+    $('#compare-code').textContent = '';
     this.rosterQuery='';this.rosterExpanded=false;
     $<HTMLInputElement>('#people-search').value='';
     $<HTMLInputElement>('#chat-input').value='';
@@ -1301,7 +1355,7 @@ class App {
     $<HTMLButtonElement>('#share-btn').setAttribute('aria-pressed', String(this.sharing));
 
     const recBtn = $<HTMLButtonElement>('#record-btn');
-    recBtn.classList.toggle('hidden', this.selfRole !== 'host');
+    recBtn.classList.toggle('hidden', !!this.protectedMedia || this.selfRole !== 'host');
     recBtn.classList.toggle('on', this.recStatus === 'recording');
     // Every state has an icon, so the button still reads when the label is hidden on phones.
     const recIcons = { idle: 'circle', recording: 'square', saving: 'refresh-cw', saved: 'check', failed: 'alert-triangle' };
