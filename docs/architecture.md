@@ -18,7 +18,7 @@ OpenRoom is a two-part system: a **signaling + SFU server** (Node.js, mediasoup)
 ```
 
 - **Signaling** (socket.io): room join/leave, WebRTC transport setup, producer/consumer lifecycle, chat, presence.
-- **Media** (WebRTC/SRTP): flows directly between the browser and mediasoup, **not** through the Node signaling server or nginx. This is why the RTC port range must be open on the firewall.
+- **Media** (WebRTC/SRTP): flows between the browser and mediasoup (directly by default, or via [self-hosted TURN](turn.md)), **not** through the Node signaling server or nginx. This is why the RTC port range must be open on the firewall.
 
 ## Server components
 
@@ -74,7 +74,8 @@ socket.io events. Request/response pairs use socket.io acknowledgement callbacks
 | Direction | Event | Payload → Ack |
 |---|---|---|
 | C→S | `join` | Guest: `{ inviteCode, displayName }`; host: `{ role: "host", roomId, displayName }` with a [session cookie](auth.md) on the handshake. Ack includes role, peers, clock and router capabilities, or an error. |
-| C→S | `createTransport` | `{ direction: 'send'\|'recv', rtpCapabilities? }` → `{ ok, id, iceParameters, iceCandidates, dtlsParameters, sctpParameters }` |
+| C→S | `createTransport` | `{ direction: 'send'\|'recv', rtpCapabilities? }` → `{ ok, id, iceParameters, iceCandidates, dtlsParameters, sctpParameters, iceServers?, iceTransportPolicy, turnRefreshMs? }` |
+| C→S | `refreshIceServers` | `{ transportId }` → `{ ok, iceServers, turnRefreshMs }` for the caller’s live REST-enabled transport outside breaks. |
 | C→S | `connectTransport` | `{ transportId, dtlsParameters }` → `{ ok }` |
 | C→S | `produce` | `{ transportId, kind, rtpParameters, appData }` → `{ ok, id }` |
 | C→S | `pauseProducer` / `resumeProducer` | `{ producerId }` |

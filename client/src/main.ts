@@ -1,3 +1,4 @@
+import { renewTurn } from './turn';
 import { Device } from 'mediasoup-client';
 import { ProtectedMedia } from './protected-media';
 import { io, type Socket } from 'socket.io-client';
@@ -987,6 +988,7 @@ class App {
             ? this.device.createSendTransport(options)
             : this.device.createRecvTransport(options);
 
+        renewTurn(transport, this.socket, resp.turnRefreshMs);
         transport.on('connect', ({ dtlsParameters }: any, cb: any, errback: any) => {
           this.socket.emit(
             'connectTransport',
