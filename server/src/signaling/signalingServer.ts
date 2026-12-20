@@ -172,12 +172,13 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
         const room = await sfu.getOrCreateRoom(targetRoomId!);
         if (sfu.getRoom(targetRoomId!) !== room) return ackErr(ack, 'room-not-found');
-        if (!socket.connected || generation !== attempt || !store.data.meetings[targetRoomId!] || store.data.meetings[targetRoomId!].closedAt) {
+        if (!store.data.meetings[targetRoomId!] || store.data.meetings[targetRoomId!].closedAt) {
           if (!room.peerCount) room.close();
           return ackErr(ack, 'room-not-found');
         }
+        // Other joins may still be awaiting the same router. Room handles idle cleanup.
+        if (!socket.connected || generation !== attempt) return ackErr(ack, 'room-not-found');
         if (role === 'guest' && activeInvite(inviteCode)?.roomId !== targetRoomId) {
-          if (!room.peerCount) room.close();
           return ackErr(ack, 'invalid-invite');
         }
         if (room.peerCount >= config.maxPeersPerRoom) return ackErr(ack, 'room-full');
