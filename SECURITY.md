@@ -17,10 +17,12 @@ Security fixes target `main`. There are no maintained backport branches or guara
 
 - STUN/TURN is empty by default so no third party sees participant IPs or
   session timing. If some networks cannot reach the SFU directly, run your
-  own TURN server (for example coturn) and set `TURN_URLS`; a public
+  own [coturn profile](docs/turn.md) or set `TURN_URLS` for your own relay; a public
   STUN/TURN operator would learn participant IPs and connection timing.
   `ICE_TRANSPORT_POLICY=relay` forces media through your TURN server and
-  hides participant IPs from the SFU.
+  uses the relay address for media at the SFU. The relay and web front end
+  still see source addresses. Protect the shared secret, Docker access and
+  signaling; do not log ICE credentials or paste expanded Compose config.
 - Set `SMTP_HOST` to send OTP and invite mail through your own mail server;
   Resend is only a fallback when SMTP is not configured. Google Drive export
   is opt-in and sends recording copies to Google under its terms; leave it
