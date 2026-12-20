@@ -1287,6 +1287,46 @@ dialog {
   box-shadow: var(--shadow-3);
 }
 
+#qr-dialog {
+  width: min(404px, calc(100vw - 28px));
+  max-height: calc(100dvh - 24px);
+  padding: 16px 24px 24px;
+  text-align: center;
+}
+#qr-dialog header, #qr-dialog header span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#qr-dialog header {
+  justify-content: space-between;
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+#qr-name { margin: 6px 0 14px; overflow-wrap: anywhere; }
+#qr-dialog canvas {
+  display: block;
+  width: min(100%, 244px, max(185px, 37dvh));
+  height: auto;
+  margin: auto;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--line);
+  image-rendering: pixelated;
+}
+.qr-caption { margin: 14px 0 4px; font-size: 14px; color: var(--ink-2); }
+.qr-caption b { font: 700 18px var(--font-mono); letter-spacing: .09em; color: var(--ink); }
+#qr-until, #qr-dialog p { color: var(--ink-2); font-size: 13px; line-height: 1.55; }
+#qr-note { margin: 14px 0 0; border-top: 1px dashed var(--line-strong); padding-top: 12px; }
+#qr-protected { padding: 10px; background: var(--warn-soft); border-radius: var(--r-md); margin: 10px 0 0; }
+#qr-download { margin-top: 16px; min-height: 46px; }
+#qr-close { min-height: 44px; width: 44px; }
+@media (max-width: 420px) {
+  #qr-dialog { padding: 12px 18px 18px; }
+  .room-actions:has([data-qr]) { gap: 4px; }
+  .meeting-screen .invite-bar { gap: 0; }
+}
+
 dialog:modal {
   overscroll-behavior: contain;
 }

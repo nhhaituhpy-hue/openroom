@@ -2,6 +2,7 @@ import { renewTurn } from './turn';
 import { Device } from 'mediasoup-client';
 import { ProtectedMedia } from './protected-media';
 import { io, type Socket } from 'socket.io-client';
+import { showInviteQR, closeInviteQR } from './invite-qr-dialog';
 import { api } from './api';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
@@ -234,6 +235,9 @@ class App {
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
     $<HTMLButtonElement>('#leave-btn').addEventListener('click', () => this.leave());
+    $('#invite-qr').addEventListener('click', () => {
+      if (this.selfRole === 'host' && this.socket?.connected) showInviteQR(this.hostRoomId, this.inviteCode);
+    });
     $<HTMLButtonElement>('#invite-copy').addEventListener('click', () => {
       this.copyInvite('#invite-code-display');
       toast(t('toast.copied'), { key: 'copied', tone: 'ok', ms: 3000 });
@@ -465,6 +469,7 @@ class App {
   }
 
   private async refreshInvite(): Promise<void> {
+    closeInviteQR();
     const socket = this.socket;
     const id = this.hostRoomId;
     const revision = ++this.inviteRevision;
@@ -855,6 +860,7 @@ class App {
       this.showJoinError(t('session.ended'));
     });
     this.socket.on('disconnect', (reason: string) => {
+      closeInviteQR();
       if (reason === 'io client disconnect') return; // we left on purpose
       this.reconnect();
     });
@@ -1403,6 +1409,7 @@ class App {
   }
 
   private leave(): void {
+    closeInviteQR();
     this.cancelWait?.();
     this.requests.clear();
     this.renderWaiting();

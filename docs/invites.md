@@ -2,12 +2,20 @@
 
 ## English
 
+**Invite QR code** is beside the copy button in a host's meeting and next to a room on Home. Open the site at an HTTPS address students can reach, not localhost. Scan the QR with the phone camera, open the guest link and enter a name. **Download PNG** saves a printable card with the room name and current invite code. Treat it like the link: anyone with a photo can use it until it expires, is replaced or is revoked. Reprint after **Replace link**. Admission rules still apply.
+
+The browser draws the QR locally. It encodes only the site origin and `/?invite=CODE`, never a host address, URL fragment or media key. For a protected room, send the key separately and privately; scanning is not a substitute for a supported E2EE browser.
+
 - In **Home**, use the settings button (**Guest access**) beside a meeting. **Revoke link** stops new guest entries without deleting the room. To enable access again or change the deadline, choose a future local time, optionally select **Require host admission**, then **Replace link**. Copy and send the **new** link. Only the owner or an admin can change it. Keep it private: a name is not proof of identity.
 - Each room has one current code. New links expire seven days after creation or the scheduled start, whichever is later, unless you choose another deadline. Existing links from before this update keep their old behavior until revoked or replaced. Replace them to set a deadline. **Schedule** also lets you require admission from the start. Instant meetings start without a waiting room.
 - Guests open the link or enter the code and a name. If admission is enabled they can cancel, or wait up to five minutes. Hosts open **People → Waiting room** and choose **Admit** or **Reject**. Admission gives listener access only. Granting the floor is separate and never starts capture. A rejected guest can request again with a still-valid link.
 - Expiration, replacement and revocation cancel pending requests and block new joins, **not** people already inside. Reconnecting guests need a valid link and fresh approval. Owners and admins can still open the room from Home. If rate limited, wait a minute and retry. People behind one network may share a limit.
 
 ## Tiếng Việt
+
+Chủ phòng chọn **Mã QR mời vào phòng** cạnh nút sao chép trong phòng hoặc bên cạnh tên lớp trên Trang chủ. Dùng địa chỉ HTTPS mà học viên truy cập được, không dùng localhost. Học viên quét bằng camera điện thoại, mở liên kết khách và nhập tên. **Tải ảnh PNG** lưu bản in có tên phòng và mã mời. Ai chụp được ảnh cũng có thể dùng liên kết cho tới khi hết hạn, bị thay hoặc thu hồi. Sau khi **Đổi liên kết**, hãy in lại mã. Phòng chờ vẫn áp dụng như khi mở liên kết.
+
+Trình duyệt tự vẽ QR, không gửi liên kết đến dịch vụ tạo mã. QR chỉ chứa địa chỉ trang và `/?invite=CODE`, không kèm đường dẫn của chủ phòng, phần sau dấu `#` hay khóa giải mã. Với phòng E2EE, gửi khóa riêng qua kênh an toàn. Quét mã không thay thế yêu cầu về trình duyệt hỗ trợ E2EE.
 
 - Trên **Trang chủ**, chọn nút cài đặt **Quyền tham gia** cạnh cuộc họp. **Thu hồi liên kết** ngăn khách mới vào nhưng không xóa phòng. Muốn mở lại hoặc đổi hạn, chọn thời điểm trong tương lai theo giờ địa phương, chọn **Yêu cầu chủ phòng duyệt khách** nếu cần rồi bấm **Đổi liên kết**. Sao chép và gửi **liên kết mới**. Chỉ chủ phòng hoặc quản trị viên được thay đổi. Hãy giữ kín liên kết; tên hiển thị không xác minh danh tính.
 - Mỗi phòng có một mã hiện hành. Nếu không chọn hạn khác, liên kết mới hết hạn sau bảy ngày kể từ lúc tạo hoặc giờ họp đã lên lịch, tính từ mốc muộn hơn. Liên kết cũ có từ trước bản cập nhật vẫn dùng như trước cho tới khi thu hồi hoặc đổi. Hãy đổi liên kết để đặt hạn. Khi lên lịch, bạn có thể bật duyệt khách ngay từ đầu. Phòng họp tức thì mặc định không có phòng chờ.

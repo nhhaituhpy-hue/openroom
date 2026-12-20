@@ -34,6 +34,7 @@ jobs:
         run: |
           npm ci
           ./node_modules/.bin/tsc --noEmit
+          node --experimental-strip-types --test test/invite-qr.mjs
           npm run build
       - name: Build server and test speaker selection, breaks and clock recovery
         working-directory: server
