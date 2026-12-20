@@ -78,7 +78,9 @@ async function finish(cfg: Settings, req: http.IncomingMessage, res: http.Server
     { expectedNonce: flow.nonce, requireIdToken: true });
   await oauth.validateApplicationLevelSignature(flow.server, response, { signal: AbortSignal.timeout(5000) });
   const claims = oauth.getValidatedIdTokenClaims(result);
-  if (!claims || claims.iss !== cfg.issuer || claims.aud !== cfg.clientId ||
+  const aud = claims?.aud;
+  const soleAudience = aud === cfg.clientId || (Array.isArray(aud) && aud.length === 1 && aud[0] === cfg.clientId);
+  if (!claims || claims.iss !== cfg.issuer || !soleAudience ||
       (claims.azp !== undefined && claims.azp !== cfg.clientId) || typeof claims.sub !== 'string' || !claims.sub.trim() ||
       claims.iat > Date.now() / 1000 || claims.email_verified !== true || typeof claims.email !== 'string' ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claims.email) || !Array.isArray(claims.groups) ||

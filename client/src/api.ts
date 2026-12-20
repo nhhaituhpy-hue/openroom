@@ -18,6 +18,16 @@ export async function api<T = any>(
   return data as T;
 }
 
+// Unlike api(), logout needs both the HTTP status and explicit confirmation.
+export async function logoutSession(token: string): Promise<boolean> {
+  try {
+    const response = await fetch('/api/auth/logout', { method: 'POST', headers: sessionHeaders(token) });
+    return response.ok && (await response.json())?.ok === true;
+  } catch {
+    return false;
+  }
+}
+
 /** Prefer a verified browser session over any stale OTP credentials. */
 export async function browserIdentity(): Promise<{ role: string; email: string } | undefined> {
   const me = await api('/api/auth/me').catch(() => null);

@@ -1,4 +1,4 @@
-import { api, browserIdentity, sessionHeaders } from './api';
+import { api, browserIdentity, logoutSession, sessionHeaders } from './api';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import './style.css';
@@ -505,7 +505,12 @@ $<HTMLButtonElement>('#test-email').addEventListener('click', () => void testEma
 $<HTMLButtonElement>('#drive-connect').addEventListener('click', () => void driveConnect());
 $<HTMLButtonElement>('#drive-disconnect').addEventListener('click', () => void driveDisconnect());
 $<HTMLButtonElement>('#dash-logout').addEventListener('click', async () => {
-  await api('/api/auth/logout', { method: 'POST', token: adminToken });
+  const button = $<HTMLButtonElement>('#dash-logout');
+  button.disabled = true;
+  const ok = await logoutSession(adminToken);
+  button.disabled = false;
+  $('#logout-error').classList.toggle('hidden', ok);
+  if (!ok) return;
   adminToken = '';
   localStorage.removeItem('openroom:admin-token');
   show('login-view');

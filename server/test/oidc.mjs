@@ -141,6 +141,16 @@ function denied(res) {
   assert.ok(!res.headers['set-cookie']);
   assert.equal(res.body, '');
 }
+test('accepts only the exact client ID as a singleton audience array', async () => {
+  const id = settings.OIDC_CLIENT_ID;
+  const res = await finish(await begin(), { aud: [id] });
+  assert.equal(res.headers.location, '/home');
+  sessionCookie(res);
+  for (const aud of [[], ['other'], [[id]], [id, id], [id, 'other']]) {
+    denied(await finish(await begin(), { aud, azp: id }));
+  }
+  denied(await finish(await begin(), { aud: [id], azp: 'other' }));
+});
 test('rejects invalid signatures, claims and unauthorized email/group combinations', async () => {
   denied(await finish(await begin(), {}, '', true));
   for (const changes of [

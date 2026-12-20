@@ -1,4 +1,4 @@
-import { api, browserIdentity } from './api';
+import { api, browserIdentity, logoutSession } from './api';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import './style.css';
@@ -37,12 +37,16 @@ let pendingDelete: Room | null = null;
 
 const locale = (): string => (lang() === 'vi' ? 'vi-VN' : 'en-US');
 
-function logout(): void {
-  void api('/api/auth/logout', { method: 'POST', token }).finally(() => {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(EMAIL_KEY);
-    location.href = '/';
-  });
+async function logout(): Promise<void> {
+  const button = $<HTMLButtonElement>('#logout');
+  button.disabled = true;
+  const ok = await logoutSession(token);
+  button.disabled = false;
+  $('#logout-error').classList.toggle('hidden', ok);
+  if (!ok) return;
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(EMAIL_KEY);
+  location.href = '/';
 }
 
 function showError(msg: string): void {
