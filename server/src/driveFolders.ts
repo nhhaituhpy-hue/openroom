@@ -1,4 +1,4 @@
-import { multipartUpload, oauthAccess } from './drive.js';
+import { oauthAccess } from './drive.js';
 import { effectiveDrive, saveDriveRoot, type DriveRoot } from './driveVault.js';
 
 const url = 'https://www.googleapis.com/drive/v3/files';
@@ -14,6 +14,11 @@ type Entry = { id: string; name: string; mimeType: string; trashed: boolean;
 function writable(f: Entry): boolean {
   return validId(f?.id) && typeof f.name === 'string' && !!f.name && f.mimeType === folderMime &&
     f.trashed === false && f.capabilities?.canAddChildren === true;
+}
+// Drive resolves the root alias to an account-specific ID. For actual
+// date/room IDs insist on the exact parent in both search and create replies.
+function under(f: Entry, parent: string) {
+  return parent === 'root' || (Array.isArray(f.parents) && f.parents.length === 1 && f.parents[0] === parent);
 }
 const project = ({id, name}: Entry): DriveRoot => ({id, name});
 
@@ -73,7 +78,7 @@ async function ensure(token: string, check: Guard, parent: string, name: string,
     const page = await list(token, check, where, next);
     const match = page.files.find(f => f.name === name && f.appProperties?.openroom === kind);
     if (match) {
-      if (!writable(match)) throw new FolderError('folder-unavailable');
+      if (!writable(match) || !under(match,parent)) throw new FolderError('folder-unavailable');
       return project(match);
     }
     next = page.nextPageToken;
@@ -87,7 +92,7 @@ async function createFolder(token: string, check: Guard, parent: string, name: s
   const created = await request(token, check, {fields}, '', {
     name, mimeType:folderMime, parents:[parent], appProperties:{openroom:kind},
   }) as Entry;
-  if (!writable(created)) throw new FolderError('folder-unavailable');
+  if (!writable(created) || !under(created,parent)) throw new FolderError('folder-unavailable');
   return project(created);
 }
 
@@ -125,16 +130,14 @@ export function recordingDay(day: string | null, receivedAt: number) {
   return new Date(receivedAt).toISOString().slice(0,10);
 }
 
-export async function exportOAuthPart(filePath: string, fileName: string, room: string, day: string,
-  current: () => boolean, initialized: () => void) {
-  const check = () => { if (!current()) throw new FolderError('stale-drive'); };
-  const {token, folder} = await serialized(async () => {
+export function recordingFolder(room: string, day: string, check: Guard, initialized: () => void) {
+  return serialized(async () => {
     const token = await access(check);
     const root = effectiveDrive().root;
     const destination = root ? await get(token, check, root.id) : await ensure(token, check, 'root', 'OpenRoom', 'root');
     check();
     if (!root) {
-      saveDriveRoot(destination);
+      saveDriveRoot(destination, true);
       initialized();
     }
     const date = await ensure(token, check, destination.id, day, 'day');
@@ -142,7 +145,4 @@ export async function exportOAuthPart(filePath: string, fileName: string, room: 
     const folder = await ensure(token, check, date.id, label && !/^\.{1,2}$/.test(label) ? label : 'Recording', 'room');
     return {token, folder};
   });
-  // Never reroute an in-flight part to a replacement account or folder.
-  check();
-  return multipartUpload(filePath, fileName, token, folder.id);
 }

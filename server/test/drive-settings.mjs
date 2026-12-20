@@ -167,14 +167,19 @@ test('recording export uses the selected service identity and shared-drive folde
       requests.push(claims.iss);
       return Response.json({access_token:crypto.randomUUID()});
     }
+    if (new URL(url).pathname==='/drive/v3/files/generateIds') return Response.json({ids:['uploaded']});
+    if (new URL(url).pathname==='/drive/v3/files/uploaded') return Response.json({id:'uploaded',parents:[folderId],
+      size:'16',sha256Checksum:crypto.createHash('sha256').update(JSON.stringify('test recording')).digest('hex'),
+      trashed:false,capabilities:{canDownload:true}});
     multipart={redirect:req.redirect,signal:req.signal};
     requests.push(new URL(url).searchParams.get('supportsAllDrives'),req.body.includes(folderId));
     return Response.json({id:'uploaded'});
   });
   const r=await call('recordings','test recording',admin,'POST');
   assert.equal(r.status,200);
-  for(let i=0; i<50 && !store.data.recordings[r.data.id]?.driveId;i++) await new Promise(resolve=>setTimeout(resolve,10));
+  for(let i=0; i<50 && store.data.recordings[r.data.id]?.export?.state!=='verified';i++) await new Promise(resolve=>setTimeout(resolve,10));
   assert.equal(store.data.recordings[r.data.id]?.driveId,'uploaded');
+  assert.equal(store.data.recordings[r.data.id]?.export?.state,'verified');
   assert.deepEqual(requests,[account.client_email,'true',true]);
   assert.equal(multipart.redirect,'error');
   assert.equal(multipart.signal,undefined,'large service-account uploads must not inherit a request deadline');

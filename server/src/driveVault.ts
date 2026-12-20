@@ -13,10 +13,10 @@ export type DriveRoot = {id:string; name:string};
 const legacyRoot = path.join(config.dataDir, 'drive-folder.vault');
 const folderPurpose = Buffer.from('openroom:legacy-drive-folder:v1');
 
-type SavedDrive =
+type SavedDrive = (
   | { mode: 'off' }
   | { mode: 'service-account'; serviceAccount: string; folderId: string }
-  | { mode: 'oauth'; clientId: string; clientSecret: string; refresh?: string; root?: DriveRoot };
+  | { mode: 'oauth'; clientId: string; clientSecret: string; refresh?: string; root?: DriveRoot }) & { destination?: string };
 
 function envKey(): Buffer {
   if (!/^[a-f0-9]{64}$/i.test(config.driveVaultKey)) throw new Error('Invalid Drive key');
@@ -60,7 +60,14 @@ function saved(): SavedDrive | undefined {
 }
 
 // A single atomic write binds the portal's refresh token to the selected OAuth client.
+// Older portal vaults have no generation. Use an opaque, key-scoped binding
+// until the next explicit edit. Never return these identifiers to the client.
+function legacyPortalId(refresh: string) {
+  return crypto.createHmac('sha256',settingsKey()).update(refresh).digest('hex');
+}
+
 function save(value: SavedDrive): void {
+  value.destination ??= crypto.randomUUID();
   writePrivate(settings, seal(JSON.stringify(value), settingsKey(!readPrivate(settings)), purpose));
 }
 
@@ -71,6 +78,7 @@ export class LegacyDriveLocked extends Error {}
 export function effectiveDrive() {
   const value = saved();
   if (value) return {
+    destination: value.destination ?? (value.mode === 'oauth' && value.refresh ? legacyPortalId(value.refresh) : undefined),
     source: 'portal', mode: value.mode, clientId: value.mode === 'oauth' ? value.clientId : '',
     clientSecret: value.mode === 'oauth' ? value.clientSecret : '',
     refresh: value.mode === 'oauth' ? value.refresh : undefined,
@@ -89,20 +97,26 @@ export function effectiveDrive() {
     if (!refresh) throw new LegacyDriveLocked();
   }
   const raw = refresh && readPrivate(legacyRoot);
-  const root: DriveRoot | undefined = raw ? JSON.parse(open(raw, envKey(), folderPurpose)) : undefined;
-  return { root, source: 'environment', mode: ready ? 'oauth' : 'off', clientId, clientSecret, serviceAccount,
+  const savedRoot = raw ? JSON.parse(open(raw, envKey(), folderPurpose)) : undefined;
+  const root: DriveRoot | undefined = savedRoot && { id:savedRoot.id, name:savedRoot.name };
+  const destination = refresh && crypto.createHash('sha256').update(token!).update(
+    savedRoot?.destination ?? root?.id ?? '').digest('hex');
+  return { root, destination, source: 'environment', mode: ready ? 'oauth' : 'off', clientId, clientSecret, serviceAccount,
     folderId: '', refresh };
 }
 
 // Keep environment credentials in the environment; do not copy the client
 // secret/token to portal settings just to remember a destination.
-export function saveDriveRoot(root: DriveRoot): void {
+export function saveDriveRoot(root: DriveRoot, automatic = false): void {
   const current = effectiveDrive();
   if (!current.refresh) throw new Error('Drive not connected');
   if (current.source === 'portal') {
     const { clientId, clientSecret, refresh } = current;
-    save({mode:'oauth', clientId, clientSecret, refresh, root});
-  } else writePrivate(legacyRoot, seal(JSON.stringify(root), envKey(), folderPurpose));
+    save({mode:'oauth', clientId, clientSecret, refresh, root, destination:automatic ? current.destination : undefined});
+  } else {
+    const destination = automatic ? '' : crypto.randomUUID();
+    writePrivate(legacyRoot, seal(JSON.stringify({...root,destination}), envKey(), folderPurpose));
+  }
 }
 
 export function readRefreshToken(): string | undefined { return effectiveDrive().refresh; }

@@ -21,6 +21,7 @@ export interface AdminConfig {
   fromEmail: string;
   setupAt: number;
   driveFolderId: string;
+  driveFolderRevision?: string;
 }
 
 export interface RoomRecord {
@@ -71,16 +72,40 @@ export interface MeetingRecord {
   };
 }
 
+export interface StoragePolicy {
+  mode: 'server' | 'both' | 'drive' | 'temporary';
+  days: 1 | 3 | 7 | 15 | 30;
+}
+
+export function validPolicy(value: Partial<StoragePolicy> | undefined): value is StoragePolicy {
+  return !!value && ['server','both','drive','temporary'].includes(value.mode ?? '') &&
+    [1,3,7,15,30].includes(value.days ?? 0);
+}
+
 export interface RecordingRecord {
   id: string;
   roomName: string;
   fileName: string;
   size: number;
   uploadedAt: number;
+  export?: {
+    day: string;
+    sha256: string;
+    destination: string;
+    attempts?: number;
+    nextAttempt?: number;
+    state: 'pending' | 'failed' | 'unverified' | 'verified' | 'blocked';
+    folderId?: string;
+    allocatedId?: string;
+    verifiedAt?: number;
+    cleanupRevision?: string;
+    cleanupAt?: number;
+  };
   driveId?: string; // Google Drive file id, if exported
 }
 
 interface StateShape {
+  storage?: { policy: StoragePolicy; revision: string };
   downloads: { ts: number; email: string; recordingId: string }[];
   retentionDays: number;
   admin: AdminConfig;
@@ -118,6 +143,8 @@ function snapshot(raw: Partial<StateShape>): StateShape {
       (admin.fromEmail !== undefined && typeof admin.fromEmail !== 'string') ||
       (admin.driveFolderId !== undefined && typeof admin.driveFolderId !== 'string') ||
       (admin.setupAt !== undefined && !Number.isFinite(admin.setupAt)) ||
+      (raw.storage !== undefined && (!validPolicy(raw.storage?.policy) ||
+        typeof raw.storage.revision !== 'string' || !raw.storage.revision)) ||
       (raw.retentionDays !== undefined && (!Number.isInteger(raw.retentionDays) || raw.retentionDays < 0 || raw.retentionDays > 3650)) ||
       (raw.downloads !== undefined && (!Array.isArray(raw.downloads) || raw.downloads.some(d =>
         !record(d) || !Number.isSafeInteger(d.ts) || typeof d.email !== 'string' || typeof d.recordingId !== 'string'))) ||
@@ -131,7 +158,9 @@ function snapshot(raw: Partial<StateShape>): StateShape {
       ...(admin.passwordHash === undefined ? {} : { passwordHash: admin.passwordHash }),
       fromEmail: admin.fromEmail ?? config.fromEmail, setupAt: admin.setupAt ?? 0,
       driveFolderId: admin.driveFolderId ?? '',
+      ...(typeof admin.driveFolderRevision === 'string' && {driveFolderRevision:admin.driveFolderRevision}),
     },
+    ...(raw.storage && {storage: raw.storage}),
     downloads: raw.downloads ?? [], retentionDays: raw.retentionDays ?? 0,
     rooms: raw.rooms ?? {}, meetings: raw.meetings ?? {}, recordings: raw.recordings ?? {},
   };
