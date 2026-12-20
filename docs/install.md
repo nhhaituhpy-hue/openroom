@@ -12,9 +12,11 @@ cd openroom
 docker compose up
 ```
 
-Leave the terminal running. Open [http://localhost:8088](http://localhost:8088) when the client starts. If the page isn't ready, check [health](http://localhost:8088/health) for `ok: true`. The web and media ports listen on loopback only. **Keep it private:** the first person to finish step 1 becomes the administrator. Don't forward the site to other users.
+Leave the terminal running. Open [http://localhost:8088](http://localhost:8088) when the client starts. If the page isn't ready, check [health](http://localhost:8088/health) for `ok: true`. The web and media ports listen on loopback only.
 
 ## Set up once
+
+**Set up immediately after deployment.** The first person to finish step 1 becomes the administrator. Setup then closes permanently. No SSH, WireGuard or fixed IP is required. IP restrictions, VPNs and the environment lock are [optional hardening](deployment.md#setup-window).
 
 On an unclaimed server, `/` takes you to `/admin`.
 

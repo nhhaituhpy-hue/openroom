@@ -2,7 +2,7 @@
 
 ## First setup
 
-Use the [five-minute guide](install.md) on one trusted machine. Until the administrator signs in, restrict the entire site and API to the operator. The first valid claim wins: the email is an identifier, not proof of inbox control. Setup closes after 15 minutes by default, does not renew on restart, and cannot replace an existing administrator account. See [window and lock controls](deployment.md#setup-window).
+Use the [five-minute guide](install.md) on one trusted machine. Set up immediately. For additional protection, restrict access to the entire site and API until the administrator signs in. The first valid claim wins: the email is an identifier, not proof of inbox control. Setup closes after 15 minutes by default, does not renew on restart, and cannot replace an existing administrator account. See [window and lock controls](deployment.md#setup-window).
 
 On a new server, `/` leads to `/admin`. A name, email and unique password (15–128 characters) create the administrator account and start a session. Use a password manager and an address you control. Mail is optional; skip step 2 or open [mail settings](deployment.md#optional-email-after-sign-in). Only an authenticated administrator may configure a provider, send a test or turn off mail. Don't disable access to your only login method.
 
@@ -87,6 +87,10 @@ Khi nâng cấp, sao lưu dữ liệu, cập nhật cả máy chủ và giao di�
 
 | Method & path | Auth | Purpose |
 |---|---|---|
+| `GET, POST /api/admin/keys` | Admin cookie | List metadata and audit entries, or issue a scoped key once |
+| `POST /api/admin/keys/:id/rotate` | Admin cookie | Replace a key without extending expiry |
+| `DELETE /api/admin/keys/:id` | Admin cookie | Revoke a key |
+| `POST /mcp` | Bearer API key, not cookie | [Room and invitation tools](mcp.md) |
 | `GET /api/admin/status` | — | Administrator and setup availability flags |
 | `POST /api/admin/setup` | — (once) | Claim during the open window and set the session cookie |
 | `POST /api/auth/password` | — | Administrator email and password sign-in |

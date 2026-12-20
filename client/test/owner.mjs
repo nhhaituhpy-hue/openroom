@@ -21,3 +21,10 @@ test('administrator account terminology differs from the meeting host role', () 
   assert.ok(i18n.includes('Administrator account'));
   assert.ok(!/tài khoản chủ|chủ hệ thống|chủ máy chủ|owner account|owner sign-in/i.test(i18n + mail));
 });
+
+test('first run warns who receives administrator access before submission in both languages', () => {
+  const form = html.split('id="owner-form"')[1].split('</form>')[0];
+  assert.ok(form.includes('owner.intro') && form.indexOf('owner.intro') < form.indexOf('setup-submit'));
+  assert.ok(i18n.includes('Người hoàn tất bước này đầu tiên sẽ trở thành quản trị viên.'));
+  assert.ok(i18n.includes('The first person to finish this step becomes the administrator.'));
+});

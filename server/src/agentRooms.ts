@@ -1,0 +1,165 @@
+import { z } from 'zod';
+import { generateRoomId } from './auth.js';
+import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './invites.js';
+import { closeMeeting, createMeeting } from './sessions.js';
+import type { SfuManager } from './sfu/SfuManager.js';
+import { store, type RoomRecord } from './store.js';
+
+// Require matching open records in both indexes, including for web-created rooms.
+function managed(roomId: string): RoomRecord | undefined {
+  const { rooms, meetings, admin } = store.data;
+  if (!Object.hasOwn(meetings, roomId)) return;
+  const meeting = meetings[roomId];
+  if (meeting.roomId !== roomId || meeting.closedAt !== null || meeting.hostEmail !== admin.email) return;
+  const room = rooms[meeting.inviteCode];
+  if (room?.roomId === roomId && room.inviteCode === meeting.inviteCode &&
+      room.hostEmail === admin.email && room.e2ee === undefined) return room;
+}
+
+function summary(room: RoomRecord, sfu: SfuManager) {
+  const { roomId, name, durationMinutes, waitingRoom } = room;
+  // Old web forms accepted positive epoch values beyond the Date range.
+  const start = new Date(room.scheduledAt ?? NaN);
+  const { joins, peakPeers, clock } = store.data.meetings[roomId];
+  const peers = sfu.getRoom(roomId)?.peerCount ?? 0;
+  const status = clock?.pause ? 'on-break' : peers > 0 || clock?.since != null ? 'active'
+    : start.getTime() > Date.now() ? 'scheduled' : 'idle';
+  return {
+    roomId, name, scheduledAt: start.toJSON(),
+    durationMinutes: durationMinutes ?? 60, waitingRoom: waitingRoom ?? false,
+    status, peers, joins, peakPeers,
+  };
+}
+
+const dateTime = z.iso.datetime({ offset: true });
+
+function future(value: unknown, error: 'invalid-input' | 'invalid-expiry' = 'invalid-input'): number {
+  const parsed = dateTime.safeParse(value);
+  const at = parsed.success ? Date.parse(parsed.data) : NaN;
+  if (!(at > Date.now())) throw new Error(error);
+  return at;
+}
+
+function deadline(value: unknown, scheduledAt?: number): number {
+  const end = expiry(value === undefined ? undefined : future(value, 'invalid-expiry'), scheduledAt);
+  if (end === null || (scheduledAt !== undefined && end <= scheduledAt)) throw new Error('invalid-expiry');
+  return end;
+}
+
+function integer(value: unknown, min: number, max: number, fallback: number): number {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) {
+    throw new Error('invalid-input');
+  }
+  return value;
+}
+
+function allocateInvite(): string {
+  try { return freshCode(); } catch { throw new Error('conflict'); }
+}
+
+function create(args: Record<string, unknown>): RoomRecord {
+  const { rooms, meetings, admin } = store.data;
+  const { waitingRoom = true } = args;
+  if (typeof args.name !== 'string' || /\p{Cc}/u.test(args.name) || typeof waitingRoom !== 'boolean') {
+    throw new Error('invalid-input');
+  }
+  const name = args.name.trim();
+  if (!name || name.length > 120) throw new Error('invalid-input');
+  const scheduledAt = args.scheduledAt === undefined ? undefined : future(args.scheduledAt);
+  const durationMinutes = integer(args.durationMinutes, 1, 1440, 60);
+  const inviteExpiresAt = deadline(args.inviteExpiresAt, scheduledAt);
+  const inviteCode = allocateInvite();
+  const roomId = generateRoomId();
+  if (meetings[roomId]) throw new Error('conflict');
+  const room: RoomRecord = {
+    roomId, name, inviteCode, hostEmail: admin.email, createdAt: Date.now(),
+    inviteExpiresAt, waitingRoom, scheduledAt, durationMinutes,
+  };
+  rooms[inviteCode] = room;
+  try {
+    createMeeting(roomId, inviteCode, name, admin.email);
+  } catch {
+    delete rooms[inviteCode];
+    delete meetings[roomId];
+    throw new Error('storage');
+  }
+  return room;
+}
+
+function reschedule(room: RoomRecord, args: Record<string, unknown>): void {
+  const scheduledAt = future(args.scheduledAt);
+  const durationMinutes = integer(args.durationMinutes, 1, 1440, room.durationMinutes ?? 60);
+  if (room.inviteExpiresAt !== undefined && scheduledAt >= room.inviteExpiresAt) {
+    throw new Error('invalid-expiry');
+  }
+  // Waiting guests rely on the identity of the active room object. Do not rotate it here.
+  const before = { ...room };
+  room.scheduledAt = scheduledAt;
+  room.durationMinutes = durationMinutes;
+  try { store.save(); } catch {
+    delete room.scheduledAt;
+    delete room.durationMinutes;
+    Object.assign(room, before);
+    throw new Error('storage');
+  }
+}
+
+function cancel(room: RoomRecord, sfu: SfuManager) {
+  const result = summary(room, sfu);
+  if (result.status === 'active' || result.status === 'on-break') throw new Error('in-progress');
+  const { roomId, inviteCode } = room;
+  const { rooms, meetings } = store.data;
+  // With no running clock, closeMeeting commits once, including the history-cleared case.
+  const previous = meetings[roomId];
+  meetings[roomId] = structuredClone(previous);
+  delete rooms[inviteCode];
+  try { closeMeeting(roomId); } catch {
+    rooms[inviteCode] = room;
+    meetings[roomId] = previous;
+    throw new Error('storage');
+  }
+  inviteEvents.emit('changed', roomId);
+  sfu.getRoom(roomId)?.close();
+  return { ...result, status: 'cancelled' };
+}
+
+function invitation(room: RoomRecord) {
+  const { roomId, inviteCode, inviteExpiresAt, waitingRoom } = room;
+  if (activeInvite(inviteCode) !== room) throw new Error('inactive-invite');
+  return {
+    roomId, inviteCode, waitingRoom: waitingRoom ?? false,
+    inviteExpiresAt: inviteExpiresAt === undefined ? null : new Date(inviteExpiresAt).toISOString(),
+  };
+}
+
+export function runRoomTool(name: string, args: Record<string, unknown>, sfu: SfuManager): Record<string, unknown> {
+  if (!store.data.admin.configured || !store.data.admin.email) throw new Error('not-found');
+  if (name === 'rooms_create') return summary(create(args), sfu);
+  if (name === 'rooms_list') {
+    const offset = integer(args.offset, 0, Number.MAX_SAFE_INTEGER, 0);
+    const limit = integer(args.limit, 1, 100, 25);
+    const visible = Object.values(store.data.rooms)
+      .filter(room => managed(room.roomId) === room)
+      .sort((a, b) => b.createdAt - a.createdAt || a.roomId.localeCompare(b.roomId));
+    const rooms = visible.slice(offset, offset + limit).map(room => summary(room, sfu));
+    return { rooms, total: visible.length, offset, limit };
+  }
+  if (typeof args.roomId !== 'string') throw new Error('invalid-input');
+  const room = managed(args.roomId);
+  if (!room) throw new Error('not-found');
+  if (name === 'rooms_get' || name === 'rooms_status') return summary(room, sfu);
+  if (name === 'rooms_cancel') return cancel(room, sfu);
+  if (name === 'rooms_reschedule') {
+    reschedule(room, args);
+    return summary(room, sfu);
+  }
+  if (name === 'invites_get') return invitation(room);
+  if (name === 'invites_rotate') {
+    const inviteExpiresAt = deadline(args.inviteExpiresAt, room.scheduledAt);
+    const next = { ...room, inviteCode: allocateInvite(), inviteExpiresAt, inviteRevoked: false };
+    try { replaceInvite(room, next); } catch { throw new Error('storage'); }
+    return invitation(next);
+  }
+  throw new Error('invalid-input');
+}

@@ -9,15 +9,23 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "dev": "tsx watch src/index.ts",
-    "test": "node --test test/secret-storage.mjs && node --test test/mail-setup.mjs && node --test test/mail-settings.mjs && node --test test/owner.mjs test/owner-migration.mjs && node --test test/admin-fields.mjs && node test/speaker-logic.mjs && node test/long-sessions.mjs && node test/host-bounce.mjs && node test/room-create.mjs && node test/join-race.mjs && node test/turn.mjs && node --test test/privacy.mjs && node --test test/oidc.mjs"
+    "test": "node --test test/secret-storage.mjs && node --test test/mail-setup.mjs && node --test test/mail-settings.mjs && node --test test/owner.mjs test/owner-migration.mjs && node --test test/admin-fields.mjs && node test/speaker-logic.mjs && node test/long-sessions.mjs && node test/host-bounce.mjs && node test/room-create.mjs && node test/join-race.mjs && node test/turn.mjs && node --test test/privacy.mjs && node --test test/oidc.mjs && node --test test/api-keys.mjs test/agent-rooms.mjs test/mcp.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/node": "2.1.3",
+    "@modelcontextprotocol/server": "2.6.0",
     "mediasoup": "^3.34.1",
     "oauth4webapi": "3.8.9",
-    "socket.io": "^4.8.4"
+    "qrcode": "1.5.4",
+    "socket.io": "^4.8.4",
+    "zod": "4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
     "@types/node": "^22.10.2",
+    "@types/qrcode": "1.5.6",
+    "jsqr": "1.4.0",
+    "pngjs": "7.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   },

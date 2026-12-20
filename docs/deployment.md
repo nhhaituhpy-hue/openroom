@@ -4,11 +4,13 @@
 
 Use [docker-compose.yml](../docker-compose.yml). A new local install needs no `.env`. **Already running OpenRoom?** Stop the writer, back up first and keep your existing configuration and data. Never copy example files over a working installation.
 
-## 1. Start privately
+## 1. Open the setup wizard
 
 Use Docker Engine 28 or newer with Compose 2.24 or newer (optional `env_file` support) on a recent Linux distribution. Check `docker compose version` and `docker info`. The server image uses Node 22 on Debian Trixie with a native mediasoup worker. For the locked mediasoup 3.34.1 Linux x64 kernel-7 prebuild, Bookworm lacks GLIBC 2.38, GLIBCXX 3.4.31 and CXXABI 1.3.15. A subsequent “python not found” can be a symptom of falling back to a source build. Do not skip installation scripts: the Dockerfile starts and closes a worker during the build. A successful TypeScript build alone is insufficient. Make sure the Docker builder can reach npm and download the worker for the target CPU and kernel.
 
-Before first boot allow only the operator through the host and provider firewalls and any proxy. Restrict **all routes**, not just `/admin`: anyone who can reach the setup API during the window could claim the server. Keep `LOG_OTP` and `DEBUG` unset. Don't route traffic to the server until these restrictions are in place.
+**Open the web page immediately after deployment. The first person to finish step 1 becomes the administrator.** Setup then closes permanently for this installation. No SSH code, IP allowlist, VPN, mail service or environment file is required. Never use plain HTTP over a remote network. Keep `LOG_OTP` and `DEBUG` unset.
+
+**Optional hardening for a network deployment:** limit the entire site (including the API) to the operator using a firewall, HTTPS proxy, or VPN until sign-in succeeds. The time window limits exposure but does not prove identity.
 
 From a clean clone use `docker compose up` as in the [local guide](install.md), or run detached:
 
@@ -18,13 +20,13 @@ docker compose up -d --build --wait
 curl -fsS http://127.0.0.1:8088/health
 ```
 
-Look for `ok: true` and a positive worker count. From a workstation, an SSH tunnel to the private web listener is enough for setup, **not** for media:
+Look for `ok: true` and a positive worker count. Open `http://localhost:8088` locally or your HTTPS site remotely. **Optional:** if you chose to keep the listener private, an SSH tunnel is another way to reach the wizard, **not** the media:
 
 ```sh
 ssh -N -L 127.0.0.1:18088:127.0.0.1:8088 operator@your-server
 ```
 
-Open `http://localhost:18088` on the workstation. Create the administrator account, skip email or configure it after sign-in. If the browser blocks Secure cookies on localhost, use an operator-only HTTPS origin. Verify `GET /api/admin/status` reports `configured: true`. Never run setup over plain HTTP on a remote network.
+Only for that tunnel, use `http://localhost:18088` on the workstation. Create the administrator account, skip email or configure it after sign-in. If the browser blocks Secure cookies on localhost, use an operator-only HTTPS origin. Verify `GET /api/admin/status` reports `configured: true`. Never run setup over plain HTTP on a remote network.
 
 <a id="setup-window"></a>
 
@@ -40,7 +42,7 @@ Máy chủ **chưa từng có tài khoản quản trị** cho phép thiết lậ
 
 ## 2. Configure web and media ports
 
-Only after private setup, add the overrides you need to `.env` in the project root (mode `0600`; use `umask 077` before creating it). See [.env.example](../.env.example). Example for a host-based HTTPS proxy and a directly assigned IPv4; **replace** the documentation address. Size the range and worker count for your own deployment.
+For remote guests, add the overrides you need to `.env` in the project root (mode `0600`; use `umask 077` before creating it). See [.env.example](../.env.example). Example for a host-based HTTPS proxy and a directly assigned IPv4; **replace** the documentation address. Size the range and worker count for your own deployment.
 
 ```dotenv
 HTTP_PORT=127.0.0.1:8088
@@ -57,7 +59,7 @@ MAX_PEERS_PER_ROOM=30
 
 ## 3. Configure HTTPS, then admit users
 
-Point DNS at the host and terminate TLS at a reverse proxy. Keep TCP 443 operator-only until verification. Allow TCP 80 only if needed for certificates or redirection. A minimal host Caddy example **behind those restrictions**:
+Point DNS at the host and terminate TLS at a reverse proxy. Consider limiting TCP 443 to the operator until verification. Allow TCP 80 only if needed for certificates or redirection. A minimal host Caddy example:
 
 ```caddyfile
 class.example.org {
@@ -71,6 +73,10 @@ class.example.org {
 - No STUN/TURN service is used by default. For restrictive networks see [optional self-hosted coturn](turn.md) · [Tiếng Việt](turn.vi.md). Follow the profile-specific startup, firewall and upgrade steps and test from a different network.
 
 Before widening access, sign in at `/admin` on the final HTTPS origin. In a fresh private window confirm `/` opens the join screen, `/admin` offers sign-in only and `/api/admin/config` returns 401. Then admit the intended users. Share invites from this origin and test two-way sound and video from a different network.
+
+## Optional AI agent access · AI Agent (tùy chọn)
+
+[Configure MCP and API keys](mcp.md) · [Cấu hình MCP và khóa API](mcp.vi.md). For remote MCP only, set `MCP_PUBLIC_ORIGIN` and forward `Authorization` on `/mcp` without logging it. Include `api-keys.json` in protected backups. Với MCP từ xa, đặt `MCP_PUBLIC_ORIGIN` và chuyển tiếp `Authorization` tại `/mcp` nhưng không ghi log. Bảo vệ cả tệp `api-keys.json` khi sao lưu.
 
 ## Optional email after sign-in
 
@@ -90,7 +96,7 @@ The separate [development demo](../compose.demo.yaml) has its own volume, loopba
 
 ## Triển khai máy chủ cho người dùng từ xa
 
-1. Nếu đã có dữ liệu, [sao lưu và nâng cấp](auth.md#nang-cap), không cài mới. Nếu chưa có, chỉ cho người vận hành truy cập toàn bộ trang và API ở cả tường lửa máy chủ, nhà cung cấp và proxy. [Tạo tài khoản quản trị](install.vi.md) trên máy hoặc qua đường hầm SSH ở mục 1. Người hoàn tất trước sẽ có quyền quản trị. Không bật `LOG_OTP` hoặc dùng bản demo cho máy dùng chung.
+1. Nếu đã có dữ liệu, [sao lưu và nâng cấp](auth.md#nang-cap), không cài mới. **Mở trang web và [tạo tài khoản quản trị](install.vi.md) ngay sau khi triển khai.** Người hoàn tất bước đầu tiên trước sẽ trở thành quản trị viên. Sau đó, trình thiết lập đóng vĩnh viễn. Không cần SSH, VPN, IP cố định hay dịch vụ gửi thư. Nếu muốn tăng cường bảo vệ, có thể giới hạn toàn bộ trang và API theo IP hoặc VPN cho tới khi đăng nhập thành công. Không bật `LOG_OTP` hoặc dùng bản demo cho máy dùng chung.
 2. Giữ web ở `127.0.0.1:8088` sau proxy HTTPS. Trong `.env` riêng tư, đặt `ANNOUNCED_IP` là IPv4 mà khách truy cập được. Docker gắn cổng RTC vào `RTC_BIND_IP`, nếu không có thì dùng `TURN_LISTEN_IP`, sau cùng là `ANNOUNCED_IP`. Nếu qua NAT hoặc dùng tên miền, chọn IP nội bộ của máy cho `RTC_BIND_IP` hoặc `0.0.0.0` để nghe trên mọi giao diện IPv4. Chuyển tiếp nguyên dải `RTC_MIN_PORT`–`RTC_MAX_PORT` cho cả UDP và TCP ở hai lớp tường lửa. Xem [TURN tự quản](turn.vi.md) nếu cần.
 3. Chạy lại `docker compose config --quiet` và `docker compose up -d --build --wait` sau khi đổi cấu hình. Giữ profile TURN nếu đang dùng. Đăng nhập lại qua HTTPS, xác nhận cửa sổ ẩn danh không thể thiết lập lại hay xem cấu hình trước khi mở quyền truy cập. Mời khách từ trang HTTPS và thử tiếng, hình qua mạng khác.
 4. Không cần dịch vụ gửi thư để tạo phòng. Sau khi đăng nhập `/admin`, bạn có thể chọn SMTP hoặc Resend, gửi thử tới hộp thư của mình và kiểm tra thư đến. Cấu hình lưu tại đây, kể cả lựa chọn tắt gửi thư, được ưu tiên hơn cấu hình máy chủ. Đặt mật khẩu trước khi tắt thư. Bảo vệ bản sao lưu chứa cả dữ liệu đã mã hóa và khóa.
