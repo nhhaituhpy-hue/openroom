@@ -1348,6 +1348,16 @@ dialog h2 {
   overflow: hidden;
 }
 
+#recording-notice {
+  flex: none;
+  padding: 7px 14px;
+  text-align: center;
+  background: var(--danger);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .meeting-screen .topbar {
   position: static;
   flex: none;
@@ -2284,6 +2294,20 @@ dialog h2 {
 }
 
 /* ---- admin -------------------------------------------------------------- */
+
+#privacy-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+#privacy-form label { margin: 0; }
+#purge-history { margin-inline-start: auto; }
+#privacy-section h3 { margin: 20px 0 6px; font-size: 16px; }
+#privacy-section .dialog-actions { flex-wrap: wrap; }
+#download-audit { max-height: 320px; overflow: auto; overflow-wrap: anywhere; }
 
 .admin-main {
   max-width: var(--wrap);
