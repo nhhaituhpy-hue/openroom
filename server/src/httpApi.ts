@@ -1,5 +1,8 @@
-import { recordingIntent, listRecordings, saveRecording, retryRecording, sweepRecordings } from './recordingStorage.js';
+import { driveAccessToken, recordingStatus, recordingIntent, listRecordings, saveRecording, retryRecording, sweepRecordings } from './recordingStorage.js';
 import { changeRoot, FolderError, listFolders, recordingDay } from './driveFolders.js';
+import { releaseLocal } from './localRelease.js';
+import { auditMedia, serveDriveMedia } from './recordingMedia.js';
+import { recordingMeta } from './recordingMeta.js';
 import { handleKeys } from './apiKeys.js';
 import { handleMcp } from './mcp.js';
 import { setupOpen, passwordWork, hashPassword, verifyPassword } from './owner.js';
@@ -792,7 +795,9 @@ export async function handleApi(
     const intent = recordingIntent();
     const id = generateRoomId();
     const fileName = String(url.searchParams.get('filename') ?? `recording-${Date.now()}.webm`).replace(/[^\w.\-]/g, '_');
-    const roomName = String(url.searchParams.get('room') ?? 'Recording').slice(0, 120);
+    const metadata = recordingMeta(req.headers['x-openroom-part'],s);
+    if (metadata.error) return sendJson(res,metadata.error,{error:'invalid-recording-part'});
+    const roomName = metadata.roomName ?? String(url.searchParams.get('room') ?? 'Recording').slice(0, 120);
     const dir = config.recordingsDir;
     fs.mkdirSync(dir, { recursive: true });
     const filePath = nodePath.join(dir, `${id}.webm`);
@@ -806,7 +811,7 @@ export async function handleApi(
     const size = fs.statSync(filePath).size;
     const uploadedAt = Date.now();
     const day = recordingDay(url.searchParams.get('day'), uploadedAt);
-    try { saveRecording({id, roomName, fileName, size, uploadedAt}, day, sha256, intent, driveInitialized); }
+    try { saveRecording({...metadata.fields, id, roomName, fileName, size, uploadedAt}, day, sha256, intent, driveInitialized); }
     catch { return sendJson(res, 503, { error:'storage-unavailable' }); }
     logger.info(`[recording] ${s.email} uploaded ${fileName} (${size} bytes)`);
     return sendJson(res, 200, { ok: true, id, size });
@@ -833,6 +838,46 @@ export async function handleApi(
     return sendJson(res, 200, { recordings, ...storageStatus(driveConnected) });
   }
 
+  const libraryDelete = /^\/api\/recordings\/([a-f0-9]{16})\/(local|entry)$/.exec(path);
+  if (method === 'DELETE' && libraryDelete) {
+    const session = validateSession(sessionCookie(req));
+    if (session?.role !== 'admin') return sendJson(res,401,{error:'unauthorized'});
+    const [,id,kind] = libraryDelete;
+    const rec = store.data.recordings[id];
+    if (!rec || rec.id !== id) return sendJson(res,404,{error:'not-found'});
+    const file = nodePath.join(config.recordingsDir,`${id}.webm`);
+    if (recordingStatus(rec).sync === 'pending') return sendJson(res,409,{error:'busy'});
+    if (kind === 'entry') {
+      try {
+        fs.lstatSync(file);
+        return sendJson(res,409,{error:'local-present'});
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return sendJson(res,503,{error:'storage-unavailable'});
+      }
+      if (!rec.driveId) return sendJson(res,409,{error:'no-drive-copy'});
+      delete store.data.recordings[id];
+      try { store.save(); } catch { store.data.recordings[id] = rec; return sendJson(res,503,{error:'storage-unavailable'}); }
+    } else {
+      const generation = driveGeneration;
+      const current = () => session.active() && generation === driveGeneration && store.data.recordings[id] === rec;
+      if (!await releaseLocal(rec,file,driveAccessToken,current)) return sendJson(res,409,{error:'copy-not-verified'});
+    }
+    return sendJson(res,200,{ok:true});
+  }
+
+  const driveDownload = /^\/api\/recordings\/([a-f0-9]{16})\/drive$/.exec(path);
+  if (method === 'GET' && driveDownload) {
+    const session = validateSession(sessionCookie(req));
+    if (session?.role !== 'admin') return sendJson(res,401,{error:'unauthorized'});
+    const rec = store.data.recordings[driveDownload[1]];
+    if (!rec?.driveId || rec.id !== driveDownload[1]) return sendJson(res,404,{error:'not-found'});
+    const generation = driveGeneration;
+    const current = () => session.active() && generation === driveGeneration && store.data.recordings[rec.id] === rec;
+    const served = await serveDriveMedia(res,rec,session.email,current,driveAccessToken);
+    if (!served) return sendJson(res, session.active() ? 502 : 401, {error:'drive-unavailable'});
+    return true;
+  }
+
   if (method === 'GET' && path.startsWith('/api/recordings/')) {
     const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
@@ -844,9 +889,7 @@ export async function handleApi(
     const size = fs.statSync(filePath).size;
     // Commit the authorized request before sending any bytes. This cannot
     // attest that the browser finished saving the file.
-    store.data.downloads.push({ ts: Date.now(), email: s.email, recordingId: id });
-    try { store.save(); }
-    catch (err) { store.data.downloads.pop(); throw err; }
+    auditMedia(s.email,id);
     res.writeHead(200, {
       'cache-control': 'no-store',
       'content-type': 'video/webm',
@@ -864,7 +907,7 @@ export async function handleApi(
     const rec = store.data.recordings[id];
     if (!rec) return sendJson(res, 404, { error: 'not-found' });
     const filePath = nodePath.join(config.recordingsDir, `${id}.webm`);
-    if (rec.driveId && !fs.existsSync(filePath)) return sendJson(res, 409, { error:'drive-only' });
+    if (rec.driveId || recordingStatus(rec).sync === 'pending') return sendJson(res,409,{error:'use-library'});
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
     delete store.data.recordings[id];
     store.save();

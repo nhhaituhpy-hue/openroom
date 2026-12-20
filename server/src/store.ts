@@ -83,6 +83,10 @@ export function validPolicy(value: Partial<StoragePolicy> | undefined): value is
 }
 
 export interface RecordingRecord {
+  sessionId?: string;
+  part?: number;
+  startedAt?: number;
+  durationMs?: number;
   id: string;
   roomName: string;
   fileName: string;

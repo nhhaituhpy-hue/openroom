@@ -317,9 +317,48 @@
             <div id="dash-sessions" class="sessions-table"></div>
           </section>
 
-          <section class="admin-section">
-            <div class="section-head"><h2 data-i18n="admin.recordings.title"></h2></div>
-            <div id="dash-recordings" class="rooms-table"></div>
+          <section class="admin-section" id="dash-recordings" aria-labelledby="library-title">
+            <div class="section-head">
+              <h2 id="library-title"></h2>
+              <button id="library-refresh" class="ghost" type="button"><span class="ico" data-icon="refresh-cw"></span><span data-i18n="admin.dash.refresh"></span></button>
+            </div>
+            <dl id="library-totals"></dl>
+            <div id="library-filters"></div>
+            <div id="library-player" hidden>
+              <video id="library-video" controls playsinline preload="none" width="640" height="360" aria-labelledby="library-playing"></video>
+              <div class="library-playback">
+                <strong id="library-playing" aria-live="polite"></strong>
+                <div id="library-play-status" role="status"></div>
+                <div class="library-actions">
+                  <button id="library-prev-part" type="button" class="ghost"></button>
+                  <button id="library-next-part" type="button" class="ghost"></button>
+                  <button id="library-replay" type="button" class="primary" hidden></button>
+                  <button id="library-close" type="button" class="ghost" data-i18n="admin.close"></button>
+                </div>
+              </div>
+            </div>
+            <div class="library-toolbar">
+              <span id="library-count" role="status"></span>
+              <button id="library-reset" type="button" class="tonal"></button>
+            </div>
+            <div id="library-notice" role="status"></div>
+            <div id="library-error" role="alert"></div>
+            <div id="library-groups"></div>
+            <div id="library-pages" hidden>
+              <button id="library-prev" type="button" class="ghost"></button>
+              <span id="library-page"></span>
+              <button id="library-next" type="button" class="ghost"></button>
+            </div>
+            <dialog id="library-dialog" aria-labelledby="library-heading" aria-describedby="library-target library-warning">
+              <h2 id="library-heading"></h2>
+              <strong id="library-target"></strong>
+              <p id="library-warning"></p>
+              <p id="library-dialog-error" role="alert"></p>
+              <div class="dialog-actions">
+                <button id="library-cancel" type="button" class="ghost" autofocus data-i18n="home.cancel"></button>
+                <button id="library-confirm" type="button" class="danger-solid"></button>
+              </div>
+            </dialog>
           </section>
 
           <section id="privacy-section" class="admin-section" hidden>

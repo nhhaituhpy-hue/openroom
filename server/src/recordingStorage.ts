@@ -48,6 +48,7 @@ export function recordingStatus(record: RecordingRecord, target = destination())
   if (job && sync !== 'verified' && (!local || !current || store.data.storage?.policy.mode === 'server')) sync = 'blocked';
   const retryable = !!job && (sync === 'failed' || sync === 'unverified') && !active.has(id);
   return {id, roomName, fileName, uploadedAt, size, driveId, local, sync, retryable,
+    sessionId:record.sessionId, part:record.part, startedAt:record.startedAt, durationMs:record.durationMs,
     driveFolderId:job?.folderId, verifiedAt:job?.verifiedAt,
     cleanupAt:local && current && cleanupPolicy(record) ? job?.cleanupAt : undefined};
 }
