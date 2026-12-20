@@ -1,3 +1,4 @@
+import { partDay } from './record-day';
 import { copyCode } from './invite-copy';
 import { renewTurn } from './turn';
 import { Device } from 'mediasoup-client';
@@ -1462,6 +1463,7 @@ class App {
   // not playable files. Start a new recorder on the same stream at rotation.
   private beginPart(): void {
     const run=this.recRun!;
+    const day = partDay(new Date());
     const part=++run.part;
     const name=`recording-${run.name}-${String(part).padStart(4,'0')}.webm`;
     const mime=['video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));
@@ -1490,7 +1492,7 @@ class App {
         const controller=new AbortController();
         const timer=window.setTimeout(()=>controller.abort(),60000);
         try {
-          const resp=await fetch(`/api/recordings?room=${encodeURIComponent(run.room)}&filename=${name}`,{
+          const resp=await fetch(`/api/recordings?room=${encodeURIComponent(run.room)}&filename=${name}&day=${day}`,{
             method:'POST',credentials:'same-origin',headers:{'X-OpenRoom':'1'},body:blob,signal:controller.signal});
           const result=await resp.json();
           if (!resp.ok || !result.ok || result.size!==size) throw new Error('unconfirmed');

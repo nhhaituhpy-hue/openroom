@@ -38,7 +38,7 @@ export interface DriveUploadResult {
   error?: string;
 }
 
-async function multipartUpload(
+export async function multipartUpload(
   filePath: string,
   fileName: string,
   accessToken: string,
@@ -56,7 +56,7 @@ async function multipartUpload(
     Buffer.from(`\r\n--${boundary}--\r\n`),
   ]);
   const upRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true', {
-    method: 'POST',
+    method: 'POST', redirect: 'error',
     headers: {
       authorization: `Bearer ${accessToken}`,
       'content-type': `multipart/related; boundary=${boundary}`,
@@ -152,6 +152,22 @@ export async function exchangeCodeForToken(
   }
 }
 
+export async function oauthAccess(refreshToken: string, clientId: string, clientSecret: string): Promise<string> {
+  const tr = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', redirect:'error', signal:AbortSignal.timeout(15000),
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      refresh_token: refreshToken,
+      client_id: clientId,
+      client_secret: clientSecret,
+      grant_type: 'refresh_token',
+    }),
+  });
+  const td = (await tr.json()) as Record<string, unknown>;
+  if (!tr.ok || typeof td.access_token !== 'string' || !td.access_token) throw new Error('drive-token-failed');
+  return td.access_token;
+}
+
 export async function uploadWithRefreshToken(
   filePath: string,
   fileName: string,
@@ -160,22 +176,7 @@ export async function uploadWithRefreshToken(
   clientSecret: string,
 ): Promise<DriveUploadResult> {
   try {
-    const tr = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        refresh_token: refreshToken,
-        client_id: clientId,
-        client_secret: clientSecret,
-        grant_type: 'refresh_token',
-      }),
-    });
-    const td = (await tr.json()) as Record<string, unknown>;
-    if (!tr.ok || typeof td.access_token !== 'string' || !td.access_token) {
-      return { ok: false, error: 'oauth-token-failed' };
-    }
-    return await multipartUpload(filePath, fileName, td.access_token);
-  } catch {
-    return { ok: false, error: 'drive-request-failed' };
-  }
+    const token = await oauthAccess(refreshToken, clientId, clientSecret);
+    return await multipartUpload(filePath, fileName, token);
+  } catch { return { ok: false, error: 'drive-request-failed' }; }
 }

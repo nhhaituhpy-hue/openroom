@@ -9,10 +9,14 @@ const settings = path.join(config.dataDir, 'drive-settings.vault');
 const localKey = path.join(config.dataDir, 'drive-settings.key');
 const purpose = Buffer.from('openroom:drive-settings:v1');
 
+export type DriveRoot = {id:string; name:string};
+const legacyRoot = path.join(config.dataDir, 'drive-folder.vault');
+const folderPurpose = Buffer.from('openroom:legacy-drive-folder:v1');
+
 type SavedDrive =
   | { mode: 'off' }
   | { mode: 'service-account'; serviceAccount: string; folderId: string }
-  | { mode: 'oauth'; clientId: string; clientSecret: string; refresh?: string };
+  | { mode: 'oauth'; clientId: string; clientSecret: string; refresh?: string; root?: DriveRoot };
 
 function envKey(): Buffer {
   if (!/^[a-f0-9]{64}$/i.test(config.driveVaultKey)) throw new Error('Invalid Drive key');
@@ -70,6 +74,7 @@ export function effectiveDrive() {
     source: 'portal', mode: value.mode, clientId: value.mode === 'oauth' ? value.clientId : '',
     clientSecret: value.mode === 'oauth' ? value.clientSecret : '',
     refresh: value.mode === 'oauth' ? value.refresh : undefined,
+    root: value.mode === 'oauth' && value.refresh ? value.root : undefined,
     serviceAccount: value.mode === 'service-account' ? value.serviceAccount : '',
     folderId: value.mode === 'service-account' ? value.folderId : '',
   };
@@ -83,8 +88,21 @@ export function effectiveDrive() {
     catch { throw new LegacyDriveLocked(); }
     if (!refresh) throw new LegacyDriveLocked();
   }
-  return { source: 'environment', mode: ready ? 'oauth' : 'off', clientId, clientSecret, serviceAccount,
+  const raw = refresh && readPrivate(legacyRoot);
+  const root: DriveRoot | undefined = raw ? JSON.parse(open(raw, envKey(), folderPurpose)) : undefined;
+  return { root, source: 'environment', mode: ready ? 'oauth' : 'off', clientId, clientSecret, serviceAccount,
     folderId: '', refresh };
+}
+
+// Keep environment credentials in the environment; do not copy the client
+// secret/token to portal settings just to remember a destination.
+export function saveDriveRoot(root: DriveRoot): void {
+  const current = effectiveDrive();
+  if (!current.refresh) throw new Error('Drive not connected');
+  if (current.source === 'portal') {
+    const { clientId, clientSecret, refresh } = current;
+    save({mode:'oauth', clientId, clientSecret, refresh, root});
+  } else writePrivate(legacyRoot, seal(JSON.stringify(root), envKey(), folderPurpose));
 }
 
 export function readRefreshToken(): string | undefined { return effectiveDrive().refresh; }
@@ -94,12 +112,21 @@ export function saveRefreshToken(refresh: string): void {
   if (current.mode !== 'oauth' || !refresh) throw new Error('Drive not configured');
   const { clientId, clientSecret } = current;
   if (current.source === 'portal') save({ mode: 'oauth', clientId, clientSecret, refresh });
-  else writePrivate(file, seal(refresh, envKey(), Buffer.from(clientId)));
+  else {
+    if (current.refresh) throw new Error('Disconnect before changing accounts');
+    fs.rmSync(legacyRoot, {force:true});
+    writePrivate(file, seal(refresh, envKey(), Buffer.from(clientId)));
+  }
 }
 
 export function disconnectDrive(): void {
   const value = saved();
-  if (!value) fs.rmSync(file, { force: true });
+  if (!value) {
+    fs.rmSync(file, { force: true });
+    // A removed token can no longer use a leftover folder. The next
+    // connection also clears the sidecar before accepting a new token.
+    try { fs.rmSync(legacyRoot, {force:true}); } catch { /* No active authorization. */ }
+  }
   else if (value.mode === 'oauth') save({ mode: 'oauth', clientId: value.clientId, clientSecret: value.clientSecret });
 }
 

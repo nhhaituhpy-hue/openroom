@@ -49,6 +49,15 @@ Use **Admin → Google Drive · Recording storage** on your own HTTPS site. This
 3. Enter **Client ID** and **Client Secret**, then **Save Drive settings**. OpenRoom validates the format, not the credentials. Select **Connect Google Drive** and approve access at Google within ten minutes. The folder setting for service accounts does not affect this mode.
 4. To change a connected OAuth client, disconnect it first. Disconnect removes the local refresh token, not existing files; revoke the grant at Google as well. If your server has a legacy service account and a folder configured, disconnecting legacy OAuth reactivates that account. Check the destination before recording again.
 
+### OAuth recording folders
+
+Open **Admin → Google Drive** with OAuth connected. The first new export creates an **OpenRoom** folder in My Drive if the application has not created one yet. You can also initialize the folder from Admin. Use the folder controls to open it, create another folder or select a writable folder without disconnecting. The name shown is the last saved name; the folder ID identifies the destination. Files already exported are not moved.
+
+- OpenRoom keeps the limited `drive.file` scope. Only folders accessible to this app are available. A link is not a grant of access. Check inherited sharing before choosing a folder. OpenRoom does not change Google permissions or silently adopt an unrelated folder just because it is called “OpenRoom”.
+- Each new OAuth part goes under **chosen folder / YYYY-MM-DD / room name**. The day is the local date in the recording browser **when that part starts** (UTC receipt day for old clients). Midnight alone does not split a part. Rooms with identical names on the same day share a subfolder. Names are labels, not access boundaries. Slashes are replaced with a division slash. The service-account method continues to use its configured folder directly.
+- If the selected destination cannot be used, the local part stays on the server. OpenRoom does not retry into My Drive or another account. A local save confirmation does not confirm a Google upload; check each part’s Drive badge and the actual destination. A request already sent to Google can still complete after you change the folder.
+- Back up `drive-folder.vault` if present alongside the environment-managed OAuth token and its original key. Portal folder selection is kept in the encrypted portal vault. Old tabs must reload after a change.
+
 ### Service account
 
 Allow the service account to write to the target folder in a shared drive. Select **Service account** and paste the complete JSON key and just the folder ID, not its URL. Saving enables export of future recordings. To change only the folder, leave the JSON field blank. Check an actual upload to confirm write access and quota. **Turn off export** removes the portal credentials and saves an explicit off setting; it does not delete files in Drive.
@@ -62,6 +71,10 @@ Portal credentials and OAuth authorization are stored in `DATA_DIR/drive-setting
 ### Tiếng Việt · Lưu bản ghi lên Google Drive
 
 Mở **Quản trị → Google Drive · Lưu bản ghi**. Với OAuth, tạo ứng dụng web trên Google Cloud, bật Drive API, sao chép URI chuyển hướng và đăng ký đúng địa chỉ đó. Nhập **Client ID**, **Client Secret**, chọn **Lưu cấu hình Drive**, rồi **Kết nối Google Drive** và cấp quyền. Không cần SSH hay khởi động lại. Muốn đổi ứng dụng đã kết nối, hãy ngắt kết nối trước.
+
+**Thư mục OAuth:** Nếu chưa chọn, lần xuất bản ghi mới đầu tiên sẽ tạo thư mục **OpenRoom**. Có thể mở, chọn hoặc tạo thư mục khác mà không ngắt kết nối. Chỉ chọn được thư mục ứng dụng có quyền ghi; dán liên kết không tự cấp quyền. Kiểm tra quyền chia sẻ của thư mục trước khi lưu. Tệp cũ không bị di chuyển.
+
+Bản sao mới được phân theo **thư mục đã chọn / ngày bắt đầu từng phần theo giờ máy ghi / tên phòng**. Hai phòng trùng tên trong cùng ngày dùng chung thư mục con. Nếu Google từ chối, bản trên máy chủ vẫn còn; hệ thống không tự đổi nơi lưu. Xem nhãn Drive của từng phần để kiểm tra. Tài khoản dịch vụ vẫn ghi thẳng vào thư mục đã cấu hình.
 
 Nếu dùng **Tài khoản dịch vụ**, cấp quyền ghi vào thư mục trên bộ nhớ dùng chung, dán nội dung tệp JSON và ID thư mục rồi lưu. Chỉ đổi thư mục thì để trống ô JSON. Kiểm tra bản ghi đầu tiên để xác nhận quyền tải lên. OpenRoom không hiện lại mã bí mật. Bảo vệ thư mục dữ liệu, sao lưu khóa mã hóa cùng đúng tệp cấu hình và mã hóa riêng bản sao lưu.
 

@@ -1,3 +1,4 @@
+import { changeRoot, exportOAuthPart, FolderError, listFolders, recordingDay } from './driveFolders.js';
 import { handleKeys } from './apiKeys.js';
 import { handleMcp } from './mcp.js';
 import { setupOpen, passwordWork, hashPassword, verifyPassword } from './owner.js';
@@ -19,7 +20,7 @@ import { LegacyDriveLocked, disconnectDrive, effectiveDrive, applyDriveSettings,
 import { store } from './store.js';
 import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
 import { closeMeeting, createMeeting, reportClock, status } from './sessions.js';
-import { buildOAuthUrl, exchangeCodeForToken, uploadToDrive, uploadWithRefreshToken } from './drive.js';
+import { buildOAuthUrl, exchangeCodeForToken, uploadToDrive } from './drive.js';
 import {
   issueSession,
   generateRoomId,
@@ -80,7 +81,11 @@ let pendingDriveOauth: { state: string; redirectUri: string; active: () => boole
 let driveGeneration = 0;
 // Single writer: never reuse a browser snapshot across a restart or a committed change.
 let driveRevision = randomUUID();
+// Automatic creation of the same default root updates the UI snapshot but
+// must not cancel other parts already waiting to use that destination.
+let destinationGeneration = 0;
 function driveChanged() {
+  destinationGeneration++;
   driveRevision = randomUUID();
   driveGeneration++;
   pendingDriveOauth = undefined;
@@ -97,10 +102,12 @@ function mailStatus() {
 
 function adminStatus() {
   const { email, allowedDomains } = store.data.admin;
+  let driveRoot: import('./driveVault.js').DriveRoot | undefined;
   let hasServiceAccount = false;
   let driveFolderId = '', driveClientId = '', driveMode = 'none', driveSource = 'locked', oauthReady = false;
   try {
     const d = effectiveDrive();
+    driveRoot = d.root;
     driveSource = d.source;
     hasServiceAccount = !!d.serviceAccount;
     driveClientId = d.clientId;
@@ -114,7 +121,7 @@ function adminStatus() {
   }
   const driveConnected = driveMode === 'oauth' || driveMode === 'service-account';
   return { email, name: store.data.admin.name, hasPassword: !!store.data.admin.passwordHash,
-    allowedDomains, fromEmail: effectiveMail().from, ...mailStatus(), driveRevision, driveFolderId, driveMode,
+    allowedDomains, fromEmail: effectiveMail().from, ...mailStatus(), driveRevision, driveRoot, driveFolderId, driveMode,
     driveConnected, driveConfigured: driveConnected, oauthReady, driveClientId, driveSource, hasServiceAccount };
 }
 
@@ -135,13 +142,16 @@ async function streamReqToFile(req: http.IncomingMessage, filePath: string): Pro
 }
 
 /** Best-effort export of a saved recording to Google Drive (if configured). */
-async function exportRecordingToDrive(id: string, filePath: string, fileName: string): Promise<void> {
+async function exportRecordingToDrive(id: string, filePath: string, fileName: string, roomName: string, day: string): Promise<void> {
   const d = effectiveDrive();
   const refresh = d.refresh;
   const driveFolderId = d.source === 'portal' ? d.folderId : store.data.admin.driveFolderId;
   let res;
   if (refresh) {
-    res = await uploadWithRefreshToken(filePath, fileName, refresh, d.clientId, d.clientSecret);
+    const generation = destinationGeneration;
+    res = await exportOAuthPart(filePath, fileName, roomName, day,
+      () => generation === destinationGeneration && Object.hasOwn(store.data.recordings, id),
+      () => { driveRevision = randomUUID(); });
   } else if (d.serviceAccount && driveFolderId) {
     res = await uploadToDrive(filePath, fileName, driveFolderId, d.serviceAccount);
   }
@@ -586,6 +596,33 @@ export async function handleApi(
     });
   }
 
+  if ((method === 'GET' && path === '/api/admin/drive/folders') ||
+      (method === 'PUT' && path === '/api/admin/drive/folder')) {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, {error:'unauthorized'});
+    const input = method === 'PUT' ? await body(req) : null;
+    const revision = method === 'PUT' ? input?.driveRevision : url.searchParams.get('driveRevision');
+    const check = () => {
+      if (validateSession(sessionCookie(req)) !== s) throw new FolderError('unauthorized');
+      if (revision !== driveRevision) throw new FolderError('stale-drive');
+    };
+    try {
+      check();
+      if (method === 'GET') {
+        const page = await listFolders(check, url.searchParams.get('pageToken') ?? '');
+        check();
+        return sendJson(res, 200, {ok:true, ...page});
+      }
+      if (!onlyFields(input, ['driveRevision','mode','id','name'])) return sendJson(res,400,{error:'invalid-folder-id'});
+      await changeRoot(input, check, driveChanged);
+      return sendJson(res, 200, {ok:true, ...adminStatus()});
+    } catch (err) {
+      const error = err instanceof FolderError ? err.message : 'drive-unavailable';
+      const code = error === 'unauthorized' ? 401 : error === 'stale-drive' ? 409 : error === 'drive-unavailable' ? 503 : 400;
+      return sendJson(res, code, {error});
+    }
+  }
+
   if (method === 'PUT' && path === '/api/admin/drive/settings') {
     const s = validateSession(sessionCookie(req));
     if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
@@ -750,7 +787,8 @@ export async function handleApi(
     store.data.recordings[id] = { id, roomName, fileName, size, uploadedAt: Date.now() };
     store.save();
     logger.info(`[recording] ${s.email} uploaded ${fileName} (${size} bytes)`);
-    void exportRecordingToDrive(id, filePath, fileName).catch(() => logger.warn('[recording] Drive export unavailable'));
+    const day = recordingDay(url.searchParams.get('day'), store.data.recordings[id].uploadedAt);
+    void exportRecordingToDrive(id, filePath, fileName, roomName, day).catch(() => logger.warn('[recording] Drive export unavailable'));
     return sendJson(res, 200, { ok: true, id, size });
   }
 
