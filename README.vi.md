@@ -35,6 +35,10 @@ docker compose up
 
 Nhấn `Ctrl+C` để dừng và giữ nguyên `./data` cho lần đăng nhập sau. [Cài trong năm phút và xử lý sự cố](docs/install.vi.md) · [Nâng cấp máy chủ cũ](docs/auth.md#nang-cap)
 
+## Lịch học và họp
+
+Trong trang quản trị, mở **Lịch tháng** (`/calendar`) rồi chọn một ngày để xem chi tiết, tạo hoặc sửa buổi. **Lịch công khai** (`/schedule`) hiển thị theo ngày hoặc tháng, theo giờ địa phương của người xem. Chỉ những buổi được bật công khai mới xuất hiện. Khách vẫn cần lời mời riêng để vào phòng. [Cách quản lý lịch và quyền riêng tư](docs/schedule.md#vi)
+
 ## Kết nối AI Agent qua MCP
 
 > “Lên lịch lớp Vật lý 10 vào thứ Hai tới lúc 8 giờ sáng, giờ Việt Nam. Thời lượng 45 phút, bật phòng chờ và trả về mã QR cho học viên.”
@@ -46,6 +50,8 @@ Trong **Cài đặt → Khóa API → Tạo khóa API**, đặt tên và hạn d
 | `rooms:read` | `rooms_list`, `rooms_get`, `rooms_status` — xem phòng và trạng thái, không trả mã mời |
 | `rooms:write` | `rooms_create`, `rooms_reschedule`, `rooms_cancel` — tạo, đổi lịch và hủy buổi |
 | `invites:write` | `invites_get`, `invites_rotate` — lấy hoặc đổi mã mời, liên kết khách và ảnh QR PNG |
+
+Để đăng buổi mới lên lịch công khai, cấp thêm `schedule:publish` cùng `rooms:write` và đặt `publicSchedule: true`.
 
 Khóa chỉ hiện một lần. Lưu vào trình quản lý bí mật của ứng dụng, không dán vào hội thoại. Bạn có thể xem lần dùng cuối, thay hoặc thu hồi khóa. Quyền áp dụng cho tất cả phòng thường của tài khoản quản trị, không bao gồm phòng mã hóa đầu cuối, quản lý khóa hay cấu hình hệ thống.
 

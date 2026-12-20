@@ -16,6 +16,7 @@ import { allowInvite } from './joinLimit.js';
 import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './invites.js';
 import { disconnectDrive, oauthReady, readRefreshToken, saveRefreshToken } from './driveVault.js';
 import { store } from './store.js';
+import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
 import { closeMeeting, createMeeting, reportClock, status } from './sessions.js';
 import { buildOAuthUrl, exchangeCodeForToken, uploadToDrive, uploadWithRefreshToken } from './drive.js';
 import {
@@ -298,24 +299,36 @@ export async function handleApi(
     return sendJson(res, 200, { ok: true });
   }
 
+  if (method === 'GET' && path === '/api/schedule') {
+    const result = publicSchedule(url.searchParams);
+    return result ? sendJson(res, 200, result) : sendJson(res, 400, { error: 'invalid-range' });
+  }
+
   // --- Rooms (auth required) -------------------------------------------
   if (method === 'POST' && path === '/api/rooms') {
     const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
     const b = await body(req);
     if (validateSession(sessionCookie(req)) !== s) return sendJson(res, 401, { error: 'unauthorized' });
-    if (b?.name !== undefined && (typeof b.name !== 'string' || (b.name && !b.name.trim()) ||
-        b.name.trim().length > 120 || /[\x00-\x1f\x7f]/.test(b.name))) {
-      return sendJson(res, 400, { error: 'invalid-room-name' });
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return sendJson(res, 400, { error: 'invalid-input' });
+    if (b.name !== undefined && typeof b.name !== 'string') return sendJson(res, 400, { error: 'invalid-room-name' });
+    const rawName = b.name || 'Room';
+    const { scheduledAt } = b;
+    let fields;
+    try {
+      fields = scheduleFields(b, rawName, scheduledAt, s.role === 'admin');
+    } catch (error) {
+      if (!(error instanceof ScheduleError)) throw error;
+      return sendJson(res, error.status, { error: error.message });
     }
-    const name = b?.name?.trim() || 'Room';
-    const description = String(b?.description ?? '').trim().slice(0, 500);
-    const scheduledAt = typeof b?.scheduledAt === 'number' && b.scheduledAt > 0 ? b.scheduledAt : undefined;
+    const name = rawName.trim();
     if (b?.waitingRoom !== undefined && typeof b.waitingRoom !== 'boolean') {
       return sendJson(res, 400, { error: 'invalid-waiting-room' });
     }
     const inviteExpiresAt = expiry(b?.inviteExpiresAt, scheduledAt);
-    if (!inviteExpiresAt) return sendJson(res, 400, { error: 'invalid-expiry' });
+    if (!inviteExpiresAt || (scheduledAt !== undefined && scheduledAt >= inviteExpiresAt)) {
+      return sendJson(res, 400, { error: 'invalid-expiry' });
+    }
     const e2ee = b?.e2ee;
     if (e2ee !== undefined && (typeof e2ee !== 'string' || !/^[0-9a-f]{64}$/.test(e2ee))) {
       return sendJson(res, 400, { error: 'invalid-e2ee' });
@@ -329,7 +342,7 @@ export async function handleApi(
       name,
       scheduledAt,
       e2ee,
-      description,
+      ...fields,
       inviteUrl: `/?invite=${inviteCode}`,
     });
     if (e2ee !== undefined) {
@@ -339,7 +352,10 @@ export async function handleApi(
         if (existing.hostEmail !== s.email || existing.name !== name ||
             activeInvite(existing.inviteCode) !== existing || !!existing.waitingRoom !== (b?.waitingRoom === true) ||
             (b?.inviteExpiresAt !== undefined && existing.inviteExpiresAt !== inviteExpiresAt) ||
-            (existing.description ?? '') !== description || existing.scheduledAt !== scheduledAt) {
+            (existing.description ?? '') !== fields.description || existing.scheduledAt !== scheduledAt ||
+            (existing.audience ?? '') !== fields.audience || (existing.important ?? false) !== fields.important ||
+            (existing.publicSchedule ?? false) !== fields.publicSchedule ||
+            (existing.durationMinutes ?? 60) !== fields.durationMinutes) {
           return sendJson(res, 409, { error: 'e2ee-conflict' });
         }
         const meeting = store.data.meetings[existing.roomId];
@@ -365,7 +381,7 @@ export async function handleApi(
       name,
       createdAt: Date.now(),
       ...(scheduledAt !== undefined ? { scheduledAt } : {}),
-      ...(description ? { description } : {}),
+      ...fields,
     };
     // createMeeting saves both records in the same atomic store replacement.
     try {
@@ -392,6 +408,22 @@ export async function handleApi(
         peers: sfu.getRoom(r.roomId)?.peerCount ?? 0,
       }));
     return sendJson(res, 200, { rooms });
+  }
+
+  if (method === 'POST' && path.startsWith('/api/rooms/') && path.endsWith('/schedule')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    if (s.role !== 'admin') return sendJson(res, 403, { error: 'forbidden' });
+    const b = await body(req);
+    if (validateSession(sessionCookie(req)) !== s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/schedule'.length);
+    try {
+      const changes = editSchedule(roomId, b, sfu);
+      return sendJson(res, 200, { ok: true, ...changes });
+    } catch (error) {
+      if (!(error instanceof ScheduleError)) throw error;
+      return sendJson(res, error.status, { error: error.message });
+    }
   }
 
   if (method === 'POST' && path.startsWith('/api/rooms/') && path.endsWith('/access')) {

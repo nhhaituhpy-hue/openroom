@@ -35,13 +35,14 @@ const matches = (v: unknown, pattern: RegExp) => typeof v === 'string' && patter
 const timestamp = (v: number) => Number.isSafeInteger(v) && v >= 0;
 const windowValid = (times: number[], limit: number) => Array.isArray(times) && times.length <= limit && times.every(timestamp);
 
-const allowed = ['rooms:read', 'rooms:write', 'invites:write'];
+const allowed = ['rooms:read', 'rooms:write', 'invites:write', 'schedule:publish'];
 const year = 365 * 86400_000;
 function validName(value: unknown): value is string {
   return typeof value === 'string' && !/\p{Cc}/u.test(value) && value.trim().length > 0 && value.trim().length <= 64;
 }
 function validScopes(value: unknown): value is string[] {
   return Array.isArray(value) && value.length > 0 && value.every(scope => allowed.includes(scope)) &&
+    (!value.includes('schedule:publish') || value.includes('rooms:write')) &&
     new Set(value).size === value.length;
 }
 function active(key: AgentKey, now: number) {

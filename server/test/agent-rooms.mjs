@@ -75,6 +75,18 @@ function webRoom(fields = {}) {
   return room;
 }
 
+test('only authorized agent publication checks titles and audiences against invite codes', () => {
+  const other = webRoom({ hostEmail: 'other@example.test' });
+  const before = disk();
+  for (const key of ['name', 'audience']) {
+    const input = { name: 'Class', scheduledAt: future(10), publicSchedule: true, [key]: `Group ${other.inviteCode}` };
+    assert.throws(() => create(input), { message: 'forbidden' });
+    assert.throws(() => runRoomTool('rooms_create', input, { getRoom: id => live.get(id) }, true),
+      { message: 'invalid-public-text' });
+  }
+  assert.deepEqual(disk(), before);
+});
+
 test('list filters before counting/paging; every operation is limited to ordinary admin rooms', () => {
   const legacy = webRoom();
   const created = create();
@@ -164,8 +176,31 @@ test('reschedule keeps the current invite and rejects starts beyond its deadline
   run('rooms_reschedule', { roomId: legacy.roomId, scheduledAt, durationMinutes: 30 });
   const row = disk().rooms[legacy.inviteCode];
   assert.equal(row.durationMinutes, 30);
+  assert.equal(row.scheduleRevision, 1);
   assert.equal(row.inviteExpiresAt, undefined);
   assert.equal(row.description, legacy.description);
+});
+
+test('agent cannot move or resize an occupied, running or paused meeting', () => {
+  const scheduledAt = future(10);
+  const room = webRoom({ scheduledAt: Date.parse(scheduledAt) });
+  const { roomId } = room;
+  function blocked() {
+    const before = disk();
+    const current = { ...room };
+    for (const change of [{ scheduledAt: future(20) }, { scheduledAt, durationMinutes: 45 }]) {
+      assert.throws(() => run('rooms_reschedule', { roomId, ...change }), { message: 'in-progress' });
+      assert.deepEqual(room, current);
+      assert.deepEqual(disk(), before);
+    }
+  }
+  live.set(roomId, { peerCount: 1 });
+  blocked();
+  live.clear();
+  logMeetingEvent(roomId, 'joined', 'Host');
+  blocked();
+  pause(roomId, null);
+  blocked();
 });
 
 test('cancellation rejects occupied, running and paused rooms without invalidating access', () => {
@@ -257,6 +292,7 @@ test('reschedule leaves an admission pending; rotation invalidates it and surviv
   assert.ok(!reloaded.data.rooms[inviteCode] && reloaded.data.meetings[roomId].inviteCode === next.inviteCode);
   assert.equal(row.scheduledAt, Date.parse(scheduledAt));
   assert.equal(row.durationMinutes, 45);
+  assert.equal(row.scheduleRevision, 1);
   assert.equal(row.waitingRoom, true);
 });
 

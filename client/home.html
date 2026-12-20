@@ -34,6 +34,7 @@
         <section class="quick">
           <button id="new-meeting" class="primary big"><span class="ico" data-icon="video"></span><span data-i18n="home.new"></span></button>
           <button id="schedule" class="ghost big"><span class="ico" data-icon="calendar"></span><span data-i18n="home.schedule"></span></button>
+          <a id="calendar-link" href="/calendar" class="ghost big hidden"><span class="ico" data-icon="calendar"></span><span data-sched="calendar"></span></a>
           <div class="join-by-code">
             <span class="ico" data-icon="link"></span>
             <input id="join-code" type="text" data-i18n-placeholder="home.join.ph" autocomplete="off" spellcheck="false" />
@@ -45,40 +46,91 @@
         <div id="rooms-container"></div>
       </main>
 
-      <dialog id="schedule-dialog">
-        <div class="dialog-head">
-          <h2 data-i18n="home.schedule.title"></h2>
-          <button id="sched-cancel" class="ghost icon-only" data-icon="x" data-i18n-title="home.cancel"></button>
-        </div>
-        <label>
-          <span data-i18n="home.schedule.name"></span>
-          <input id="sched-name" type="text" maxlength="120" autofocus />
-        </label>
-        <div class="dialog-grid">
-          <label>
-            <span data-i18n="home.schedule.date"></span>
-            <input id="sched-date" type="date" />
-          </label>
-          <label>
-            <span data-i18n="home.schedule.time"></span>
-            <input id="sched-time" type="time" />
-          </label>
-        </div>
-        <label>
-          <span data-i18n="home.schedule.desc"></span>
-          <textarea id="sched-desc" rows="2" maxlength="500"></textarea>
-        </label>
-        <label class="access-check"><input type="checkbox" id="sched-wait" /><span data-i18n="access.waiting"></span></label>
-        <label class="secure-option"><input type="checkbox" id="sched-e2ee" autocomplete="off"><span data-i18n="secure.option"></span></label>
-        <div id="sched-secret" hidden>
-          <p class="note" data-i18n="secure.save"></p>
-          <label><span data-i18n="secure.key"></span><input readonly id="sched-key" autocomplete="off" /></label>
-        </div>
-        <div class="dialog-actions">
-          <span id="sched-status" class="muted note" role="status"></span>
-          <button id="sched-dismiss" class="ghost" data-i18n="home.cancel"></button>
-          <button id="sched-submit" class="primary" data-i18n="home.schedule.submit"></button>
-        </div>
+      <dialog id="schedule-dialog" aria-labelledby="sched-title">
+        <form id="sched-form" method="post" action="/api/rooms" novalidate autocomplete="off">
+          <div class="dialog-head">
+            <h2 id="sched-title"></h2>
+            <button type="button" class="lang-toggle" data-lang-toggle></button>
+            <button type="button" id="sched-cancel" class="ghost icon-only" data-icon="x" data-i18n-title="home.cancel"></button>
+          </div>
+          <div class="sched-content">
+            <p id="sched-zone"></p>
+            <div class="sched-field">
+              <label for="sched-name"><span data-i18n="home.schedule.name"></span> <span aria-hidden="true">*</span></label>
+              <input id="sched-name" type="text" name="name" maxlength="120" autofocus required aria-invalid="false" aria-describedby="sched-name-hint" data-error="sched-name-error" />
+              <small id="sched-name-hint" data-sched="nameHint"></small>
+              <small id="sched-name-error" class="sched-error"></small>
+            </div>
+            <div class="sched-when">
+              <div class="sched-field">
+                <label for="sched-date"><span data-i18n="home.schedule.date"></span> <span aria-hidden="true">*</span></label>
+                <input id="sched-date" type="date" name="date" required aria-invalid="false" aria-describedby="sched-date-hint" data-error="sched-date-error" />
+                <small id="sched-date-hint" data-sched="dateHint"></small>
+                <small id="sched-date-error" class="sched-error"></small>
+              </div>
+              <div class="sched-field">
+                <label for="sched-time"><span data-i18n="home.schedule.time"></span> <span aria-hidden="true">*</span></label>
+                <input id="sched-time" type="time" name="time" required aria-invalid="false" aria-describedby="sched-time-hint" data-error="sched-time-error" />
+                <small id="sched-time-hint" data-sched="timeHint"></small>
+                <small id="sched-time-error" class="sched-error"></small>
+              </div>
+              <div class="sched-field">
+                <label for="sched-duration"><span data-sched="duration"></span> <span aria-hidden="true">*</span></label>
+                <input id="sched-duration" type="number" name="durationMinutes" min="1" max="1440" step="1" inputmode="numeric" value="60" required aria-invalid="false" aria-describedby="sched-duration-hint" data-error="sched-duration-error" />
+                <small id="sched-duration-hint" data-sched="durationHint"></small>
+                <small id="sched-duration-error" class="sched-error"></small>
+              </div>
+            </div>
+            <div class="sched-field">
+              <label for="sched-audience"><span data-sched="audience"></span></label>
+              <input id="sched-audience" type="text" name="audience" maxlength="160" aria-invalid="false" aria-describedby="sched-audience-hint" data-error="sched-audience-error" />
+              <small id="sched-audience-hint" data-sched="audienceHint"></small>
+              <small id="sched-audience-error" class="sched-error"></small>
+            </div>
+            <div class="sched-field">
+              <label for="sched-desc"><span data-sched="description"></span></label>
+              <textarea id="sched-desc" name="description" rows="2" maxlength="500" aria-invalid="false" aria-describedby="sched-desc-hint" data-error="sched-desc-error"></textarea>
+              <small id="sched-desc-hint" data-sched="descHint"></small>
+              <small id="sched-desc-error" class="sched-error"></small>
+            </div>
+            <div class="sched-choice">
+              <input type="checkbox" id="sched-important" name="important" autocomplete="off" aria-describedby="sched-important-hint" />
+              <label for="sched-important" data-sched="important"></label>
+              <small id="sched-important-hint" data-sched="importantHint"></small>
+            </div>
+            <div class="sched-choice" id="sched-publishing" hidden>
+              <input type="checkbox" id="sched-public" name="publicSchedule" autocomplete="off" aria-describedby="sched-public-hint" />
+              <label for="sched-public" data-sched="publish"></label>
+              <small id="sched-public-hint" data-sched="publicHint"></small>
+            </div>
+            <fieldset id="sched-access">
+              <legend data-sched="access"></legend>
+              <div class="sched-choice">
+                <input type="checkbox" id="sched-wait" name="waitingRoom" autocomplete="off" aria-describedby="sched-wait-hint" />
+                <label for="sched-wait" data-i18n="access.waiting"></label>
+                <small id="sched-wait-hint" data-sched="waitHint"></small>
+              </div>
+              <div class="sched-choice">
+                <input type="checkbox" id="sched-e2ee" name="protect" autocomplete="off" aria-describedby="sched-e2ee-hint" aria-controls="sched-secret" aria-invalid="false" data-error="sched-e2ee-error" />
+                <label for="sched-e2ee" data-i18n="secure.option"></label>
+                <small id="sched-e2ee-hint" data-sched="e2eeHint"></small>
+                <small id="sched-e2ee-error" class="sched-error"></small>
+              </div>
+              <div id="sched-secret" hidden>
+                <p class="note" data-i18n="secure.save"></p>
+                <label for="sched-key" data-i18n="secure.key"></label>
+                <input readonly id="sched-key" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="sched-key-hint" />
+                <small id="sched-key-hint" data-sched="keyHint"></small>
+              </div>
+            </fieldset>
+            <p id="sched-edit-note" data-sched="editNote" hidden></p>
+          </div>
+          <div class="dialog-actions">
+            <span id="sched-status" class="note" role="status" tabindex="-1"></span>
+            <button type="button" id="sched-dismiss" class="ghost" data-i18n="home.cancel"></button>
+            <button type="submit" id="sched-submit" class="primary"></button>
+          </div>
+        </form>
       </dialog>
 
       <dialog id="access-dialog" aria-labelledby="access-title">

@@ -34,8 +34,12 @@ export interface RoomRecord {
   name: string;
   createdAt: number;
   scheduledAt?: number; // optional — for scheduled meetings (ms epoch)
+  scheduleRevision?: number; // Absent until the first schedule edit (revision zero).
   durationMinutes?: number; // Planned length only; never ends a meeting.
-  description?: string;
+  description?: string; // Private notes, even on a published schedule.
+  audience?: string;
+  important?: boolean;
+  publicSchedule?: boolean; // Only literal true opts in.
 }
 
 export interface MeetingEvent {
