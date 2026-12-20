@@ -44,3 +44,12 @@ test('authenticated codec prefixes, media binding, replay and reordering', async
     await assert.rejects(sf.decoder(ctx, replay)(first, type));
   }
 });
+test('empty Opus DTX callbacks are dropped without ending a protected call', async () => {
+  const { base } = await sf.roomKey(sf.generateKey());
+  const ctx = { base, peer: 'host', source: 'mic' };
+  const send = sf.encoder(ctx), receive = sf.decoder(ctx, new Map());
+  const empty = new Uint8Array();
+  assert.equal(await send(empty, ''), undefined);
+  const packet = Uint8Array.of(248, 255, 254);
+  assert.deepEqual(await receive(await send(packet, ''), ''), packet);
+});

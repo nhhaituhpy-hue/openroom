@@ -14,7 +14,9 @@ worker.onrtctransform = ({ transformer: { options, readable, writable } }) => {
   void readable.pipeThrough(new TransformStream<Frame, Frame>({
     async transform(frame, out) {
       try {
-        frame.data = (await transform(new Uint8Array(frame.data), frame.type ?? '')).buffer;
+        const output = await transform(new Uint8Array(frame.data), frame.type ?? '');
+        if (!output) return;
+        frame.data = output.buffer;
         out.enqueue(frame);
       } catch {
         // Never pass through a failed frame, even if a codec or key is unavailable.

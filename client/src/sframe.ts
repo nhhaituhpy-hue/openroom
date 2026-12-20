@@ -98,6 +98,8 @@ export function encoder(ctx: Context) {
   const keys = streamBase(ctx).then(base => derive(base, kid));
   let counter = 0n;
   return async (data: Bytes, type: string) => {
+    // Chromium may report a zero-byte Opus frame during discontinuous transmission.
+    if (ctx.source === 'mic' && !data.length) return undefined;
     if (counter >= 1n << 32n) throw Error('Rotate stream');
     const { prefix, metadata, payload } = split(ctx, data, type);
     return concat(prefix, await seal(await keys, counter++, metadata, payload));
