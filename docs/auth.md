@@ -2,7 +2,7 @@
 
 ## First setup
 
-Use the [five-minute guide](install.md) on one trusted machine. Until the administrator signs in, restrict the entire site and API to the operator. The first valid claim wins: the email is an identifier, not proof of inbox control. Setup closes after 15 minutes by default, does not renew on restart, and cannot replace an existing owner. See [window and lock controls](deployment.md#setup-window).
+Use the [five-minute guide](install.md) on one trusted machine. Until the administrator signs in, restrict the entire site and API to the operator. The first valid claim wins: the email is an identifier, not proof of inbox control. Setup closes after 15 minutes by default, does not renew on restart, and cannot replace an existing administrator account. See [window and lock controls](deployment.md#setup-window).
 
 On a new server, `/` leads to `/admin`. A name, email and unique password (15–128 characters) create the administrator account and start a session. Use a password manager and an address you control. Mail is optional; skip step 2 or open [mail settings](deployment.md#optional-email-after-sign-in). Only an authenticated administrator may configure a provider, send a test or turn off mail. Don't disable access to your only login method.
 
