@@ -98,6 +98,8 @@ See [Peer.publicInfo](../server/src/sfu/Peer.ts) for the roster fields and [auth
 
 ## Media codecs
 
+[Optional E2EE](e2ee.md) uses encoded transforms and limits protected video to single-layer VP8. Ordinary rooms use the following defaults.
+
 `VP9` (SVC-capable), `VP8` (simulcast), `H264` (compatibility), and `audio/opus`. Simulcast is enabled on webcam producers (3 spatial layers), which lets the SFU send a low-res layer to thumbnail tiles and full-res to the active speaker — the bandwidth saver that pairs with active-speaker forwarding.
 
 ## Monitoring

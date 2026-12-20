@@ -230,9 +230,43 @@ export async function handleApi(
     const name = String(b?.name ?? '').trim().slice(0, 120) || 'Room';
     const description = String(b?.description ?? '').trim().slice(0, 500);
     const scheduledAt = typeof b?.scheduledAt === 'number' && b.scheduledAt > 0 ? b.scheduledAt : undefined;
+    const e2ee = b?.e2ee;
+    if (e2ee !== undefined && (typeof e2ee !== 'string' || !/^[0-9a-f]{64}$/.test(e2ee))) {
+      return sendJson(res, 400, { error: 'invalid-e2ee' });
+    }
+    const sendRoom = (roomId: string, inviteCode: string) => sendJson(res, 200, {
+      ok: true,
+      roomId,
+      inviteCode,
+      name,
+      scheduledAt,
+      e2ee,
+      description,
+      inviteUrl: `/?invite=${inviteCode}`,
+    });
+    if (e2ee !== undefined) {
+      const existing = Object.values(store.data.rooms).find((r) => r.e2ee === e2ee);
+      if (existing) {
+        // A lost response can be retried, but a public commitment is not authorization.
+        if (existing.hostEmail !== s.email || existing.name !== name ||
+            (existing.description ?? '') !== description || existing.scheduledAt !== scheduledAt) {
+          return sendJson(res, 409, { error: 'e2ee-conflict' });
+        }
+        const meeting = store.data.meetings[existing.roomId];
+        if (!meeting || meeting.roomId !== existing.roomId || meeting.inviteCode !== existing.inviteCode ||
+            meeting.hostEmail !== s.email || meeting.roomName !== name || meeting.closedAt !== null) {
+          return sendJson(res, 409, { error: 'e2ee-conflict' });
+        }
+        return sendRoom(existing.roomId, existing.inviteCode);
+      }
+    }
     const inviteCode = generateInviteCode();
     const roomId = generateRoomId();
+    if (store.data.rooms[inviteCode] || store.data.meetings[roomId]) {
+      return sendJson(res, 409, { error: 'room-conflict' });
+    }
     store.data.rooms[inviteCode] = {
+      e2ee,
       roomId,
       inviteCode,
       hostEmail: s.email,
@@ -241,18 +275,16 @@ export async function handleApi(
       ...(scheduledAt !== undefined ? { scheduledAt } : {}),
       ...(description ? { description } : {}),
     };
-    store.save();
-    createMeeting(roomId, inviteCode, name, s.email);
+    // createMeeting saves both records in the same atomic store replacement.
+    try {
+      createMeeting(roomId, inviteCode, name, s.email);
+    } catch (error) {
+      delete store.data.rooms[inviteCode];
+      delete store.data.meetings[roomId];
+      throw error;
+    }
     logger.info(`[room] ${s.email} created room ${roomId}${scheduledAt ? ` scheduledAt=${scheduledAt}` : ''}`);
-    return sendJson(res, 200, {
-      ok: true,
-      roomId,
-      inviteCode,
-      name,
-      scheduledAt,
-      description,
-      inviteUrl: `/?invite=${inviteCode}`,
-    });
+    return sendRoom(roomId, inviteCode);
   }
 
   if (method === 'GET' && path === '/api/rooms') {
@@ -312,7 +344,7 @@ export async function handleApi(
     const code = path.slice('/api/invites/'.length).toUpperCase();
     const rec = store.data.rooms[code];
     if (!rec) return sendJson(res, 404, { error: 'not-found' });
-    return sendJson(res, 200, { valid: true, roomId: rec.roomId, name: rec.name });
+    return sendJson(res, 200, { valid: true, roomId: rec.roomId, name: rec.name, e2ee: rec.e2ee });
   }
 
   // --- Admin config (admin only) -----------------------------------------

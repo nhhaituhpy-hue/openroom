@@ -637,8 +637,8 @@ docker compose -f compose.demo.yaml up -d --build --wait</code></pre>
             <div>
               <h3 lang="vi">Kết nối từ mạng trường học</h3>
               <h3 lang="en">Connect from restricted networks</h3>
-              <p lang="vi">Thử chuyển tiếp qua TURN khi mạng chặn kết nối trực tiếp. Công bố cấu hình đã kiểm tra để quản trị viên làm theo.</p>
-              <p lang="en">Test TURN when a school blocks direct connections. Publish a working setup and show operators how to verify the relay.</p>
+              <p lang="vi">TURN tự host đã có tùy chọn trong cấu hình, mặc định không dùng STUN/TURN công cộng. Bước tiếp theo là kiểm tra trên mạng trường học thật và công bố cấu hình đã kiểm chứng.</p>
+              <p lang="en">Optional self-hosted TURN is now configurable, with no public STUN/TURN by default. Next, verify it on real school networks and publish the tested setup.</p>
             </div>
           </li>
           <li>
@@ -660,6 +660,8 @@ docker compose -f compose.demo.yaml up -d --build --wait</code></pre>
         </div>
         <p lang="vi" class="credit">OpenRoom là dự án mã nguồn mở độc lập. Chúng tôi dùng các mô hình GPT của OpenAI để viết mã, kiểm thử và soạn hướng dẫn song ngữ. Bạn có thể tự mở lớp mà không cần tài khoản hay khóa API của OpenAI.</p>
         <p lang="en" class="credit">OpenRoom is an independent open-source project. We use OpenAI’s GPT models to help write code, test changes and prepare guides in English and Vietnamese. You can host a class without an OpenAI account or API key.</p>
+        <p lang="vi" class="credit">Thư đăng nhập gửi qua máy chủ SMTP của chính bạn khi đã cấu hình; Resend chỉ là lựa chọn dự phòng, không bắt buộc. Kèm mẫu chính sách riêng tư song ngữ để đơn vị vận hành tự điền và công bố.</p>
+        <p lang="en" class="credit">Sign-in email goes through your own SMTP server when configured; Resend is only an optional fallback. A bilingual privacy policy template is included for operators to complete and publish.</p>
       </section>
     </main>
     <footer>
@@ -669,6 +671,9 @@ docker compose -f compose.demo.yaml up -d --build --wait</code></pre>
         ><span lang="en">Releases</span><span lang="vi">Bản phát hành</span></a
       ><a href="https://github.com/nhhaituhpy-hue/openroom/security/policy"
         ><span lang="en">Security</span><span lang="vi">Bảo mật</span></a
+      >
+      ><a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/privacy-policy-template.md"
+        ><span lang="en">Privacy template</span><span lang="vi">Mẫu chính sách riêng tư</span></a
       >
     </footer>
     <script>

@@ -43,7 +43,7 @@ Tệp JSON có quyền `0600` lưu mã mời, lịch sử phòng và cấu hình
 
 **Trước khi nâng cấp:** Dừng máy chủ, sao lưu mã hóa `.env` và `data/`. Đặt `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` và `FROM_EMAIL` trong môi trường máy chủ; chỉ dùng `RESEND_API_KEY` khi không đặt `SMTP_HOST`. Lần khởi động đầu tiên sẽ xóa thông tin xác thực cũ khỏi JSON. Hãy thay khóa cũ, thu hồi quyền Google cũ và đăng nhập lại. Để xuất bản ghi, đặt `DRIVE_CLIENT_ID`, `DRIVE_CLIENT_SECRET`, `DRIVE_VAULT_KEY` (32 byte ngẫu nhiên, 64 ký tự hex) rồi kết nối lại trong `/admin`. Giữ khóa riêng với `data/drive.vault` đã mã hóa. Hoặc đặt `DRIVE_SERVICE_ACCOUNT` (JSON một dòng) và lưu ID thư mục trong `/admin`. Khi cần quay lại phiên bản trước, dừng máy chủ và khôi phục bản sao lưu tương thích trong môi trường riêng. [Chi tiết](docs/auth.md#upgrading-an-existing-installation).
 
-Bản ghi lưu trên đĩa và có thể sao chép sang Google Drive nếu quản trị viên kết nối dịch vụ. WebRTC mã hóa đường truyền đến máy chủ trung chuyển, không mã hóa đầu cuối giữa những người tham gia. Chỉ gửi liên kết mời cho người được phép vào phòng.
+Bản ghi lưu trên đĩa và có thể sao chép sang Google Drive nếu quản trị viên kết nối dịch vụ. Mặc định, WebRTC chỉ mã hóa đường truyền đến máy chủ trung chuyển. Khi lên lịch, có thể bật [mã hóa đầu cuối âm thanh và hình ảnh (beta)](docs/e2ee.md#vi). Chỉ gửi liên kết mời cho người được phép vào phòng.
 
 ## Quy mô và giới hạn
 

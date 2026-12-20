@@ -13,7 +13,7 @@ Security fixes target `main`. There are no maintained backport branches or guara
 - Serve the web application over HTTPS. Keep the Node HTTP port and `/debug` private. Restrict and rotate logs: they may include addresses, display names, room identifiers and invite codes.
 - An invite is sufficient for guest access; display names do not verify identity. Restrict the host domain list. An allowed domain includes subdomains. Do not use `*` unless you intend to allow any email domain.
 - Protect `.env`, `data/`, backups and browser sessions. The JSON store contains private invites, email addresses and history. Older snapshots may also contain login and provider secrets. [Rotate credentials before upgrading](docs/auth.md#upgrading-an-existing-installation). Keep the Drive vault key separate from the data volume. Use one writer and encrypted backups. Restrict access to the host and Docker daemon.
-- WebRTC transport encryption terminates at the SFU. This is not participant-to-participant end-to-end encryption. Get consent before recording and set a retention policy for local and exported copies.
+- Default WebRTC transport encryption terminates at the SFU. [Optional E2EE](docs/e2ee.md) protects media only with trusted clients and separate key exchange. Get consent before recording and set a retention policy for local and exported copies.
 
 - STUN/TURN is empty by default so no third party sees participant IPs or
   session timing. If some networks cannot reach the SFU directly, run your
