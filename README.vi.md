@@ -45,7 +45,7 @@ docker compose -f compose.demo.yaml down
 
 Dùng [hướng dẫn triển khai](docs/deployment.md) và tệp `docker-compose.yml` riêng, không dùng bản thử. Cần HTTPS, địa chỉ IP mà người tham gia truy cập được, cổng WebRTC cho cả UDP và TCP, cùng cấu hình Resend. Hoàn tất thiết lập quản trị trước khi cho phép truy cập công khai. Kiểm tra mic và camera từ mạng khác, không chỉ kiểm tra trang đăng nhập.
 
-Máy chủ lưu cấu hình, phiên đăng nhập và lịch sử phòng trong tệp JSON. Bản ghi lưu trên đĩa và có thể sao chép sang Google Drive nếu quản trị viên kết nối dịch vụ. WebRTC mã hóa đường truyền đến máy chủ trung chuyển, không mã hóa đầu cuối giữa những người tham gia. Chỉ gửi liên kết mời cho người được phép vào phòng.
+Máy chủ lưu cấu hình, phiên đăng nhập và lịch sử phòng trong tệp JSON. Bản ghi lưu trên đĩa và có thể sao chép sang Google Drive nếu quản trị viên kết nối dịch vụ. Mặc định, WebRTC chỉ mã hóa đường truyền đến máy chủ trung chuyển. Khi lên lịch, có thể bật [mã hóa đầu cuối âm thanh và hình ảnh (beta)](docs/e2ee.md#vi). Chỉ gửi liên kết mời cho người được phép vào phòng.
 
 ## Quy mô và giới hạn
 
