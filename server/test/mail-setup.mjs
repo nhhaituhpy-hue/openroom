@@ -12,7 +12,7 @@ const token = randomBytes(32).toString('hex');
 const key = 're_' + randomBytes(24).toString('hex');
 const vaultKey = randomBytes(32).toString('hex');
 Object.assign(process.env, {
-  DATA_DIR: dir, RESEND_API_KEY: '', SMTP_HOST: '', SMTP_PASS: '', LOG_OTP: '0',
+  DATA_DIR: dir, RESEND_API_KEY: '', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '', LOG_OTP: '0',
   MAIL_SETUP_ORIGIN: origin, MAIL_SETUP_TO: 'check@example.test', MAIL_SETUP_TOKEN: token,
   MAIL_VAULT_KEY: vaultKey, FROM_EMAIL: 'Class <mail@example.test>',
 });
@@ -67,9 +67,11 @@ const file = path.join(dir, 'mail.vault');
 test('disabled by default, with an existing provider, demo or claimed admin', async t => {
   const send = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 500 }));
   const from = config.fromEmail;
-  config.fromEmail = 'one@example.test, two@example.test';
-  try { assert.equal(await post(), 410); } finally { config.fromEmail = from; }
-  for (const [name, value] of Object.entries({ smtpHost: 'smtp.example.test', smtpPass: 'set',
+  for (const bad of ['one@example.test, two@example.test', 'OpenRoom no-reply@example.com', 'Name <bad@-example.com>']) {
+    config.fromEmail = bad;
+    try { assert.equal(await post(), 410); } finally { config.fromEmail = from; }
+  }
+  for (const [name, value] of Object.entries({ smtpHost: 'smtp.example.test', smtpUser: 'set', smtpPass: 'set',
     resendApiKey: 'set', mailSetupTo: '', mailVaultKey: '', mailSetupToken: '', logOtp: true })) {
     const before = config[name];
     config[name] = value;

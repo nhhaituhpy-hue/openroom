@@ -55,6 +55,26 @@ On the workstation visit `http://127.0.0.1:18080/admin`. Complete [the wizard](g
 
 ## 3. Open web and media access
 
+**Remove the temporary gate after claim.** Site-wide HTTP Basic Auth is only an optional extra lock while waiting for the owner, not the OpenRoom login. After `configured: true` and a successful admin OTP login, remove the temporary `basic_auth` (older Caddy: `basicauth`) block before inviting guests. Validate and reload Caddy. Preserve HTTPS, security headers, proxy routes and application authentication. OpenRoom shows a reminder after setup; it cannot change your external proxy.
+
+**Gỡ khóa tạm sau khi nhận quyền quản trị.** Basic Auth cho toàn trang chỉ là lớp bảo vệ bổ sung trong lúc chờ chủ máy nhận quyền admin. Sau khi xác nhận `configured: true` và đăng nhập admin bằng OTP thành công, gỡ khối `basic_auth` (Caddy cũ: `basicauth`) tạm trước khi mời người dùng. Kiểm tra cấu hình rồi tải lại Caddy. Giữ HTTPS, các header bảo mật, tuyến proxy và xác thực trong ứng dụng. OpenRoom nhắc sau khi cài đặt, không tự sửa proxy bên ngoài.
+
+```sh
+sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+sudo systemctl reload caddy
+```
+
+Check from a fresh private browser without stored credentials / Kiểm tra bằng cửa sổ riêng tư chưa đăng nhập:
+
+- `/` → 200, no password prompt / không hỏi mật khẩu.
+- `/admin` → admin sign-in, not the dashboard / hiện đăng nhập quản trị, không hiện bảng điều khiển. `/api/admin/config` → 401.
+- `/setup-mail` → closed, no editable fields / đã đóng, không còn ô nhập. The app serves a closed page and `/api/setup-mail` returns 410. To close both at the proxy, add the following **after claim only** / Ứng dụng trả 410 cho API. Để chặn cả trang lẫn API ngay tại Caddy, chỉ thêm đoạn sau **sau khi nhận quyền admin**:
+
+```caddyfile
+@closed path /setup-mail /setup-mail/* /setup-mail.html /api/setup-mail /api/setup-mail/*
+respond @closed 410
+```
+
 - Point the meeting hostname to the server. Terminate TLS at a reverse proxy. Allow TCP 443 and, if required for certificate issuance or redirection, TCP 80. A minimal Caddy configuration for a host-based proxy is:
 
   ```caddyfile

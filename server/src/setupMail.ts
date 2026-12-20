@@ -1,3 +1,4 @@
+import { mailbox, sender } from './adminFields.js';
 import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { config } from './config.js';
@@ -11,9 +12,7 @@ function enabled(): boolean {
       config.resendApiKey || config.logOtp || hasMailVault()) return false;
   const { mailSetupOrigin: origin, mailSetupTo: to, mailSetupToken: token, mailVaultKey: vault } = config;
   if (!/^[a-f0-9]{64}$/.test(token) || !/^[a-f0-9]{64}$/.test(vault) || token === vault) return false;
-  const address = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
-  const sender = /^[^@,;<>\r\n]*<([^<>]+)>$/.exec(config.fromEmail)?.[1] ?? config.fromEmail;
-  if (!address.test(to) || !process.env.FROM_EMAIL || !address.test(sender)) return false;
+  if (!mailbox(to) || !process.env.FROM_EMAIL || !sender(config.fromEmail)) return false;
   try {
     const url = new URL(origin);
     return url.protocol === 'https:' && url.origin === origin;

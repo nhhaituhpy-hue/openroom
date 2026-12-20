@@ -1,3 +1,4 @@
+import { allowedDomain, mailbox, sender } from './adminFields.js';
 import fs from 'node:fs';
 import { mailKey } from './mailVault.js';
 import { setupMail } from './setupMail.js';
@@ -134,7 +135,23 @@ async function exportRecordingToDrive(id: string, filePath: string, fileName: st
   }
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function parseDomains(input: unknown): string[] | undefined {
+  if (!Array.isArray(input)) return;
+  const domains: string[] = [];
+  for (const item of input) {
+    if (typeof item !== 'string') return;
+    const name = item.trim().toLowerCase();
+    if (!allowedDomain(name)) return;
+    domains.push(name);
+  }
+  return domains;
+}
+
+function parseSender(input: unknown = ''): string | undefined {
+  if (typeof input !== 'string') return;
+  const from = input.trim() ? input : config.fromEmail;
+  return sender(from) ? from.trim() : undefined;
+}
 
 /**
  * HTTP REST API for admin setup, OTP auth, room/invite management.
@@ -176,18 +193,19 @@ export async function handleApi(
     if (!onlyFields(b, ['adminEmail', 'allowedDomains', 'fromEmail'])) {
       return sendJson(res, 400, { error: 'unsupported-config-field' });
     }
-    const email = String(b.adminEmail ?? '').trim().toLowerCase();
-    const domains = Array.isArray(b.allowedDomains)
-      ? b.allowedDomains.map((d: unknown) => String(d).trim().toLowerCase()).filter(Boolean)
-      : [];
-    if (!EMAIL_RE.test(email)) return sendJson(res, 400, { error: 'invalid-admin-email' });
-    if (domains.length === 0) return sendJson(res, 400, { error: 'missing-allowed-domains' });
+    const email = typeof b.adminEmail === 'string' ? b.adminEmail.trim().toLowerCase() : '';
+    if (!mailbox(email)) return sendJson(res, 400, { error: 'invalid-admin-email' });
+    const domains = parseDomains(b.allowedDomains ?? []);
+    if (!domains) return sendJson(res, 400, { error: 'invalid-allowed-domains' });
+    if (!domains.length) return sendJson(res, 400, { error: 'missing-allowed-domains' });
+    const fromEmail = parseSender(b.fromEmail);
+    if (!fromEmail) return sendJson(res, 400, { error: 'invalid-from-email' });
 
     store.commitAdmin({
       configured: true,
       email,
       allowedDomains: domains,
-      fromEmail: String(b.fromEmail ?? '').trim() || config.fromEmail,
+      fromEmail,
       setupAt: Date.now(),
       driveFolderId: '',
     });
@@ -426,13 +444,16 @@ export async function handleApi(
     }
     const admin = { ...store.data.admin };
     if (b.allowedDomains !== undefined) {
-      const domains = (Array.isArray(b.allowedDomains) ? b.allowedDomains : [])
-        .map((d: unknown) => String(d).trim().toLowerCase())
-        .filter(Boolean);
-      if (domains.length === 0) return sendJson(res, 400, { error: 'missing-allowed-domains' });
+      const domains = parseDomains(b.allowedDomains);
+      if (!domains) return sendJson(res, 400, { error: 'invalid-allowed-domains' });
+      if (!domains.length) return sendJson(res, 400, { error: 'missing-allowed-domains' });
       admin.allowedDomains = domains;
     }
-    if (b.fromEmail !== undefined) admin.fromEmail = String(b.fromEmail).trim() || config.fromEmail;
+    if (b.fromEmail !== undefined) {
+      const fromEmail = parseSender(b.fromEmail);
+      if (!fromEmail) return sendJson(res, 400, { error: 'invalid-from-email' });
+      admin.fromEmail = fromEmail;
+    }
     if (b.driveFolderId !== undefined) admin.driveFolderId = String(b.driveFolderId).trim();
     store.commitAdmin(admin);
     return sendJson(res, 200, { ok: true, ...adminStatus() });
