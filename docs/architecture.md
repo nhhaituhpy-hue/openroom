@@ -34,6 +34,10 @@ server/src/
     └── Peer.ts              # one participant's transports/producers/consumers
 ```
 
+### Single-writer storage
+
+`store.ts` writes private JSON snapshots for settings, rooms, meeting history and recording metadata. `auth.ts` keeps OTPs and sessions in memory and keys sessions by a SHA-256 digest, not by the bearer. Restart requires a fresh login. The optional Drive OAuth vault is encrypted separately using a server environment key. See [migration steps](auth.md#upgrading-an-existing-installation).
+
 ### Worker pool & rooms
 
 - `SfuManager` creates one mediasoup **worker** per CPU core (configurable via `MEDIA_WORKERS`).

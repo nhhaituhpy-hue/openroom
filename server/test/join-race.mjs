@@ -21,7 +21,7 @@ const { createSignalingServer } = await import('../dist/signaling/signalingServe
 const sfu = new SfuManager();
 const io = createSignalingServer(createServer(), sfu);
 const hostEmail = 'owner@example.test';
-Object.assign(store.data.admin, { configured: true, allowedDomains: ['example.test'] });
+Object.assign(store.data.admin, { configured: true, email: 'admin@example.test', allowedDomains: ['example.test'] });
 
 function fixture(roomId) {
   const inviteCode = roomId.toUpperCase();

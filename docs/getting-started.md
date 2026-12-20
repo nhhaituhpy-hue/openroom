@@ -6,7 +6,7 @@ If you have not started the app, choose the [local trial](../README.md#try-it-on
 
 Open `/admin` while the instance is private. Enter one administrator address and the domains allowed to **host**, not the domains your students use. For example, `faculty.example.org` permits `teacher@faculty.example.org` and addresses on its subdomains. Guests do not need email.
 
-For a shared server, configure a sending key and a verified sender before inviting anyone. In Resend, add a domain you control, publish the DNS records shown for it and wait for verification. Create a sending-only key. Set it via the server environment or the wizard, not in client code. Check that a code arrives in your admin inbox. Never paste a real key into an issue.
+For a shared server, configure SMTP and a verified sender before inviting anyone. Without SMTP, use a sending-only Resend key. Set credentials only through the [server environment](deployment.md), never in the wizard or client code. Check that a code arrives in your admin inbox. Never paste a real key into an issue.
 
 ## Run two browser sessions
 

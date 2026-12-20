@@ -130,6 +130,6 @@ export async function sendSmtpEmail(to: string[], subject: string, html: string,
       if (!queued.startsWith('250')) throw new Error(`SMTP DATA -> ${queued.slice(0, 200)}`);
       try { await cmd('QUIT', '221'); } catch { /* already accepted */ }
       done();
-    })().catch((err) => fail((err as Error).message));
+    })().catch(() => fail('smtp-failed'));
   });
 }

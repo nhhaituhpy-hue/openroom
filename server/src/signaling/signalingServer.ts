@@ -116,21 +116,21 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (roomId) io.to(roomId).emit('peerUpdated', changed.publicInfo());
     };
 
-    const peerToken = sessionCookie(socket.request);
+    const session = validateSession(sessionCookie(socket.request));
     let unwatch: (() => void) | undefined;
     const endSession = () => {
       socket.emit('session:ended');
       socket.disconnect(true);
     };
     socket.use((_event, next) => {
-      if (peer?.role === 'host' && !validateSession(peerToken)) return endSession();
+      if (peer?.role === 'host' && !session?.active()) return endSession();
       next();
     });
     let joining = false;
     let cancelWaiting: (() => void) | undefined;
     let generation = 0;
     socket.on('waiting:decide', (data: any, ack: Ack) => {
-      if (!roomId || peer?.role !== 'host' || !validateSession(peerToken) ||
+      if (!roomId || peer?.role !== 'host' || !session?.active() ||
           sfu.getRoom(roomId)?.getPeer(socket.id) !== peer) return ackErr(ack, 'forbidden');
       if (typeof data?.admit !== 'boolean' || !lobby.decide(roomId, data.id, data.admit)) {
         return ackErr(ack, 'not-waiting');
@@ -157,8 +157,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         let inviteCode = '';
 
         if (role === 'host') {
-          const session = validateSession(peerToken);
-          if (!session) return deny('unauthorized');
+          if (!session?.active()) return deny('unauthorized');
           const rawRoomId = String(data?.roomId ?? '').trim();
           if (!ROOM_ID_RE.test(rawRoomId)) return deny('invalid-room-id');
           const rec = Object.values(store.data.rooms).find((r) => r.roomId === rawRoomId);
@@ -205,8 +204,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         if (role === 'guest' && activeInvite(inviteCode)?.roomId !== targetRoomId) {
           return ackErr(ack, 'invalid-invite');
         }
-        const liveSession = role === 'host' ? validateSession(peerToken) : null;
-        if (role === 'host' && !liveSession) return ackErr(ack, 'unauthorized');
+        const liveSession = role === 'host' ? session : null;
+        if (role === 'host' && !liveSession?.active()) return ackErr(ack, 'unauthorized');
         if (room.peerCount >= config.maxPeersPerRoom) return ackErr(ack, 'room-full');
 
         bindRoom(room);
@@ -257,7 +256,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
     for (const action of ['pause','resume'] as const) {
       socket.on(`meeting:${action}`, (data: any, ack: Ack) => {
-        if (!roomId || peer?.role !== 'host' || !validateSession(peerToken)) return ackErr(ack,'forbidden');
+        if (!roomId || peer?.role !== 'host' || !session?.active()) return ackErr(ack,'forbidden');
         const room = sfu.getRoom(roomId);
         if (!room || room.getPeer(peer.id) !== peer) return ackErr(ack,'not-joined');
         try {
