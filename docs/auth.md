@@ -4,7 +4,7 @@
 
 Before exposing a new instance, complete `/admin` over a private connection. The first valid setup request does not require a previous login. Choose a single admin address and a list of domains whose members may create rooms. `example.org` includes its subdomains. `*` admits every domain. The admin address is allowed independently of that list.
 
-For an internet deployment, configure a verified sender and an API key for [Resend](https://resend.com). The environment key takes precedence over a stored key. See [deployment](deployment.md) and [first meeting](getting-started.md). Never expose the local demo or enable debug OTP for a shared instance.
+For an internet deployment, configure a verified sender and your SMTP server. Resend is used only when `SMTP_HOST` is unset. Setup and config reject provider credential fields. See [deployment](deployment.md) and [first meeting](getting-started.md). Never expose the local demo or enable debug OTP for a shared instance.
 
 ## Roles
 
@@ -18,7 +18,14 @@ A host may approve an existing hand or grant permission from the list. Approval 
 
 ## Credentials and storage
 
-Default OTP settings: six digits, five minutes, five attempts and a 30-second request cooldown per address. Login sessions default to seven days. The browser stores the bearer token in local storage. Protect the browser profile and the server data directory. With `LOG_OTP=1` or `DEBUG=1` codes can appear both in logs and API responses. See [security](../SECURITY.md).
+Default OTP settings: six digits, five minutes, five attempts and a 30-second request cooldown per address. Login sessions default to seven days. The browser stores the bearer token in local storage. Protect the browser profile and the server data directory. The server keeps challenges and SHA-256 session identifiers only in process memory. Restarting invalidates both. The standalone local demo and CI explicitly set the compatibility flag `LOG_OTP=1` to return `debugCode` in the response, never the log. `DEBUG` alone does not enable it. See [security](../SECURITY.md).
+
+## Upgrading an existing installation
+
+1. Finish meetings, stop the single writer and make a tested, encrypted backup of `.env` and `data/` outside the checkout. Protect old logs, snapshots and any stale `openroom.json.tmp` as sensitive. Remove stale temp files after verifying your backup. Keep directories private (`0700`) and files owner-only (`0600`).
+2. **Before first start**, provision fresh [mail credentials](deployment.md) in the server environment and optionally [Drive credentials](recording.md). Rotate legacy keys and revoke old Google grants. Never paste secrets into the wizard. Upgrade the client and server together; refresh old browser tabs.
+3. Startup atomically rewrites legacy `openroom.json` without login records or provider credentials. It preserves admin identity, domains, sender, folder ID, rooms, invites, history and recording metadata. It does not import old credentials or create a plaintext backup. Invalid JSON or a failed migration stops startup; fix permissions or restore a compatible backup rather than starting with an empty volume.
+4. Sign in again, check delivery, reconnect OAuth if used and verify the export destination. To roll back, isolate and stop the service, restore the previous build with its matching protected backup and rotate secrets again. A restored old store may re-enable old sessions and discard newer data.
 
 ## REST API
 

@@ -24,16 +24,10 @@ cd openroom
 docker compose -f compose.demo.yaml up -d --build --wait
 ```
 
-**Local test only.** The [demo](compose.demo.yaml) binds to `127.0.0.1`, has its own data volume and allows eight participants. It returns login codes in API responses and prints them in the server log. Do not expose it through a tunnel or reverse proxy. Use a trusted computer and fictional data.
+**Local test only.** The [demo](compose.demo.yaml) binds to `127.0.0.1`, has its own data volume and allows eight participants. It returns login codes in API responses and fills them in automatically. Do not expose it through a tunnel or reverse proxy. Use a trusted computer and fictional data.
 
 1. Open [the setup wizard](http://127.0.0.1:8080/admin). Set the admin email to `teacher@example.test` and the allowed domain to `example.test`. Leave the email service fields empty and choose **Save & finish**.
-2. Go to [Host (Teacher)](http://127.0.0.1:8080/?tab=host), enter that address and select **Send OTP**. In a terminal in the repository, run:
-
-   ```sh
-   docker compose -f compose.demo.yaml logs --tail=20 server
-   ```
-
-   Enter the latest six-digit code for that address in the browser. An email delivery warning is expected in this demo.
+2. Go to [Host (Teacher)](http://127.0.0.1:8080/?tab=host), enter that address and select **Send OTP**. Confirm the automatically filled code. The demo does not send email.
 3. Select **New meeting**. Turn on the host camera. Open the invite link in a private window on the **same computer** and join with a display name. Use headphones to avoid feedback.
 4. Raise a hand in the private window. In the host window, open **People** and select **Approve**. The guest can now turn on a microphone. Try **Take a break** and **Resume meeting**.
 
@@ -64,7 +58,7 @@ OpenRoom runs on one server. By default, the mediasoup selective forwarding unit
 
 ## Where data goes
 
-The server keeps configuration, login sessions and room history in a JSON file. Recordings are optional and stored on disk. Email delivery uses your own SMTP server when SMTP_HOST is set, or Resend as a fallback; connecting Google Drive sends recording copies to Google. WebRTC encrypts media in transit to the SFU, not end to end between participants. An invite is a bearer link: keep it out of public channels.
+The private JSON file holds admin preferences, invites and room history. OTPs and login sessions expire on restart. Before upgrading, [move credentials to the server environment and plan to reconnect Drive](docs/auth.md#upgrading-an-existing-installation). Recordings are optional and stored on disk. Email delivery uses your own SMTP server when SMTP_HOST is set, or Resend as a fallback; connecting Google Drive sends recording copies to Google. WebRTC encrypts media in transit to the SFU, not end to end between participants. An invite is a bearer link: keep it out of public channels.
 
 ## Development
 

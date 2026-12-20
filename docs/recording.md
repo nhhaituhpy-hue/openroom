@@ -23,8 +23,9 @@ The `/admin` page has a built-in **step-by-step guide** (Config → Edit →
    API**.
 2. Create an **OAuth client ID** (Web application) and add the redirect URI
    shown in `/admin` (`https://your-server/api/drive/oauth-callback`).
-3. Paste the **Client ID** and **Client Secret** into `/admin`, then click
-   **Connect Google Drive** and approve.
+3. Set `DRIVE_CLIENT_ID`, `DRIVE_CLIENT_SECRET` and `DRIVE_VAULT_KEY` in the server environment. Use a unique random 32-byte key encoded as 64 hex characters, provisioned through a secret manager. Recreate the server, sign in again and select **Connect Google Drive**. Approve within ten minutes.
+
+The refresh token lives in `DATA_DIR/drive.vault` (AES-256-GCM, mode `0600`), not in JSON. Back up the key separately. A missing or incorrect key with an existing vault blocks export, including fallback. Restore the key or reconnect with a new key. **Disconnect OAuth** deletes the local vault; revoke access at Google too. A configured service account takes over after disconnection. To disable all exports, clear the folder ID or remove the service account as well.
 
 Recordings then land in **that Google account's own Drive** — no service
 account, no folder sharing. The whole flow is a "Connect" button + a Google
@@ -38,8 +39,7 @@ Server-to-server; recordings go to a shared folder:
    **Service Account** and download its **JSON key**.
 2. Create (or pick) a folder in Drive and **share it with the service
    account's email** (Editor). Copy the **folder ID**.
-3. In `/admin` → Config → Edit, paste the **folder ID** and the full **service
-   account JSON** → Save.
+3. Set `DRIVE_SERVICE_ACCOUNT` to the compact, single-line service account JSON in the server environment (preserve escaped newlines in the private key). Recreate the server. In `/admin` → Config → Edit, enter only the **folder ID** and save.
 
 A configured export is attempted separately for each part. Check both the Drive badge and the destination account; permissions and quotas can prevent export. A failed export does not delete the local file. Deleting the local copy does not remove a Drive copy. Credentials and refresh tokens need the same protection as recordings.
 

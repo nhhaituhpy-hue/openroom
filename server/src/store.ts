@@ -1,10 +1,10 @@
-import fs from 'node:fs';
+import { readPrivate, writePrivate } from './privateFile.js';
 import path from 'node:path';
 import { config } from './config.js';
 
 /**
  * Tiny JSON-file persistence for a single-node self-hosted app. Holds the
- * admin configuration, sessions, OTP codes and room/invite records.
+ * non-secret admin preferences, rooms, meeting history and recording metadata.
  *
  * Writes are atomic (tmp file + rename) so a crash mid-write never corrupts
  * state. For a single box this is plenty; swap the backend behind the same
@@ -16,29 +16,9 @@ export interface AdminConfig {
   email: string;
   // Allowed domains for "host" accounts, e.g. ['cnsvn.com'] or ['*'].
   allowedDomains: string[];
-  resendApiKey: string;
   fromEmail: string;
   setupAt: number;
-  // Optional Google Drive export (service-account JSON + target folder id).
-  driveServiceAccount: string;
   driveFolderId: string;
-  // OAuth (recommended) — user connects their own Drive via Google login.
-  driveClientId: string;
-  driveClientSecret: string;
-  driveRefreshToken: string;
-}
-
-export interface Session {
-  email: string;
-  role: 'admin' | 'host';
-  expiresAt: number;
-}
-
-export interface OtpRecord {
-  code: string;
-  expiresAt: number;
-  attempts: number;
-  lastSentAt: number;
 }
 
 export interface RoomRecord {
@@ -89,8 +69,6 @@ export interface RecordingRecord {
 
 interface StateShape {
   admin: AdminConfig;
-  sessions: Record<string, Session>;
-  otp: Record<string, OtpRecord>;
   rooms: Record<string, RoomRecord>; // keyed by inviteCode
   meetings: Record<string, MeetingRecord>; // keyed by roomId
   recordings: Record<string, RecordingRecord>; // keyed by recording id
@@ -101,21 +79,37 @@ const DEFAULT_STATE: StateShape = {
     configured: false,
     email: '',
     allowedDomains: [],
-    resendApiKey: '',
     fromEmail: 'OpenRoom <onboarding@resend.dev>',
     setupAt: 0,
-    driveServiceAccount: '',
     driveFolderId: '',
-    driveClientId: '',
-    driveClientSecret: '',
-    driveRefreshToken: '',
   },
-  sessions: {},
-  otp: {},
   rooms: {},
   meetings: {},
   recordings: {},
 };
+
+// Project on both read and write: never spread a legacy admin object into a snapshot.
+function snapshot(raw: Partial<StateShape>): StateShape {
+  const admin = raw.admin;
+  const record = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (!admin || typeof admin.configured !== 'boolean' || typeof admin.email !== 'string' ||
+      (admin.configured && !admin.email) || !Array.isArray(admin.allowedDomains) ||
+      !admin.allowedDomains.every(d => typeof d === 'string') ||
+      (admin.fromEmail !== undefined && typeof admin.fromEmail !== 'string') ||
+      (admin.driveFolderId !== undefined && typeof admin.driveFolderId !== 'string') ||
+      (admin.setupAt !== undefined && !Number.isFinite(admin.setupAt)) ||
+      [raw.rooms, raw.meetings, raw.recordings].some(v => v !== undefined && !record(v))) {
+    throw new Error('Invalid openroom.json structure; restore a protected backup');
+  }
+  return {
+    admin: {
+      configured: admin.configured, email: admin.email, allowedDomains: admin.allowedDomains,
+      fromEmail: admin.fromEmail ?? config.fromEmail, setupAt: admin.setupAt ?? 0,
+      driveFolderId: admin.driveFolderId ?? '',
+    },
+    rooms: raw.rooms ?? {}, meetings: raw.meetings ?? {}, recordings: raw.recordings ?? {},
+  };
+}
 
 class Store {
   private state: StateShape;
@@ -123,29 +117,28 @@ class Store {
 
   constructor(file: string) {
     this.file = file;
-    this.state = this.load();
-  }
-
-  private load(): StateShape {
+    const bytes = readPrivate(file);
+    if (!bytes) {
+      this.state = structuredClone(DEFAULT_STATE);
+      return;
+    }
+    let raw: Partial<StateShape>;
     try {
-      const raw = JSON.parse(fs.readFileSync(this.file, 'utf8')) as Partial<StateShape>;
-      return {
-        admin: { ...DEFAULT_STATE.admin, ...(raw.admin ?? {}) },
-        sessions: raw.sessions ?? {},
-        otp: raw.otp ?? {},
-        rooms: raw.rooms ?? {},
-        meetings: raw.meetings ?? {},
-        recordings: raw.recordings ?? {},
-      };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      return structuredClone(DEFAULT_STATE);
+      raw = JSON.parse(bytes.toString('utf8'));
+    } catch {
+      // Node's JSON syntax errors may include part of a credential.
+      throw new Error('Invalid openroom.json; restore a protected backup');
+    }
+    this.state = snapshot(raw);
+    if (JSON.stringify(this.state) !== JSON.stringify(raw)) {
+      this.save(); // Complete migration before serving any request. Never copy old secrets.
+      console.warn('Updated openroom.json. Check server mail settings and reconnect Drive if needed.');
     }
   }
 
   private pending?: NodeJS.Timeout;
 
-  // Only attendance is batched. Auth and break transitions commit before acknowledgement.
+  // Only attendance is batched. Config and break transitions commit before acknowledgement.
   schedule(): void {
     if (this.pending) return;
     this.pending = setTimeout(() => {
@@ -158,33 +151,22 @@ class Store {
   save(): void {
     clearTimeout(this.pending);
     this.pending = undefined;
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.state), { mode: 0o600, flush: true });
-    fs.renameSync(tmp, this.file);
+    writePrivate(this.file, JSON.stringify(snapshot(this.state)));
+  }
+
+  commitAdmin(admin: AdminConfig): void {
+    const previous = this.state.admin;
+    this.state.admin = admin;
+    try {
+      this.save();
+    } catch (error) {
+      this.state.admin = previous;
+      throw error;
+    }
   }
 
   get data(): StateShape {
     return this.state;
-  }
-
-  /** Drop expired sessions and OTP records. Call opportunistically. */
-  prune(): void {
-    const now = Date.now();
-    let dirty = false;
-    for (const [k, s] of Object.entries(this.state.sessions)) {
-      if (now > s.expiresAt) {
-        delete this.state.sessions[k];
-        dirty = true;
-      }
-    }
-    for (const [k, o] of Object.entries(this.state.otp)) {
-      if (now > o.expiresAt) {
-        delete this.state.otp[k];
-        dirty = true;
-      }
-    }
-    if (dirty) this.save();
   }
 }
 

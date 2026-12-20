@@ -4,14 +4,14 @@ Use infrastructure and test accounts you control. Never point the scripts at a l
 
 ## Local integration test
 
-From the repository root, use Node.js 22, npm, Bash and curl. Start with port 3000 free and no provider credentials in the environment. This test starts its own loopback server and initializes its own throwaway data directory. It does not use the Docker demo. Development login codes are sensitive even in logs.
+From the repository root, use Node.js 22, npm, Bash and curl. Start with port 3000 free and no provider credentials in the environment. This test starts its own loopback server and initializes its own throwaway data directory. It does not use the Docker demo. Development login codes are returned in API responses. Never print them.
 
 ```bash
 (cd server && npm ci && npm run build && npm test)
 (cd loadtest && npm ci)
 (
   set -eu
-  unset RESEND_API_KEY DEBUG
+  unset SMTP_HOST RESEND_API_KEY DEBUG
   scratch=$(mktemp -d)
   export DATA_DIR="$scratch" HOST=127.0.0.1 PORT=3000 ANNOUNCED_IP=127.0.0.1 LOG_OTP=1 MEDIA_WORKERS=1
   node server/dist/index.js >"$DATA_DIR/server.log" 2>&1 &

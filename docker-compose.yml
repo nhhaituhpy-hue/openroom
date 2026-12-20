@@ -6,7 +6,7 @@ services:
     ports:
       - "${RTC_MIN_PORT:-40000}-${RTC_MAX_PORT:-49999}:${RTC_MIN_PORT:-40000}-${RTC_MAX_PORT:-49999}/udp"
       - "${RTC_MIN_PORT:-40000}-${RTC_MAX_PORT:-49999}:${RTC_MIN_PORT:-40000}-${RTC_MAX_PORT:-49999}/tcp"
-    # Persist admin config, sessions, OTP and room records across restarts.
+    # Persist preferences, room records, recordings and the optional encrypted Drive vault.
     volumes:
       - ./data:/app/data
     restart: unless-stopped

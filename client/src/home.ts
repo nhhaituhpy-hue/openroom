@@ -239,6 +239,14 @@ async function loadRooms(): Promise<void> {
   container.innerHTML = `<div class="loading"><span class="spinner"></span>${t('home.loading')}</div>`;
   try {
     const r = await api<{ rooms?: Room[]; error?: string }>('/api/rooms', { token });
+    if (r.error === 'unauthorized') {
+      if (localStorage.getItem(TOKEN_KEY) === token) {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(EMAIL_KEY);
+      }
+      location.replace('/?tab=host');
+      return;
+    }
     if (r.error) throw new Error(r.error);
     allRooms = Array.isArray(r.rooms) ? r.rooms : [];
     loaded = true;

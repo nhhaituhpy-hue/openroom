@@ -345,7 +345,7 @@ class App {
     this.hostEmail = email;
     this.showJoinError(t('sending.code'), false);
     try {
-      const r = await api<{ ok?: boolean; error?: string }>('/api/auth/request-otp', {
+      const r = await api<{ ok?: boolean; error?: string; debugCode?: string }>('/api/auth/request-otp', {
         method: 'POST',
         body: { email },
       });
@@ -353,6 +353,10 @@ class App {
       $<HTMLElement>('#host-step-email').classList.add('hidden');
       $<HTMLElement>('#host-step-otp').classList.remove('hidden');
       this.showJoinError('');
+      const hint = $<HTMLElement>('#host-step-otp p');
+      hint.dataset.i18n = r.debugCode ? 'host.otp.demo' : 'host.otp.hint';
+      hint.textContent = t(hint.dataset.i18n);
+      $<HTMLInputElement>('#host-otp').value = r.debugCode ?? '';
       $<HTMLInputElement>('#host-otp').focus();
     } catch {
       this.showJoinError(t('err.unreachable'));

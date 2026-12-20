@@ -93,7 +93,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (roomId) io.to(roomId).emit('peerUpdated', changed.publicInfo());
     };
 
-    let peerToken = '';
+    let sessionActive: (() => boolean) | undefined;
     let joining = false;
     const onBreak = () => !!(roomId && store.data.meetings[roomId]?.clock?.pause);
     socket.on('join', async (data: any, ack: Ack) => {
@@ -118,7 +118,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           if (!rec) return ackErr(ack, 'room-not-found');
           if (session.role !== 'admin' && rec.hostEmail !== session.email)
             return ackErr(ack, 'forbidden');
-          peerToken = data.token;
+          sessionActive = session.active;
           targetRoomId = rawRoomId;
           email = session.email;
         } else {
@@ -177,7 +177,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
     for (const action of ['pause','resume'] as const) {
       socket.on(`meeting:${action}`, (data: any, ack: Ack) => {
-        if (!roomId || peer?.role !== 'host' || !validateSession(peerToken)) return ackErr(ack,'forbidden');
+        if (!roomId || peer?.role !== 'host' || !sessionActive?.()) return ackErr(ack,'forbidden');
         const room = sfu.getRoom(roomId);
         if (!room || room.getPeer(peer.id) !== peer) return ackErr(ack,'not-joined');
         try {
