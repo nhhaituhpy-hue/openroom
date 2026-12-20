@@ -204,7 +204,7 @@ test('admin routes reject credentials before mutation and show only provider sta
 test('Drive OAuth requires server settings, encrypts refresh across restart and disconnects', async t => {
   store.save();
   const token = await login();
-  const route = 'admin/drive/oauth-url?redirectUri=https://example.test/api/drive/oauth-callback';
+  const route = 'admin/drive/oauth-url?redirectUri=http://localhost/api/drive/oauth-callback';
   assert.equal((await api('GET', route, null, token)).status, 400);
   const secret = crypto.randomUUID();
   const refresh = crypto.randomUUID();
@@ -218,6 +218,7 @@ test('Drive OAuth requires server settings, encrypts refresh across restart and 
     if (!req.body || req.body.get('client_secret') !== secret) throw new Error('bad request');
     return Response.json({ refresh_token: refresh });
   });
+  const before = (await api('GET', 'admin/config', null, token)).body.driveRevision;
   assert.equal((await api('GET', callback)).headers.location, '/admin?drive=ok');
   assert.equal((await api('GET', callback)).headers.location, '/admin?drive=error');
   const vault = path.join(dir, 'drive.vault');
@@ -225,6 +226,7 @@ test('Drive OAuth requires server settings, encrypts refresh across restart and 
   const saved = fs.readFileSync(vault);
   const status = await api('GET', 'admin/config', null, token);
   assert.equal(status.body.driveMode, 'oauth');
+  assert.notEqual(status.body.driveRevision, before);
   for (const value of [secret, key, refresh]) {
     assert.ok(!saved.includes(value) && !fs.readFileSync(file).includes(value) && !JSON.stringify(status).includes(value));
   }
@@ -233,7 +235,10 @@ test('Drive OAuth requires server settings, encrypts refresh across restart and 
   saved[0] ^= 1;
   fs.writeFileSync(vault, saved);
   assert.throws(() => readRefreshToken());
-  assert.equal((await api('DELETE', 'admin/drive/oauth', null, token)).status, 200);
+  const locked = (await api('GET', 'admin/config', null, token)).body;
+  assert.equal(locked.driveMode, 'locked');
+  assert.equal(locked.driveSource, 'environment');
+  assert.equal((await api('DELETE', 'admin/drive/oauth', { driveRevision: locked.driveRevision, confirmLegacy: true }, token)).status, 200);
   assert.ok(!fs.existsSync(vault));
   assert.equal((await api('GET', 'admin/config', null, token)).body.driveMode, 'none');
 });
@@ -290,7 +295,9 @@ test('a failed config commit cannot activate an unpersisted mail or Drive settin
   const token = await login();
   const before = structuredClone(store.data.admin);
   t.mock.method(fs, 'renameSync', () => { throw new Error('rename failed'); });
-  await assert.rejects(api('PUT', 'admin/config', { driveFolderId: 'changed', allowedDomains: ['*'] }, token));
+  const { driveRevision } = (await api('GET', 'admin/config', null, token)).body;
+  await assert.rejects(api('PUT', 'admin/config', { driveFolderId: 'changed', driveRevision, allowedDomains: ['*'] }, token));
+  assert.equal((await api('GET', 'admin/config', null, token)).body.driveRevision, driveRevision);
   assert.deepEqual(store.data.admin, before);
 });
 
@@ -314,7 +321,7 @@ test('Drive callback cannot connect after the initiating session is revoked', as
   const token = await login();
   Object.assign(config, { driveClientId: 'demo', driveClientSecret: crypto.randomUUID(),
     driveVaultKey: crypto.randomBytes(32).toString('hex') });
-  const start = await api('GET', 'admin/drive/oauth-url?redirectUri=https://example.test/api/drive/oauth-callback', null, token);
+  const start = await api('GET', 'admin/drive/oauth-url?redirectUri=http://localhost/api/drive/oauth-callback', null, token);
   const state = new URL(start.body.url).searchParams.get('state');
   await api('POST', 'auth/logout', {}, token);
   const exchange = t.mock.method(globalThis, 'fetch', async () => Response.json({ refresh_token: crypto.randomUUID() }));

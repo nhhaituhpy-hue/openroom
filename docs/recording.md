@@ -40,36 +40,30 @@ Chỉ quản trị viên được dùng `GET`, `PUT` và `DELETE /api/admin/priv
 
 ## Google Drive export
 
-Recordings can be **automatically uploaded to Google Drive**. Two ways, in
-order of preference:
+Use **Admin → Google Drive · Recording storage** on your own HTTPS site. This saves Drive settings independently of sign-in domains and email. You do not need SSH, a server restart or a new OpenRoom session. Choose one method. Do not paste credentials into chat, a support ticket or a screenshot.
 
-### Option 1 — OAuth (recommended, no Google expertise needed)
+### Google sign-in (OAuth)
 
-The `/admin` page has a built-in **step-by-step guide** (Config → Edit →
-"Connect Google Drive"). In short:
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project, enable Google Drive API, configure the consent screen and create an OAuth client of type **Web application**.
+2. Use **Copy URI** in `/admin` and add that exact URL as an authorized redirect URI. The callback is `/api/drive/oauth-callback` on your own origin. For development, use localhost.
+3. Enter **Client ID** and **Client Secret**, then **Save Drive settings**. OpenRoom validates the format, not the credentials. Select **Connect Google Drive** and approve access at Google within ten minutes. The folder setting for service accounts does not affect this mode.
+4. To change a connected OAuth client, disconnect it first. Disconnect removes the local refresh token, not existing files; revoke the grant at Google as well. If your server has a legacy service account and a folder configured, disconnecting legacy OAuth reactivates that account. Check the destination before recording again.
 
-1. Open `console.cloud.google.com`, sign in with the Google account that
-   should hold the recordings, create a project and enable the **Google Drive
-   API**.
-2. Create an **OAuth client ID** (Web application) and add the redirect URI
-   shown in `/admin` (`https://your-server/api/drive/oauth-callback`).
-3. Set `DRIVE_CLIENT_ID`, `DRIVE_CLIENT_SECRET` and `DRIVE_VAULT_KEY` in the server environment. Use a unique random 32-byte key encoded as 64 hex characters, provisioned through a secret manager. Recreate the server, sign in again and select **Connect Google Drive**. Approve within ten minutes.
+### Service account
 
-The refresh token lives in `DATA_DIR/drive.vault` (AES-256-GCM, mode `0600`), not in JSON. Back up the key separately. A missing or incorrect key with an existing vault blocks export, including fallback. Restore the key or reconnect with a new key. **Disconnect OAuth** deletes the local vault; revoke access at Google too. A configured service account takes over after disconnection. To disable all exports, clear the folder ID or remove the service account as well.
+Allow the service account to write to the target folder in a shared drive. Select **Service account** and paste the complete JSON key and just the folder ID, not its URL. Saving enables export of future recordings. To change only the folder, leave the JSON field blank. Check an actual upload to confirm write access and quota. **Turn off export** removes the portal credentials and saves an explicit off setting; it does not delete files in Drive.
 
-Recordings then land in **that Google account's own Drive** — no service
-account, no folder sharing. The whole flow is a "Connect" button + a Google
-login for the end user.
+### Upgrades and backups
 
-### Option 2 — Service account (advanced/automation)
+Existing `DRIVE_CLIENT_ID`, `DRIVE_CLIENT_SECRET`, `DRIVE_VAULT_KEY`, `drive.vault` and `DRIVE_SERVICE_ACCOUNT` keep working until you save a portal override. A folder-only change to a server-managed account does not copy its key. A portal selection takes priority over older environment settings, including when explicitly off. Do not remove the override file to disable exports.
 
-Server-to-server; recordings go to a shared folder:
+Portal credentials and OAuth authorization are stored in `DATA_DIR/drive-settings.vault` (AES-256-GCM, mode `0600`), not in `openroom.json`. If there is no operator-provided `DRIVE_VAULT_KEY` (32 random bytes as 64 hex characters), the first portal save creates `DATA_DIR/drive-settings.key` (`0600`). Preserve the original matching key, including on upgrades. Do not switch key sources or replace the key while the vault exists. A damaged or incorrectly keyed vault blocks exports instead of selecting another destination. Keep the data volume private and backups independently encrypted: a local key and vault may share the same volume.
 
-1. In Google Cloud Console, enable the **Google Drive API**, create a
-   **Service Account** and download its **JSON key**.
-2. Create (or pick) a folder in Drive and **share it with the service
-   account's email** (Editor). Copy the **folder ID**.
-3. Set `DRIVE_SERVICE_ACCOUNT` to the compact, single-line service account JSON in the server environment (preserve escaped newlines in the private key). Recreate the server. In `/admin` → Config → Edit, enter only the **folder ID** and save.
+### Tiếng Việt · Lưu bản ghi lên Google Drive
+
+Mở **Quản trị → Google Drive · Lưu bản ghi**. Với OAuth, tạo ứng dụng web trên Google Cloud, bật Drive API, sao chép URI chuyển hướng và đăng ký đúng địa chỉ đó. Nhập **Client ID**, **Client Secret**, chọn **Lưu cấu hình Drive**, rồi **Kết nối Google Drive** và cấp quyền. Không cần SSH hay khởi động lại. Muốn đổi ứng dụng đã kết nối, hãy ngắt kết nối trước.
+
+Nếu dùng **Tài khoản dịch vụ**, cấp quyền ghi vào thư mục trên bộ nhớ dùng chung, dán nội dung tệp JSON và ID thư mục rồi lưu. Chỉ đổi thư mục thì để trống ô JSON. Kiểm tra bản ghi đầu tiên để xác nhận quyền tải lên. OpenRoom không hiện lại mã bí mật. Bảo vệ thư mục dữ liệu, sao lưu khóa mã hóa cùng đúng tệp cấu hình và mã hóa riêng bản sao lưu.
 
 A configured export is attempted separately for each part. Check both the Drive badge and the destination account; permissions and quotas can prevent export. A failed export does not delete the local file. Deleting the local copy does not remove a Drive copy. Credentials and refresh tokens need the same protection as recordings.
 

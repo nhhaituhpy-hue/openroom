@@ -195,7 +195,9 @@ try {
     try {
       mkdirSync(file);
       // Positive control: a real settings write must fail, but logout must still work.
-      const failed = await request('admin/config', a, { driveFolderId: 'blocked' }, {}, 'PUT');
+      const { driveRevision } = await (await request('admin/config', a)).json();
+      assert.ok(driveRevision);
+      const failed = await request('admin/config', a, { driveFolderId: 'blocked', driveRevision }, {}, 'PUT');
       assert.equal(failed.status, 500);
       return await request(path, cookie, {});
     } finally {

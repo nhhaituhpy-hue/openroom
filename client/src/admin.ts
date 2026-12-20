@@ -1,4 +1,5 @@
 import { copyCode } from './invite-copy';
+import { initDriveSettings } from './drive-settings';
 import { initAdminRoom } from './admin-room';
 import { initApiKeys } from './api-keys';
 import { renderMailSettings } from './mail-settings';
@@ -23,6 +24,10 @@ let lastRecordings: any[] = [];
 let dashboardVersion = 0;
 let downloads: { recordingId: string; email: string; ts: number }[] = [];
 const apiKeys = initApiKeys($('#api-keys'));
+const drive = initDriveSettings(cfg => {
+  lastCfg = cfg;
+  renderDashboard();
+});
 const privacyDialog = $<HTMLDialogElement>('#privacy-dialog');
 const daysInput = $<HTMLInputElement>('#retention-days');
 
@@ -34,7 +39,7 @@ function showError(id: string, msg: string, isError = true): void {
 }
 
 function show(view: string): void {
-  if (view !== 'dash-view') apiKeys.hide();
+  if (view !== 'dash-view') { apiKeys.hide(); drive.clear(); }
   for (const v of ['setup-view', 'login-view', 'dash-view']) {
     $<HTMLElement>(`#${v}`).classList.toggle('hidden', v !== view);
   }
@@ -241,6 +246,7 @@ async function loadDashboard(): Promise<void> {
     daysInput.value = String(privacy.retentionDays ?? '');
     downloads = privacy.downloads ?? [];
     lastCfg = cfg;
+    drive.load(cfg);
     lastStats = stats;
     lastRooms = roomsRes.rooms ?? [];
     lastAnalytics = analytics;
@@ -271,7 +277,7 @@ function renderDashboard(): void {
     <div class="config-row"><span class="k">${t('admin.cfg.domains')}</span><span>${esc((cfg.allowedDomains ?? []).join(', ') || t('owner.only'))}</span></div>
     ${provider ? `<div class="config-row"><span class="k">${t('admin.cfg.from')}</span><span>${esc(cfg.fromEmail ?? '')}</span></div>` : ''}
     <div class="config-row"><span class="k">${t('admin.stat.email')}</span>${chip(!!provider, provider || t('admin.stat.email.off'))}</div>
-    <div class="config-row"><span class="k">Google Drive</span>${cfg.driveMode === 'oauth' ? chip(true, t('admin.drive.on.oauth')) : cfg.driveMode === 'service-account' ? chip(true, t('admin.drive.on.sa')) : `<span class="idle-badge">${t(cfg.driveMode === 'locked' ? 'admin.drive.locked' : 'admin.drive.off')}</span>`}</div>
+    <div class="config-row"><span class="k">Google Drive</span>${cfg.driveMode === 'oauth' ? chip(true, t('admin.drive.on.oauth')) : cfg.driveMode === 'service-account' ? chip(true, t('admin.drive.on.sa')) : `<span class="idle-badge">${t(cfg.driveMode === 'locked' ? (cfg.driveSource === 'environment' ? 'drive.legacyLocked' : 'admin.drive.locked') : cfg.oauthReady ? 'drive.ready' : 'admin.drive.off')}</span>`}</div>
   `;
   renderRooms(lastRooms);
   renderAnalytics(lastAnalytics);
@@ -483,10 +489,6 @@ function configEdit(): void {
   const cfg = lastCfg ?? {};
   cfgDomains.show('');
   cfgDomains.input.value = (cfg.allowedDomains ?? []).join(', ');
-  $<HTMLInputElement>('#cfg-drive-folder').value = cfg.driveFolderId ?? '';
-  $<HTMLElement>('#drive-status').textContent = '';
-  $<HTMLButtonElement>('#drive-disconnect').disabled = !['locked', 'oauth'].includes(cfg.driveMode);
-  $<HTMLElement>('#drive-redirect-uri').textContent = `${location.origin}/api/drive/oauth-callback`;
   $<HTMLElement>('#config-edit-form').classList.remove('hidden');
   $<HTMLButtonElement>('#config-edit').classList.add('hidden');
   $<HTMLElement>('#config-status').textContent = '';
@@ -497,13 +499,11 @@ async function configSave(): Promise<void> {
   status.textContent = '';
   if (!checkFields(cfgDomains)) return;
   const domains = splitDomains(cfgDomains.input.value);
-  const driveFolderId = $<HTMLInputElement>('#cfg-drive-folder').value.trim();
   try {
     const r = await api<{ ok?: boolean; error?: string }>('/api/admin/config', {
       method: 'PUT',
       body: {
         allowedDomains: domains,
-        driveFolderId,
       },
     });
     if (r.error === 'invalid-allowed-domains') {
@@ -530,35 +530,6 @@ function configCancel(): void {
   $<HTMLButtonElement>('#config-edit').classList.remove('hidden');
 }
 
-async function driveConnect(): Promise<void> {
-  const status = $<HTMLElement>('#drive-status');
-  if (!lastCfg?.oauthReady) {
-    status.textContent = t('admin.drive.missing');
-    return;
-  }
-  try {
-    const redirectUri = `${location.origin}/api/drive/oauth-callback`;
-    const r = await api<{ url?: string }>(
-      `/api/admin/drive/oauth-url?redirectUri=${encodeURIComponent(redirectUri)}`,
-    );
-    if (r.url) window.location.href = r.url;
-    else status.textContent = t('admin.config.failed');
-  } catch {
-    status.textContent = t('admin.config.failed');
-  }
-}
-
-async function driveDisconnect(): Promise<void> {
-  try {
-    const r = await api('/api/admin/drive/oauth', { method: 'DELETE' });
-    if (!r.ok) throw new Error();
-    configCancel();
-    await loadDashboard();
-  } catch {
-    $<HTMLElement>('#drive-status').textContent = t('admin.config.failed');
-  }
-}
-
 // ---- bindings -------------------------------------------------------------
 
 $<HTMLButtonElement>('#login-send').addEventListener('click', () => void loginSend());
@@ -570,8 +541,6 @@ $<HTMLButtonElement>('#dash-refresh').addEventListener('click', () => void loadD
 $<HTMLButtonElement>('#config-edit').addEventListener('click', configEdit);
 $<HTMLButtonElement>('#config-save').addEventListener('click', () => void configSave());
 $<HTMLButtonElement>('#config-cancel').addEventListener('click', configCancel);
-$<HTMLButtonElement>('#drive-connect').addEventListener('click', () => void driveConnect());
-$<HTMLButtonElement>('#drive-disconnect').addEventListener('click', () => void driveDisconnect());
 bindLogout($('#dash-logout'), '/admin');
 
 // Re-render the dashboard when the language changes.

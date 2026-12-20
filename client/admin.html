@@ -139,39 +139,77 @@
                 <small class="field-example" id="cfg-domains-example" data-i18n="example.domains"></small>
                 <small class="field-example" data-i18n="owner.domains"></small>
               </label>
-              <details class="drive-advanced"><summary data-i18n="owner.drive"></summary>
-              <div class="drive-oauth-box">
-                <div class="guide-box">
-                  <div class="guide-title" data-i18n="admin.drive.guide.title"></div>
-                  <ol class="guide-list">
-                    <li data-i18n="admin.drive.guide.1"></li>
-                    <li data-i18n="admin.drive.guide.2"></li>
-                    <li data-i18n="admin.drive.guide.3"></li>
-                    <li data-i18n="admin.drive.guide.4"></li>
-                    <li data-i18n="admin.drive.guide.5"></li>
-                    <li data-i18n="admin.drive.guide.6"></li>
-                  </ol>
-                  <p class="muted small"><span data-i18n="admin.drive.redirect.note"></span> <code id="drive-redirect-uri"></code></p>
-                </div>
-                <div class="row">
-                  <button id="drive-connect" class="primary" data-i18n="admin.drive.connect"></button>
-                  <button id="drive-disconnect" class="ghost compact" data-i18n="admin.drive.disconnect"></button>
-                  <span id="drive-status" class="muted small"></span>
-                </div>
-              </div>
-              <label>
-                <span data-i18n="admin.drive.label"></span> <span class="muted" data-i18n="admin.drive.hint"></span>
-                <input id="cfg-drive-folder" type="text" autocapitalize="none" spellcheck="false" aria-describedby="cfg-drive-folder-example" />
-                <small class="field-example" id="cfg-drive-folder-example" data-i18n="example.folder"></small>
-              </label>
-              <p class="muted small" data-i18n="admin.drive.sa.hint"></p>
-              </details>
               <div class="row">
                 <button id="config-save" class="primary" data-i18n="admin.config.save"></button>
                 <button id="config-cancel" class="ghost compact" data-i18n="admin.config.cancel"></button>
                 <span id="config-status" class="muted small"></span>
               </div>
             </div>
+            <details id="drive-settings" class="drive-advanced">
+              <summary data-i18n="owner.drive"></summary>
+              <form id="drive-form" class="edit-form" autocomplete="off" novalidate>
+                <p class="muted" data-i18n="drive.intro"></p>
+                <div class="row" role="group" aria-label="Google Drive">
+                  <button type="button" class="ghost" id="drive-oauth-tab" aria-controls="drive-oauth" aria-pressed="true" data-i18n="drive.oauth"></button>
+                  <button type="button" class="ghost" id="drive-service-tab" aria-controls="drive-service" aria-pressed="false" data-i18n="drive.service"></button>
+                </div>
+                <div id="drive-oauth">
+                  <details class="guide-box">
+                    <summary data-i18n="admin.drive.guide.title"></summary>
+                    <ol class="guide-list">
+                      <li data-i18n="admin.drive.guide.1"></li>
+                      <li data-i18n="admin.drive.guide.2"></li>
+                      <li data-i18n="admin.drive.guide.3"></li>
+                      <li data-i18n="admin.drive.guide.4"></li>
+                      <li data-i18n="admin.drive.guide.5"></li>
+                      <li data-i18n="admin.drive.guide.6"></li>
+                    </ol>
+                  </details>
+                  <div class="drive-uri">
+                    <span data-i18n="admin.drive.redirect.note"></span>
+                    <code id="drive-redirect-uri"></code>
+                    <button class="ghost compact" type="button" id="drive-copy" data-i18n="drive.copy"></button>
+                  </div>
+                  <div class="drive-pair">
+                    <div>
+                      <label for="drive-client-id" data-i18n="drive.id"></label>
+                      <input id="drive-client-id" type="text" maxlength="255" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="drive-client-id-example" />
+                      <small class="field-example" id="drive-client-id-example" data-i18n="drive.id.example"></small>
+                    </div>
+                    <div>
+                      <label for="drive-client-secret" data-i18n="drive.secret"></label>
+                      <input id="drive-client-secret" type="password" maxlength="512" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="drive-client-secret-example" />
+                      <small class="field-example" id="drive-client-secret-example" data-i18n="drive.secret.example"></small>
+                    </div>
+                  </div>
+                  <p class="muted small" data-i18n="drive.key"></p>
+                </div>
+                <div id="drive-service" hidden>
+                  <p class="guide-box" data-i18n="drive.serviceHelp"></p>
+                  <div class="drive-pair">
+                    <div>
+                      <label for="drive-service-account" data-i18n="drive.json"></label>
+                      <input id="drive-service-account" type="password" maxlength="16384" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="drive-service-account-example" />
+                      <small class="field-example" id="drive-service-account-example" data-i18n="drive.json.example"></small>
+                    </div>
+                    <div>
+                      <label for="cfg-drive-folder" data-i18n="admin.drive.label"></label>
+                      <input id="cfg-drive-folder" type="text" maxlength="256" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="cfg-drive-folder-example" />
+                      <small class="field-example" id="cfg-drive-folder-example" data-i18n="admin.drive.label.example"></small>
+                    </div>
+                  </div>
+                </div>
+                <div id="drive-state" class="muted small"></div>
+                <div class="row">
+                  <button type="submit" id="drive-save" class="primary" data-i18n="drive.save"></button>
+                  <button type="button" id="drive-connect" class="tonal" data-i18n="admin.drive.connect"></button>
+                  <button type="button" id="drive-disconnect" class="ghost" data-i18n="admin.drive.disconnect" hidden></button>
+                  <button type="button" id="drive-disable" class="ghost" data-i18n="drive.off" hidden></button>
+                  <button type="button" id="drive-cancel" class="ghost" data-i18n="admin.config.cancel"></button>
+                </div>
+                <p id="drive-status" role="status" aria-live="polite"></p>
+              </form>
+            </details>
           </section>
 
           <section class="admin-section">

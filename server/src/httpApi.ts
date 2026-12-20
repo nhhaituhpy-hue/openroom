@@ -3,6 +3,7 @@ import { handleMcp } from './mcp.js';
 import { setupOpen, passwordWork, hashPassword, verifyPassword } from './owner.js';
 import { allowedDomain, mailbox, sender, strongPassword } from './adminFields.js';
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { effectiveMail, mailSettings } from './mailSettings.js';
 import { handleOidc, oidcSettings } from './oidc.js';
 import { sameOrigin, sessionCookie, setSessionCookie } from './browserSession.js';
@@ -14,7 +15,7 @@ import { config } from './config.js';
 import { logger } from './logger.js';
 import { allowInvite } from './joinLimit.js';
 import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './invites.js';
-import { disconnectDrive, oauthReady, readRefreshToken, saveRefreshToken } from './driveVault.js';
+import { LegacyDriveLocked, disconnectDrive, effectiveDrive, applyDriveSettings, saveRefreshToken } from './driveVault.js';
 import { store } from './store.js';
 import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
 import { closeMeeting, createMeeting, reportClock, status } from './sessions.js';
@@ -77,6 +78,17 @@ function redirectTo(res: http.ServerResponse, loc: string): true {
 /** Only the latest OAuth attempt can connect, and disconnect cancels pending exchanges. */
 let pendingDriveOauth: { state: string; redirectUri: string; active: () => boolean; expiresAt: number } | undefined;
 let driveGeneration = 0;
+// Single writer: never reuse a browser snapshot across a restart or a committed change.
+let driveRevision = randomUUID();
+function driveChanged() {
+  driveRevision = randomUUID();
+  driveGeneration++;
+  pendingDriveOauth = undefined;
+}
+
+function staleDrive(res: http.ServerResponse) {
+  return sendJson(res, 409, { error: 'stale-drive' });
+}
 
 function mailStatus() {
   const { provider } = effectiveMail();
@@ -84,18 +96,26 @@ function mailStatus() {
 }
 
 function adminStatus() {
-  const { email, allowedDomains, driveFolderId } = store.data.admin;
-  let driveMode = 'none';
+  const { email, allowedDomains } = store.data.admin;
+  let hasServiceAccount = false;
+  let driveFolderId = '', driveClientId = '', driveMode = 'none', driveSource = 'locked', oauthReady = false;
   try {
-    if (readRefreshToken()) driveMode = 'oauth';
-    else if (config.driveServiceAccount && driveFolderId) driveMode = 'service-account';
-  } catch {
-    driveMode = 'locked'; // No fallback to a different destination if the vault cannot open.
+    const d = effectiveDrive();
+    driveSource = d.source;
+    hasServiceAccount = !!d.serviceAccount;
+    driveClientId = d.clientId;
+    driveFolderId = d.source === 'portal' ? d.folderId : store.data.admin.driveFolderId;
+    oauthReady = d.mode === 'oauth';
+    if (d.refresh) driveMode = 'oauth';
+    else if (d.serviceAccount && driveFolderId) driveMode = 'service-account';
+  } catch (error) {
+    if (error instanceof LegacyDriveLocked) driveSource = 'environment';
+    driveMode = 'locked'; // Never fall back to an unexpected destination.
   }
   const driveConnected = driveMode === 'oauth' || driveMode === 'service-account';
   return { email, name: store.data.admin.name, hasPassword: !!store.data.admin.passwordHash,
-    allowedDomains, fromEmail: effectiveMail().from, ...mailStatus(), driveFolderId, driveMode,
-    driveConnected, driveConfigured: driveConnected, oauthReady: oauthReady() };
+    allowedDomains, fromEmail: effectiveMail().from, ...mailStatus(), driveRevision, driveFolderId, driveMode,
+    driveConnected, driveConfigured: driveConnected, oauthReady, driveClientId, driveSource, hasServiceAccount };
 }
 
 function onlyFields(input: unknown, allowed: string[]): boolean {
@@ -116,13 +136,14 @@ async function streamReqToFile(req: http.IncomingMessage, filePath: string): Pro
 
 /** Best-effort export of a saved recording to Google Drive (if configured). */
 async function exportRecordingToDrive(id: string, filePath: string, fileName: string): Promise<void> {
-  const refresh = readRefreshToken();
-  const { driveFolderId } = store.data.admin;
+  const d = effectiveDrive();
+  const refresh = d.refresh;
+  const driveFolderId = d.source === 'portal' ? d.folderId : store.data.admin.driveFolderId;
   let res;
   if (refresh) {
-    res = await uploadWithRefreshToken(filePath, fileName, refresh, config.driveClientId, config.driveClientSecret);
-  } else if (config.driveServiceAccount && driveFolderId) {
-    res = await uploadToDrive(filePath, fileName, driveFolderId, config.driveServiceAccount);
+    res = await uploadWithRefreshToken(filePath, fileName, refresh, d.clientId, d.clientSecret);
+  } else if (d.serviceAccount && driveFolderId) {
+    res = await uploadToDrive(filePath, fileName, driveFolderId, d.serviceAccount);
   }
   if (!res) return;
   if (res.ok && res.fileId) {
@@ -522,7 +543,7 @@ export async function handleApi(
     const b = await body(req);
     if (validateSession(sessionCookie(req)) !== s) return sendJson(res, 401, { error: 'unauthorized' });
     if (b === null) return sendJson(res, 400, { error: 'invalid-json' });
-    if (!onlyFields(b, ['allowedDomains', 'fromEmail', 'driveFolderId'])) {
+    if (!onlyFields(b, ['allowedDomains', 'fromEmail', 'driveFolderId', 'driveRevision'])) {
       return sendJson(res, 400, { error: 'unsupported-config-field' });
     }
     const admin = { ...store.data.admin };
@@ -536,8 +557,14 @@ export async function handleApi(
       if (!fromEmail) return sendJson(res, 400, { error: 'invalid-from-email' });
       admin.fromEmail = fromEmail;
     }
-    if (b.driveFolderId !== undefined) admin.driveFolderId = String(b.driveFolderId).trim();
+    if (b.driveFolderId !== undefined) {
+      if (b.driveRevision !== driveRevision) return staleDrive(res);
+      const d = adminStatus();
+      if (d.driveSource !== 'environment' || d.driveMode === 'locked' || d.driveMode === 'oauth') return staleDrive(res);
+      admin.driveFolderId = String(b.driveFolderId).trim();
+    }
     store.commitAdmin(admin);
+    if (b.driveFolderId !== undefined) driveChanged();
     return sendJson(res, 200, { ok: true, ...adminStatus() });
   }
 
@@ -559,24 +586,59 @@ export async function handleApi(
     });
   }
 
+  if (method === 'PUT' && path === '/api/admin/drive/settings') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    const input = await body(req);
+    if (validateSession(sessionCookie(req)) !== s) return sendJson(res, 401, { error: 'unauthorized' });
+    if (input?.driveRevision !== driveRevision) return staleDrive(res);
+    const { driveRevision: _, ...settings } = input;
+    try {
+      const error = applyDriveSettings(settings, driveFolderId => store.commitAdmin({ ...store.data.admin, driveFolderId }));
+      if (error) return sendJson(res, error === 'disconnect-first' ? 409 : 400, { error });
+      driveChanged();
+      return sendJson(res, 200, { ok: true, ...adminStatus() });
+    } catch { return sendJson(res, 503, { error: 'drive-unavailable' }); }
+  }
+
   if (method === 'GET' && path === '/api/admin/drive/oauth-url') {
     const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
-    if (!oauthReady()) return sendJson(res, 400, { error: 'drive-not-configured' });
+    const d = adminStatus();
+    if (!d.oauthReady) return sendJson(res, 400, { error: 'drive-not-configured' });
     const redirectUri = url.searchParams.get('redirectUri') ?? '';
-    if (!redirectUri) return sendJson(res, 400, { error: 'redirect-uri-missing' });
+    const host = req.headers.host;
+    const local = !!host && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
+    if (!host || (redirectUri !== `https://${host}/api/drive/oauth-callback` &&
+        !(local && redirectUri === `http://${host}/api/drive/oauth-callback`))) {
+      return sendJson(res, 400, { error: 'invalid-redirect-uri' });
+    }
     const state = generateRoomId() + generateRoomId();
     driveGeneration++;
     pendingDriveOauth = { state, redirectUri, active: s.active, expiresAt: Date.now() + 600_000 };
-    return sendJson(res, 200, { url: buildOAuthUrl(config.driveClientId, redirectUri, state) });
+    return sendJson(res, 200, { url: buildOAuthUrl(d.driveClientId, redirectUri, state) });
   }
 
   if (method === 'DELETE' && path === '/api/admin/drive/oauth') {
     const s = validateSession(sessionCookie(req));
     if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
-    driveGeneration++;
-    pendingDriveOauth = undefined;
-    disconnectDrive();
+    const input = await body(req);
+    if (validateSession(sessionCookie(req)) !== s) return sendJson(res, 401, { error: 'unauthorized' });
+    if (input?.driveRevision !== driveRevision) return staleDrive(res);
+    if (!onlyFields(input, ['driveRevision', 'confirmLegacy'])) return sendJson(res, 400, { error: 'invalid-drive' });
+    const d = adminStatus();
+    if (d.driveSource === 'locked') return sendJson(res, 503, { error: 'drive-unavailable' });
+    const recover = d.driveMode === 'locked' && d.driveSource === 'environment';
+    if (recover !== (input.confirmLegacy === true)) return staleDrive(res);
+    try {
+      // Persist the safe destination first. If removal fails, the token still blocks export.
+      if (recover && store.data.admin.driveFolderId) {
+        store.commitAdmin({ ...store.data.admin, driveFolderId: '' });
+        driveChanged();
+      }
+      disconnectDrive();
+      driveChanged();
+    } catch { return sendJson(res, 503, { error: 'drive-unavailable' }); }
     return sendJson(res, 200, { ok: true });
   }
 
@@ -586,11 +648,14 @@ export async function handleApi(
     if (pending && pending.state === url.searchParams.get('state')) {
       pendingDriveOauth = undefined;
       const generation = driveGeneration;
-      if (code && oauthReady() && pending.active() && Date.now() < pending.expiresAt) {
-        const r = await exchangeCodeForToken(code, config.driveClientId, config.driveClientSecret, pending.redirectUri);
+      let d;
+      try { d = effectiveDrive(); } catch { return redirectTo(res, '/admin?drive=error'); }
+      if (code && d.mode === 'oauth' && pending.active() && Date.now() < pending.expiresAt) {
+        const r = await exchangeCodeForToken(code, d.clientId, d.clientSecret, pending.redirectUri);
         if (r.ok && r.refreshToken && generation === driveGeneration && pending.active() && Date.now() < pending.expiresAt) {
           try {
             saveRefreshToken(r.refreshToken);
+            driveChanged();
             return redirectTo(res, '/admin?drive=ok');
           } catch {
             logger.warn('[drive] could not save OAuth authorization');
