@@ -4,7 +4,7 @@
 
 Before exposing a new instance, complete `/admin` over a private connection. The first valid setup request does not require a previous login. Choose a single admin address and a list of domains whose members may create rooms. `example.org` includes its subdomains. `*` admits every domain. The admin address is allowed independently of that list.
 
-For an internet deployment, configure a verified sender and your SMTP server. Resend is used only when `SMTP_HOST` is unset. Setup and config reject provider credential fields. See [deployment](deployment.md) and [first meeting](getting-started.md). Never expose the local demo or enable debug OTP for a shared instance.
+For an internet deployment, configure a verified sender and your SMTP server. Resend is used only when `SMTP_HOST` is unset. The admin wizard and config API reject provider credential fields. The [optional private Resend bootstrap](deployment.md#setup-mail) requires its own operator code and is closed after setup. See [deployment](deployment.md) and [first meeting](getting-started.md). Never expose the local demo or enable debug OTP for a shared instance.
 
 ## Roles
 
