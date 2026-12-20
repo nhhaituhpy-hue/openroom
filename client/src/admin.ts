@@ -11,6 +11,7 @@ import { bindLogout } from './logout';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import './style.css';
+import { initRecordingLibrary } from './recording-library';
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
 const esc = (s: string): string =>
@@ -396,56 +397,20 @@ function renderSessions(meetings: any[]): void {
     .join('');
 }
 
-function renderRecordings(recordings: any[]): void {
-  const el = $<HTMLDivElement>('#dash-recordings');
-  if (recordings.length === 0) {
-    el.innerHTML = `<div class="empty-hint">${t('admin.recordings.empty')}</div>`;
-    return;
-  }
-  el.innerHTML = recordings
-    .map(
-      (r) => `
-      <div class="room-row">
-        <span class="r-name">${esc(r.fileName)}</span>
-        <span class="r-host">${esc(r.roomName)}</span>
-        <span class="r-host">${formatSize(r.size)} · ${fmtDateTime(r.uploadedAt)}</span>
-        ${r.driveId ? `<span class="live-badge">${icon('check', 12)} Drive</span>` : ''}
-        ${r.local === false && typeof r.driveId === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(r.driveId)
-          ? `<a href="https://drive.google.com/file/d/${r.driveId}/view" target="_blank" rel="noopener noreferrer">${t('storage.open')}</a>` : ''}
-        ${r.local !== false ? `<button data-dlrec="${esc(r.id)}">${t('admin.recording.download')}</button>
-        <button class="close" data-delrec="${esc(r.id)}">${t('admin.recording.delete')}</button>` : ''}
-      </div>`,
-    )
-    .join('');
-  el.querySelectorAll('[data-dlrec]').forEach((b) =>
-    b.addEventListener('click', () => void downloadRecording((b as HTMLElement).dataset.dlrec!)),
-  );
-  el.querySelectorAll('[data-delrec]').forEach((b) =>
-    b.addEventListener('click', async () => {
-      if (!confirm(`${t('admin.recording.delete')}?`)) return;
-      const result = await api(`/api/recordings/${(b as HTMLElement).dataset.delrec}`, { method: 'DELETE' }).catch(() => null);
-      if (!result?.ok) window.alert(t('storage.check'));
-      await loadDashboard();
-    }),
-  );
-}
+let auditRequest = 0;
+const library = initRecordingLibrary(formatSize, fmtDateTime, rows => {
+  lastRecordings = rows;
+}, async () => {
+  const request = ++auditRequest, version = dashboardVersion;
+  const privacy = await api<{ downloads?: typeof downloads }>('/api/admin/privacy');
+  if (request !== auditRequest || version !== dashboardVersion || privacyBusy) return;
+  if (!Array.isArray(privacy?.downloads)) throw new Error('Missing audit');
+  downloads = privacy.downloads;
+  renderDashboard();
+});
 
-async function downloadRecording(id: string): Promise<void> {
-  try {
-    const resp = await fetch(`/api/recordings/${id}`, { credentials: 'same-origin' });
-    if (resp.status === 401) return location.replace('/admin');
-    if (!resp.ok) throw new Error('download failed');
-    const blob = await resp.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `recording-${id}.webm`;
-    a.click();
-    URL.revokeObjectURL(url);
-    await loadDashboard();
-  } catch {
-    window.alert(t('session.downloadError'));
-  }
+function renderRecordings(recordings: any[]): void {
+  library.render(recordings);
 }
 
 function renderRooms(rooms: RoomRecord[]): void {

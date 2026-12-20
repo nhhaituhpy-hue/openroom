@@ -101,6 +101,18 @@ The temporary period begins at first verification. Saving a new policy cancels t
 
 Thời gian lưu tạm tính từ lần xác minh thành công đầu tiên. Khi lưu chính sách mới, lịch dọn của chính sách trước sẽ bị hủy. Máy chủ rà soát khi khởi động và mỗi 30 giây, tăng dần thời gian chờ thử lại từ một phút đến sáu giờ. Nếu đổi đích, hệ thống có thể chặn việc thử lại để tránh gửi nhầm.
 
+## Recording library / Thư viện bản ghi
+
+Only administrators can browse saved files in **Admin → Recordings**. Each new press of Record starts a separate recording session, even if the room is reused or another host records at the same time. Older parts without an identifier are shown separately. Times and durations come from the recording browser; they do not establish attendance. Search by room or file and filter by local date or status. A matching part shows its whole group.
+
+Open a session and play its parts in order. The player requests one part at a time (server first when present, otherwise Drive), not a merged movie. Use the next or previous controls or retry if playback stops. A missing file, a revoked grant or unsupported codecs can prevent playback. Each media request goes through the authenticated server and is audited, including requests for playback. Direct links to Google require the viewer’s own Drive access, do not change sharing, and are not counted as OpenRoom downloads.
+
+**Remove server copy** rechecks the Drive file and keeps the index. **Remove entry** removes only a reference whose local file is absent; keep a separate link first. Removing the only local file with no Drive copy loses the recording. No action deletes a file on Drive.
+
+Trong **Quản trị → Bản ghi**, mỗi lần bấm ghi tạo một nhóm mới, kể cả khi ghi tiếp sau giờ nghỉ. Phần cũ không có mã phiên hiển thị riêng. Tìm theo phòng, tên tệp, ngày hoặc trạng thái. **Phát liên tục** lần lượt tải từng phần, không ghép video. Có thể chọn tải từ máy chủ hoặc Drive khi còn bản tương ứng. Xem và tải qua OpenRoom đều cần quyền quản trị và được ghi nhật ký. Mở liên kết trực tiếp trên Google cần quyền của tài khoản Google đang đăng nhập.
+
+Xóa bản máy chủ sau khi kiểm tra bản Drive vẫn giữ liên kết. Gỡ mục không còn tệp trên máy chủ chỉ bỏ thông tin trong thư viện, không xóa trên Drive. Hãy giữ liên kết trước khi gỡ. Xóa bản duy nhất khi chưa có bản Drive sẽ mất video.
+
 ## What the statistics mean
 
 `GET /api/admin/analytics?days=N` groups rooms by their creation date (or first join after a history reset), not the date of each later visit. A room can have multiple sittings. Active minutes exclude breaks and time without a host. Total joins include reconnects. Display names are not verified identities; the bounded event history is not an attendance register.

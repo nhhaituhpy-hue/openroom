@@ -161,7 +161,7 @@ class App {
 
 
   private recorder: MediaRecorder | null = null;
-  private recRun?: { active:boolean; pending:number; failed:boolean; part:number; stream:MediaStream; name:string; room:string };
+  private recRun?: { section:string; roomId:string; active:boolean; pending:number; failed:boolean; part:number; stream:MediaStream; name:string; room:string };
   private unsaved?: { blob: Blob; name:string };
   private recCanvas: HTMLCanvasElement | null = null;
   private recInterval: number | null = null;
@@ -1447,7 +1447,7 @@ class App {
 
       const stream = canvas.captureStream(15);
       stream.addTrack(mix.stream.getAudioTracks()[0]);
-      this.recRun={active:true,pending:0,failed:false,part:0,stream,
+      this.recRun={section:crypto.randomUUID(),roomId:this.hostRoomId,active:true,pending:0,failed:false,part:0,stream,
         name:new Date().toISOString().slice(0,19).replace(/[:T]/g,'-'),
         room:this.roomName||'Recording'};
       this.beginPart();
@@ -1463,7 +1463,8 @@ class App {
   // not playable files. Start a new recorder on the same stream at rotation.
   private beginPart(): void {
     const run=this.recRun!;
-    const day = partDay(new Date());
+    const startedAt = Date.now();
+    const day = partDay(new Date(startedAt));
     const part=++run.part;
     const name=`recording-${run.name}-${String(part).padStart(4,'0')}.webm`;
     const mime=['video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));
@@ -1479,6 +1480,7 @@ class App {
     };
     rec.onerror=()=>{run.failed=true;run.active=false;};
     rec.onstop=async()=>{
+      const durationMs = Math.round(performance.now()-started);
       this.recorder=null;
       if (!size || run.pending) { run.active=false;run.failed=true; }
       if (run.active) {
@@ -1493,7 +1495,9 @@ class App {
         const timer=window.setTimeout(()=>controller.abort(),60000);
         try {
           const resp=await fetch(`/api/recordings?room=${encodeURIComponent(run.room)}&filename=${name}&day=${day}`,{
-            method:'POST',credentials:'same-origin',headers:{'X-OpenRoom':'1'},body:blob,signal:controller.signal});
+            method:'POST',credentials:'same-origin',headers:{'X-OpenRoom':'1',
+              'X-OpenRoom-Part':JSON.stringify({roomId:run.roomId,section:run.section,part,startedAt,durationMs})},
+            body:blob,signal:controller.signal});
           const result=await resp.json();
           if (!resp.ok || !result.ok || result.size!==size) throw new Error('unconfirmed');
         } catch {

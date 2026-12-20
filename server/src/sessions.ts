@@ -148,9 +148,30 @@ export function touchMeetingPeak(roomId: string, peerCount: number): void {
   }
 }
 
+// Closing a room stops the browser recorder asynchronously. Keep only the
+// upload identity for its final parts, never a meeting or attendance data.
+const tailGraceMs = 5 * 60_000;
+const recordingTails = new Map<string, { hostEmail: string; roomName: string; expires: number }>();
+
+function allowRecordingTail(roomId: string, hostEmail: string, roomName: string): void {
+  const tail = { hostEmail, roomName, expires: Date.now() + tailGraceMs };
+  recordingTails.set(roomId, tail);
+  setTimeout(() => {
+    if (recordingTails.get(roomId) === tail) recordingTails.delete(roomId);
+  }, tailGraceMs).unref();
+}
+
+export function recordingRoom(roomId: string): { hostEmail: string; roomName: string } | undefined {
+  const meeting = store.data.meetings[roomId];
+  if (meeting) return meeting;
+  const tail = recordingTails.get(roomId);
+  return tail && Date.now() < tail.expires ? tail : undefined;
+}
+
 export function closeMeeting(roomId: string): void {
   const m = store.data.meetings[roomId];
   if (m?.historyCleared) {
+    allowRecordingTail(roomId, m.hostEmail, m.roomName);
     delete store.data.meetings[roomId];
     store.save();
     return;
