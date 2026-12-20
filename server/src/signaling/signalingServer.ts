@@ -238,7 +238,10 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           e2ee,
           selfId: peer.id,
           roomName: store.data.meetings[targetRoomId!].roomName,
-          ...(role === 'host' ? { waiting: lobby.list(targetRoomId!) } : {}),
+          ...(liveSession ? {
+            waiting: lobby.list(targetRoomId!),
+            sessionRemainingMs: Math.max(0, liveSession.expiresAt - Date.now()),
+          } : {}),
           role,
           canSpeak: peer.canSpeak,
           peers: room.listPeers().map((p) => p.publicInfo()),

@@ -15,6 +15,9 @@ import './session.css';
 import './guest-controls.css';
 import { ScreenShare } from './screen-share';
 import './gallery.css';
+import './record-guard.css';
+import { RecordingGuardView } from './record-guard-view';
+import { guardCopy } from './record-guard-strings';
 import {Intermission,type Clock} from './intermission';
 
 // ---- helpers -------------------------------------------------------------
@@ -160,6 +163,10 @@ class App {
   private lastChat = { peerId: '', ts: 0 };
 
 
+  private readonly recordGuard = new RecordingGuardView(reason => {
+    void this.stopRecording();
+    toast(guardCopy[lang()].stopped[reason], { key: 'rec-stop', tone: 'warn' });
+  });
   private recorder: MediaRecorder | null = null;
   private recRun?: { section:string; roomId:string; active:boolean; pending:number; failed:boolean; part:number; stream:MediaStream; name:string; room:string };
   private unsaved?: { blob: Blob; name:string };
@@ -259,6 +266,13 @@ class App {
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
+    const consent = $<HTMLDialogElement>('#record-consent');
+    $('#record-cancel').onclick = () => consent.close();
+    $('#record-confirm').onclick = () => {
+      if (!consent.open) return;
+      consent.close();
+      void this.toggleRecording(true);
+    };
     $<HTMLButtonElement>('#leave-btn').addEventListener('click', () => this.leave());
     $('#invite-qr').addEventListener('click', () => {
       if (this.selfRole === 'host' && this.socket?.connected) showInviteQR(this.hostRoomId, this.inviteCode);
@@ -631,6 +645,7 @@ class App {
       const disconnected = () => admitted({ error: 'unreachable' });
       socket.once('admission', admitted);
       socket.once('disconnect', disconnected);
+      const joinSentAt = this.recordGuard.now();
       let ack = await socket.timeout(12500).emitWithAck('join',payload);
       if (epoch !== this.epoch) return;
       if (ack?.waiting === true) {
@@ -675,6 +690,7 @@ class App {
       const label=$<HTMLElement>('#room-label');
       label.textContent = label.title = this.roomName;
       const host = this.selfRole==='host';
+      if (host) this.recordGuard.join(ack.sessionRemainingMs, joinSentAt);
       $('#invite-bar').classList.add('hidden');
       this.requests.clear();
       if (host) {
@@ -803,6 +819,7 @@ class App {
     this.joining=false;
     this.socket.removeAllListeners(); this.socket.close();
     this.releaseMedia();
+    this.recordGuard.leave();
     this.rest.offline();
     toast(t('break.retry'),{key:'conn',tone:'warn',sticky:true});
     const wait = Math.min(30000,1000 * 2 ** Math.min(5,this.retryCount++)) + Math.random()*900;
@@ -815,6 +832,7 @@ class App {
   private releaseMedia(): void {
     dismissToast('share');
     $<HTMLDialogElement>('#remove-dialog').close();
+    $<HTMLDialogElement>('#record-consent').close();
     this.epoch++;
     if (this.recStatus==='recording') void this.stopRecording();
     this.stopLocalMedia();
@@ -870,10 +888,12 @@ class App {
   private bindSignaling(): void {
     this.socket.on('peerJoined', (p: PeerPublic) => {
       this.peers.set(p.id, p);
+      if (this.recRun?.active) this.recordGuard.check(this.hasGuests());
       this.render();
     });
     this.socket.on('peerLeft', (peerId: string) => {
       this.peers.delete(peerId);
+      if (this.recRun?.active) this.recordGuard.check(this.hasGuests());
       this.render();
     });
     this.socket.on('peerUpdated', (p: PeerPublic) => {
@@ -1360,13 +1380,19 @@ class App {
     return v;
   }
 
+  private hasGuests(): boolean {
+    for (const peer of this.peers.values()) if (peer.role === 'guest') return true;
+    return false;
+  }
+
   private announcing = false;
 
-  private async toggleRecording(): Promise<void> {
+  private async toggleRecording(confirmed = false): Promise<void> {
     if (this.protectedMedia) return;
     if (this.recStatus === 'recording') await this.stopRecording();
     else if (!this.announcing && !this.recRun && !this.unsaved && !this.rest.paused && this.socket.connected) {
-      if (!confirm(t('record.consent'))) return;
+      if (!this.recordGuard.canStart()) return this.recordGuard.check();
+      if (!confirmed) return $<HTMLDialogElement>('#record-consent').showModal();
       const socket = this.socket, epoch = this.epoch;
       this.announcing = true;
       try {
@@ -1374,6 +1400,7 @@ class App {
         const ack = await socket.timeout(8000).emitWithAck('recording:set', { active: true });
         if (epoch !== this.epoch || !socket.connected || this.rest.paused) return;
         if (!ack?.ok) throw new Error('notice rejected');
+        if (!this.recordGuard.start(this.hasGuests())) return;
         await this.startRecording();
       } catch {
         if (epoch === this.epoch) this.setRecStatus('failed');
@@ -1482,6 +1509,7 @@ class App {
     rec.onstop=async()=>{
       const durationMs = Math.round(performance.now()-started);
       this.recorder=null;
+      if (run.active) this.recordGuard.check(); // Never roll over past a missed deadline.
       if (!size || run.pending) { run.active=false;run.failed=true; }
       if (run.active) {
         try {this.beginPart();} catch {run.active=false;run.failed=true;}
@@ -1529,6 +1557,7 @@ class App {
   }
 
   private clearRecording():void {
+    this.recordGuard.clear();
     if (this.recCanvas && this.socket.connected) this.socket.emit('recording:set', { active: false });
     if(this.recInterval) window.clearInterval(this.recInterval);
     this.recInterval=null;this.recCanvas=null;
@@ -1557,6 +1586,7 @@ class App {
     sessionStorage.removeItem('openroom:guest');
     this.socket?.removeAllListeners(); this.socket?.close();
     this.releaseMedia(); this.rest.update(undefined,false);
+    this.recordGuard.leave();
     this.protectedMedia?.close();
     this.protectedMedia = undefined;
     $<HTMLDialogElement>('#compare-dialog').close();
@@ -1685,7 +1715,7 @@ class App {
     const recKey = this.recStatus === 'recording' ? 'stop' : this.recStatus === 'idle' ? 'start' : this.recStatus;
     recBtn.innerHTML = `${icon(recIcons[this.recStatus], 16)}<span class="btn-label">${t(`record.${recKey}`)}</span>`;
     recBtn.title = t(`record.${recKey}`);
-    recBtn.disabled=this.recStatus==='saving';
+    recBtn.disabled = this.recStatus === 'saving' || (this.recStatus !== 'recording' && !this.recordGuard.canStart());
     recBtn.setAttribute('aria-label',recBtn.title);
   }
 

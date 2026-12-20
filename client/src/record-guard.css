@@ -1,0 +1,26 @@
+/* In the normal flex flow, outside the stage, toast stack and side panels. */
+#record-guard {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 6px 12px;
+  background: var(--warn-soft);
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+#record-guard-time { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#record-extend { min-height: 44px; padding-inline: 14px; }
+#record-extend:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#record-consent { margin: auto; }
+#record-consent .dialog-actions { flex-wrap: wrap; }
+@media (max-width: 540px) {
+  #record-guard { font-size: 13px; gap: 4px 8px; padding: 5px 8px; }
+  #record-extend { font-size: 13px; }
+}
