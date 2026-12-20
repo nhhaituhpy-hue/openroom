@@ -18,3 +18,15 @@ export async function api<T = any>(
   const data = await resp.json().catch(() => ({}));
   return data as T;
 }
+
+// Redirect only after both HTTP and JSON confirm the requested revocation.
+export async function logoutSession(everywhere: boolean): Promise<boolean> {
+  try {
+    const response = await fetch(everywhere ? '/api/auth/logout-all' : '/api/auth/logout', {
+      credentials: 'same-origin', method: 'POST', headers: { 'X-OpenRoom': '1' },
+    });
+    return response.ok && (await response.json())?.ok === true;
+  } catch {
+    return false;
+  }
+}

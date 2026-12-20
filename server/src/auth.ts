@@ -198,7 +198,11 @@ export function issueSession(email: string, role: Session['role'], ttlMs = confi
   const token = crypto.randomBytes(32).toString('hex');
   const id = sessionKey(token);
   const expiresAt = Date.now() + ttlMs;
-  sessions.set(id, { email, role, expiresAt, active: () => sessions.has(id) && Date.now() < expiresAt });
+  sessions.set(id, { email, role, expiresAt, active: () => {
+    if (!sessions.has(id) || Date.now() >= expiresAt) return false;
+    const admin = email === store.data.admin.email;
+    return role === 'admin' ? admin : !admin && isEmailAllowed(email);
+  } });
   return token;
 }
 

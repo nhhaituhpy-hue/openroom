@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { handleOidc, oidcSettings } from './oidc.js';
 import { sameOrigin, sessionCookie, setSessionCookie } from './browserSession.js';
 import {pipeline} from 'node:stream/promises';
 import nodePath from 'node:path';
@@ -148,11 +149,13 @@ export async function handleApi(
   const url = new URL(req.url || '/', 'http://localhost');
   const path = url.pathname;
   const method = req.method ?? 'GET';
+  if (path.startsWith('/api/auth/oidc/')) return handleOidc(req, res, url);
 
   // --- Admin ------------------------------------------------------------
   if (method === 'GET' && path === '/api/admin/status') {
     return sendJson(res, 200, {
       configured: store.data.admin.configured,
+      oidc: !!oidcSettings(),
       allowedDomains: store.data.admin.allowedDomains,
       fromEmail: store.data.admin.fromEmail,
       ...mailStatus(),

@@ -1,4 +1,4 @@
-import { api } from './api';
+import { logoutSession } from './api';
 import { t } from './i18n';
 
 // Home and admin share a browser session and the same sign-out choices.
@@ -36,11 +36,9 @@ export function bindLogout(trigger: HTMLElement, destination: string): void {
   async function signOut(everywhere: boolean): Promise<void> {
     here.disabled = all.disabled = cancel.disabled = true;
     error.classList.add('hidden');
-    try {
-      const result = await api(everywhere ? '/api/auth/logout-all' : '/api/auth/logout', { method: 'POST' });
-      if (!result.ok) throw new Error('logout not confirmed');
+    if (await logoutSession(everywhere)) {
       location.replace(destination);
-    } catch {
+    } else {
       here.disabled = all.disabled = cancel.disabled = false;
       error.textContent = t('session.error');
       error.classList.remove('hidden');

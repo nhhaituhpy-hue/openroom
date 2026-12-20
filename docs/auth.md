@@ -10,17 +10,45 @@ For an internet deployment, configure a verified sender and your SMTP server. Re
 
 | Role | How to join | Permissions |
 | --- | --- | --- |
-| Admin | Email OTP | Manage configuration, rooms, history and recordings. Can host any room. |
-| Host | Allowed email and OTP | Create rooms and host their own rooms. Can grant or revoke publishing and take breaks. |
+| Admin | Email OTP or configured OIDC | Manage configuration, rooms, history and recordings. Can host any room. |
+| Host | Allowed email and OTP or configured OIDC | Create rooms and host their own rooms. Can grant or revoke publishing and take breaks. |
 | Guest | Invite and display name | Listen, watch, chat and request the floor. Publishing needs a grant. |
 
 A host may approve an existing hand or grant permission from the list. Approval never opens a microphone or camera. The guest chooses which device to start. Revocation closes guest producers. A new guest connection requires a new grant. A room invite is not proof of identity; share it as a private access link.
 
 See [Guest access · Quyền tham gia](invites.md) for expiry, revocation, rate limits and the optional waiting room. Admission is separate from permission to speak.
 
+## Optional organization sign-in (OIDC)
+
+Finish private setup first. OTP and guest access stay available; this is **not** an SSO-only policy. Use one trusted tenant that controls verified, non-recycled email addresses and group membership. OpenRoom still identifies room owners by normalized email, not by the provider subject.
+
+1. Register a confidential web client with the exact redirect URI `https://room.example.org/api/auth/oidc/callback` (replace the origin). Require HTTPS discovery, code flow with query response, PKCE S256, `client_secret_basic`, and RS256 signatures via JWKS. Request `openid email groups`; configure the provider to put `email`, boolean `email_verified` and a `groups` string array in the signed ID token. Use the client ID as the sole audience.
+2. Set the server variables below, inject `OIDC_CLIENT_SECRET` separately through the server environment, then recreate the server. Never put credentials in client/Vite settings, source, or the JSON store.
+
+```ini
+OIDC_ENABLED=1
+OIDC_ORIGIN=https://room.example.org
+OIDC_ISSUER=https://id.example.org/tenant
+OIDC_CLIENT_ID=openroom
+OIDC_ADMIN_GROUP=room-admins
+OIDC_HOST_GROUP=room-hosts
+```
+
+3. Use **Sign in with your organization** on the Host tab or `/admin`. Only the configured admin email **and** exact admin group grant admin access. Other users require both an allowed domain and exact host group. Groups are case-sensitive and must be distinct. A host group never grants the admin address access. Failed login returns to the Host tab; check provider settings and system time, or use OTP.
+
+The start endpoint `/api/auth/oidc/start` binds a five-minute, single-use transaction to the browser. The callback exchanges only the authorization code server-side and redirects to `/admin` or `/home`. Disable query logging at every upstream proxy and rate-limit these routes. Serve UI, API and WebSocket on the same HTTPS origin; preserve Origin and Fetch Metadata headers. OTP and OIDC share the `__Host-openroom` cookie, session store and logout controls. Organization sessions last at most one hour (or `SESSION_TTL_HOURS` if shorter); a server restart invalidates all sessions. Signing out of all devices revokes both kinds of login for this email and disconnects their host sockets, not the provider session. Group changes apply at next login. Unset `OIDC_ENABLED` and restart to disable new organization logins. No store migration.
+
+### Đăng nhập qua tổ chức (OIDC)
+
+Hoàn tất thiết lập riêng tại `/admin` trước. OTP và khách dùng mã mời vẫn hoạt động. Chỉ tin cậy nhà cung cấp kiểm soát nhóm và email đã xác minh, không cấp lại địa chỉ cũ vì OpenRoom xác định chủ phòng theo email. Đăng ký ứng dụng web bảo mật với URL trả về chính xác `OIDC_ORIGIN/api/auth/oidc/callback`. Dùng HTTPS, luồng mã với PKCE S256, `client_secret_basic`, RS256 và JWKS. Yêu cầu `openid email groups`; ID token phải chứa `email`, `email_verified: true`, mảng chuỗi `groups` và một đối tượng nhận duy nhất là mã ứng dụng.
+
+Cấu hình các biến trên và cấp riêng `OIDC_CLIENT_SECRET` qua môi trường máy chủ, sau đó tạo lại máy chủ. Chọn **Đăng nhập qua tổ chức** ở thẻ Host hoặc `/admin`. Quản trị viên phải khớp cả email quản trị và nhóm quản trị. Người khác phải thuộc nhóm host và dùng tên miền được phép. Tên nhóm phân biệt hoa thường. Nếu gặp lỗi, kiểm tra cấu hình, đồng hồ máy chủ hoặc dùng OTP.
+
+Dùng cùng nguồn HTTPS cho web, API và WebSocket. Tắt ghi chuỗi truy vấn và giới hạn tần suất tại proxy. OTP và OIDC dùng chung cookie `__Host-openroom` và cơ chế thu hồi phiên. Phiên OIDC có hiệu lực tối đa một giờ (hoặc ngắn hơn theo `SESSION_TTL_HOURS`); khởi động lại máy chủ sẽ vô hiệu hóa mọi phiên. Đăng xuất khỏi mọi thiết bị thu hồi cả hai loại phiên của cùng email và ngắt kết nối chủ phòng, nhưng không đăng xuất ở nhà cung cấp. Thay đổi nhóm có hiệu lực khi đăng nhập lại. Bỏ `OIDC_ENABLED` rồi khởi động lại để tắt đăng nhập mới.
+
 ## Credentials and storage
 
-Default OTP settings: six digits, five minutes, five attempts and a 30-second request cooldown per address. After OTP verification, the browser receives a host-only `__Host-openroom` cookie (`HttpOnly; Secure; SameSite=Strict; Path=/`). No session secret is returned in JSON, read by browser scripts or sent in a join event. The server keeps OTP challenges and SHA-256 session digests only in memory. Restarting invalidates both. Logout does not depend on the JSON store being writable. The fixed lifetime is **12 hours** by default (`SESSION_TTL_HOURS`, set before issuing sessions). Signing in replaces this browser’s previous session across Home and Admin.
+Default OTP settings: six digits, five minutes, five attempts and a 30-second request cooldown per address. After OTP verification, the browser receives a host-only `__Host-openroom` cookie (`HttpOnly; Secure; SameSite=Strict; Path=/`). No session secret is returned in JSON, read by browser scripts or sent in a join event. The server keeps OTP challenges and SHA-256 session digests only in memory. Restarting invalidates both. Logout does not depend on the JSON store being writable. The fixed OTP session lifetime is **12 hours** by default (`SESSION_TTL_HOURS`, set before issuing sessions). Signing in replaces this browser’s previous session across Home and Admin.
 
 In `/home` or `/admin`, select the sign-out icon and choose **Sign out of this browser** or **Sign out of all devices**. The latter revokes every login for your email, including this one, not other accounts. Expiry and revocation disconnect affected hosts even during a break, release media and stop recording. Save recordings before signing out. Sign in again by OTP and reopen your room. Guests still use an invite and display name, without login.
 
@@ -37,7 +65,7 @@ Protect the browser profile and the server data directory. The standalone local 
 
 ## Tiếng Việt: phiên đăng nhập
 
-Sau khi xác thực OTP, quản trị viên và chủ phòng dùng chung một phiên trong trình duyệt. Cookie `__Host-openroom` có các thuộc tính `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`. Phiên hết hạn sau **12 giờ** kể từ khi đăng nhập theo mặc định (`SESSION_TTL_HOURS`). Máy chủ chỉ giữ OTP và mã băm của phiên trong bộ nhớ. Khi khởi động lại, mọi phiên và OTP đều hết hiệu lực. Đăng nhập lại thay thế phiên trước trong trình duyệt này. Khách vẫn vào bằng mã mời và tên hiển thị, không cần OTP.
+Sau khi xác thực OTP, quản trị viên và chủ phòng dùng chung một phiên trong trình duyệt. Cookie `__Host-openroom` có các thuộc tính `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`. Phiên OTP hết hạn sau **12 giờ** kể từ khi đăng nhập theo mặc định (`SESSION_TTL_HOURS`). Máy chủ chỉ giữ OTP và mã băm của phiên trong bộ nhớ. Khi khởi động lại, mọi phiên và OTP đều hết hiệu lực. Đăng nhập lại thay thế phiên trước trong trình duyệt này. Khách vẫn vào bằng mã mời và tên hiển thị, không cần OTP.
 
 Trên `/home` hoặc `/admin`, chọn biểu tượng đăng xuất rồi chọn **Đăng xuất khỏi trình duyệt này** hoặc **Đăng xuất khỏi mọi thiết bị**. Lựa chọn thứ hai thu hồi tất cả phiên của cùng địa chỉ email, kể cả phiên hiện tại. Khi phiên hết hạn hoặc bị thu hồi, chủ phòng bị ngắt kết nối ngay cả trong giờ nghỉ và việc ghi hình dừng lại. Hãy lưu bản ghi trước khi đăng xuất. Đăng nhập lại bằng OTP để trở về phòng.
 
@@ -51,6 +79,8 @@ Khi nâng cấp, sao lưu dữ liệu, cập nhật cả máy chủ và giao di�
 | `POST /api/admin/setup` | — (once) | First-run admin setup |
 | `POST /api/auth/request-otp` | — | Email a 6-digit code (domain-checked) |
 | `POST /api/auth/verify-otp` | — | Set session cookie |
+| `GET /api/auth/oidc/start` | Optional | Begin browser-bound organization sign-in |
+| `GET /api/auth/oidc/callback` | Flow cookie + state | Validate provider response and set session cookie |
 | `GET /api/auth/me` | Cookie | Who am I |
 | `POST /api/auth/logout` | Cookie | Revoke this session |
 | `POST /api/auth/logout-all` | Cookie | Revoke all sessions for the current email |
