@@ -50,7 +50,8 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
   return timingSafeEqual(key, Buffer.from(expected, 'hex'));
 }
 
-// Bound memory and failed attempts globally for the single owner, independent of proxy headers.
+// One expensive derivation at a time, independent of proxy headers. Successful
+// sign-ins do not deplete the shared failure budget or forgive earlier failures.
 let busy = false;
 let attempts: number[] = [];
 export async function passwordWork<T>(task: () => Promise<T>): Promise<T | undefined> {
@@ -59,5 +60,9 @@ export async function passwordWork<T>(task: () => Promise<T>): Promise<T | undef
   if (busy || attempts.length >= 8) return;
   attempts.push(now);
   busy = true;
-  try { return await task(); } finally { busy = false; }
+  try {
+    const result = await task();
+    if (result) attempts.pop(); // Only this call can hold the slot.
+    return result;
+  } finally { busy = false; }
 }

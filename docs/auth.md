@@ -6,7 +6,7 @@ Use the [five-minute guide](install.md) on one trusted machine. Set up immediate
 
 On a new server, `/` leads to `/admin`. A name, email and unique password (15–128 characters) create the administrator account and start a session. Use a password manager and an address you control. Mail is optional; skip step 2 or open [mail settings](deployment.md#optional-email-after-sign-in). Only an authenticated administrator may configure a provider, send a test or turn off mail. Don't disable access to your only login method.
 
-Choose host domains **after** setup. Leave the list empty to allow only the administrator to host. `example.org` includes its subdomains. `*` admits every domain. The admin address is allowed independently of that list. Guests don't need a mailbox. Never expose the local development demo or enable debug OTP on a shared instance.
+Choose host domains **after** setup. If no individual accounts exist, leave the list empty for administrator-only hosting. [Department accounts](departments.md) can sign in with their own password independently of domain access. Managed-only mode restricts hosting to explicitly enabled accounts and the administrator. `example.org` includes its subdomains. `*` admits every domain. The admin address is allowed independently of that list. Guests don't need a mailbox. Never expose the local development demo or enable debug OTP on a shared instance.
 
 ## Roles
 
@@ -14,6 +14,7 @@ Choose host domains **after** setup. Leave the list empty to allow only the admi
 | --- | --- | --- |
 | Administrator | Email and password; OTP or OIDC if configured | Manage configuration, rooms, history and recordings. Can host any room. |
 | Host | Allowed email and OTP or configured OIDC | Create rooms and host their own rooms. Can grant or revoke publishing and take breaks. |
+| Department account | Single-use activation, then email and password | Host personal rooms. Never grants system administration. |
 | Guest | Invite and display name | Listen, watch, chat and request the floor. Publishing needs a grant. |
 
 A host may approve an existing hand or grant permission from the list. Approval never opens a microphone or camera. The guest chooses which device to start. Revocation closes guest producers. A new guest connection requires a new grant. A room invite is not proof of identity; share it as a private access link.
@@ -36,7 +37,7 @@ OIDC_ADMIN_GROUP=room-admins
 OIDC_HOST_GROUP=room-hosts
 ```
 
-3. Use **Sign in with your organization** on the Host tab or `/admin`. Only the configured admin email **and** exact admin group grant admin access. Other users require both an allowed domain and exact host group. Groups are case-sensitive and must be distinct. A host group never grants the admin address access. Failed login returns to the Host tab; check provider settings and system time, or use OTP.
+3. Use **Sign in with your organization** on the Host tab or `/admin`. Only the configured admin email **and** exact admin group grant admin access. Other users must satisfy the host access policy and the exact host group. Groups are case-sensitive and must be distinct. A host group never grants the admin address access. Failed login returns to the Host tab; check provider settings and system time, or use OTP.
 
 The start endpoint `/api/auth/oidc/start` binds a five-minute, single-use transaction to the browser. The callback exchanges only the authorization code server-side and redirects to `/admin` or `/home`. Disable query logging at every upstream proxy and rate-limit these routes. Serve UI, API and WebSocket on the same HTTPS origin; preserve Origin and Fetch Metadata headers. Password, OTP and OIDC share the `__Host-openroom` cookie, session store and logout controls. Organization sessions last at most one hour (or `SESSION_TTL_HOURS` if shorter); a server restart invalidates all sessions. Signing out of all devices revokes all logins for this email and disconnects their host sockets, not the provider session. Group changes apply at next login. Unset `OIDC_ENABLED` and restart to disable new organization logins. No store migration.
 

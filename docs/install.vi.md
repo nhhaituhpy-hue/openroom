@@ -31,6 +31,8 @@ Nhập tên khách và xin vào phòng. Ở cửa sổ chủ phòng, kiểm tra 
 
 Để thử **Ngưng nhận thêm người vào**, bật nút trong **Mọi người** rồi mở liên kết và thử tham gia từ cửa sổ riêng tư mới. Kiểm tra chủ phòng không nhận thông báo xin vào rồi tắt nút này.
 
+[Tài khoản và bộ phận](departments.vi.md) — Cấp tài khoản cá nhân cho người tổ chức mà không chia sẻ mật khẩu quản trị. Không bắt buộc cấu hình email. Giao diện quản lý sẽ được bổ sung sau.
+
 [Bảo vệ phòng](protection.vi.md) — Giới hạn lượt truy cập giúp giảm yêu cầu vào phòng dồn dập. Chế độ tự động dùng ALTCHA tự host. Có thể chọn Cloudflare Turnstile. Xem thống kê và cấu hình bảo vệ trong trang quản trị, hoặc yêu cầu xác minh mọi khách mới trong Mọi người.
 
 Nhấn `Ctrl+C` trong cửa sổ lệnh để dừng. Chạy lại `docker compose up` trong cùng thư mục rồi đăng nhập tại `/admin` bằng email và mật khẩu. Giữ nguyên và bảo vệ thư mục `./data` chứa tài khoản quản trị và các phòng.

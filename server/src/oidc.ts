@@ -1,7 +1,7 @@
 import type http from 'node:http';
 import * as oauth from 'oauth4webapi';
 import { store } from './store.js';
-import { isEmailAllowed, issueSession, revokeSession } from './auth.js';
+import { loginGeneration, isEmailAllowed, issueSession, revokeSession } from './auth.js';
 import { config } from './config.js';
 import { readCookie, sessionCookie, sessionCookieHeader } from './browserSession.js';
 
@@ -26,7 +26,7 @@ type Settings = NonNullable<ReturnType<typeof oidcSettings>>;
 const callback = '/api/auth/oidc/callback';
 const binding = '__Host-openroom-flow';
 const pending = new Map<string, {
-  previous?: string; browser: string; verifier: string; nonce: string; expires: number; server: oauth.AuthorizationServer;
+  generation: number; previous?: string; browser: string; verifier: string; nonce: string; expires: number; server: oauth.AuthorizationServer;
 }>();
 
 function redirect(res: http.ServerResponse, location: string, cookie?: string | string[]): true {
@@ -37,6 +37,7 @@ function redirect(res: http.ServerResponse, location: string, cookie?: string | 
 }
 
 async function start(cfg: Settings, req: http.IncomingMessage, res: http.ServerResponse) {
+  const generation = loginGeneration();
   for (const [key, flow] of pending) if (flow.expires <= Date.now()) pending.delete(key);
   if (pending.size >= 1024) throw new Error('busy');
   const issuer = new URL(cfg.issuer);
@@ -59,7 +60,7 @@ async function start(cfg: Settings, req: http.IncomingMessage, res: http.ServerR
     code_challenge: await oauth.calculatePKCECodeChallenge(verifier) };
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   if (pending.size >= 1024) throw new Error('busy');
-  pending.set(state, { previous: sessionCookie(req), browser, verifier, nonce, server, expires: Date.now() + 300_000 });
+  pending.set(state, { generation, previous: sessionCookie(req), browser, verifier, nonce, server, expires: Date.now() + 300_000 });
   return redirect(res, url.href, `${binding}=${browser}; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=300`);
 }
 
@@ -68,7 +69,7 @@ async function finish(cfg: Settings, req: http.IncomingMessage, res: http.Server
   const flow = pending.get(state);
   if (!flow || readCookie(req, binding) !== flow.browser) throw new Error('unbound state');
   pending.delete(state); // consume before any asynchronous work
-  if (flow.expires <= Date.now() || flow.server.issuer !== cfg.issuer || params.getAll('state').length !== 1 ||
+  if (flow.generation !== loginGeneration() || flow.expires <= Date.now() || flow.server.issuer !== cfg.issuer || params.getAll('state').length !== 1 ||
       params.getAll('code').length !== 1 || params.has('error') || params.has('access_token') || params.has('id_token'))
     throw new Error('invalid response');
   const client: oauth.Client = { client_id: cfg.clientId, id_token_signed_response_alg: 'RS256', [oauth.clockTolerance]: 0 };
@@ -86,6 +87,7 @@ async function finish(cfg: Settings, req: http.IncomingMessage, res: http.Server
       claims.iat > Date.now() / 1000 || claims.email_verified !== true || typeof claims.email !== 'string' ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claims.email) || !Array.isArray(claims.groups) ||
       !claims.groups.every(v => typeof v === 'string')) throw new Error('invalid identity');
+  if (flow.generation !== loginGeneration() || flow.expires <= Date.now()) throw new Error('expired flow');
   const email = claims.email.toLowerCase();
   const admin = email === store.data.admin.email;
   if (admin ? !claims.groups.includes(cfg.adminGroup) : !isEmailAllowed(email) || !claims.groups.includes(cfg.hostGroup))

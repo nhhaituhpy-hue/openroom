@@ -49,6 +49,8 @@ Mở các đường dẫn dưới đây **trên máy chủ OpenRoom của bạn*
 
 Trong **Mọi người**, bật **Ngưng nhận thêm người vào** để hủy yêu cầu đang chờ và tắt thông báo xin vào mà không ngắt người đang họp. Tắt nút này để nhận khách trở lại. Cả khách vào thẳng lẫn khách mất kết nối đều phải chờ mở lại. Chủ phòng vẫn vào được. Trạng thái này được giữ kể cả khi khởi động lại máy chủ hoặc đổi mã mời, cho đến khi chủ phòng tắt. Khách cần thử lại với mã còn hiệu lực, theo quy định phòng chờ như trước. Yêu cầu phát biểu và chia sẻ màn hình vẫn hoạt động. Nếu lộ liên kết, hãy đổi liên kết trước khi mở lại.
 
+[Tài khoản và bộ phận](departments.vi.md) — Cấp tài khoản cá nhân cho người tổ chức mà không chia sẻ mật khẩu quản trị. Không bắt buộc cấu hình email. Giao diện quản lý sẽ được bổ sung sau.
+
 [Bảo vệ phòng](protection.vi.md) — Giới hạn lượt truy cập giúp giảm yêu cầu vào phòng dồn dập. Chế độ tự động dùng ALTCHA tự host. Có thể chọn Cloudflare Turnstile. Xem thống kê và cấu hình bảo vệ trong trang quản trị, hoặc yêu cầu xác minh mọi khách mới trong Mọi người.
 
 | Việc cần làm | Cách thực hiện |
@@ -110,7 +112,7 @@ Chỉ quản trị viên xem được **Quản trị → Bản ghi**. Tìm theo 
 
 - Đăng nhập `/admin` bằng email và mật khẩu quản trị. Khi [nâng cấp](auth.md#nang-cap) tài khoản chưa có mật khẩu, dùng OTP hoặc OIDC hiện có rồi thêm mật khẩu. Không thiết lập lại. Thử đăng nhập riêng trước khi tắt gửi thư. Lưu xong công việc rồi đăng xuất khỏi trình duyệt này hoặc mọi thiết bị.
 - **Gửi email → Thiết lập email:** chọn SMTP có TLS hoặc Resend, nhập địa chỉ gửi đã xác minh và thông tin xác thực rồi **Gửi thử và lưu**. Thư thử chỉ gửi đến quản trị viên. Dịch vụ chấp nhận chưa chắc thư đã tới; kiểm tra hộp thư đến và thư rác. Có thể gửi thử lại, đổi dịch vụ hoặc tắt gửi email. Khi tắt, mã đăng nhập và thư mời không được gửi nữa, mật khẩu vẫn dùng được.
-- Để trống danh sách tên miền nếu chỉ quản trị viên được tạo phòng. `example.org` bao gồm tên miền con; `*` cho phép mọi tên miền. Chủ phòng khác vào `/?tab=host`, dùng mã email hoặc đăng nhập qua tổ chức nếu đã cấu hình (OIDC còn kiểm tra nhóm). Khách không cần đăng nhập. [Phân quyền và đăng nhập](auth.md)
+- Nếu chưa cấp tài khoản riêng, để trống danh sách tên miền để chỉ quản trị viên được tạo phòng. `example.org` bao gồm tên miền con; `*` cho phép mọi tên miền. Chủ phòng khác vào `/?tab=host`, dùng mã email hoặc đăng nhập qua tổ chức nếu đã cấu hình (OIDC còn kiểm tra nhóm). Khách không cần đăng nhập. [Phân quyền và đăng nhập](auth.md)
 
 <a id="privacy"></a>
 ## Xem báo cáo và đặt thời hạn lưu
