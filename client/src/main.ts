@@ -16,6 +16,8 @@ import './session.css';
 import './guest-controls.css';
 import { ScreenShare } from './screen-share';
 import './gallery.css';
+import { StageMotion } from './stage-motion';
+import './stage-motion.css';
 import './record-guard.css';
 import './attention.css';
 import { RecordingGuardView } from './record-guard-view';
@@ -149,6 +151,7 @@ class App {
   private galleryIndex: number | null = null;
   private galleryBudget = 6;
   private galleryRequest: string[] | null = null;
+  private readonly motion = new StageMotion();
   private models: TileModel[] = [];
   private readonly tiles = new Map<string, HTMLElement>();
   private moreTile: HTMLButtonElement | null = null;
@@ -860,13 +863,14 @@ class App {
   }
   private routerCaps: any;
 
-  private reconnect(): void {
+  private reconnect(connectionLost = false): void {
     if (!this.ticket || this.retry) return;
     this.joining=false;
     this.socket.removeAllListeners(); this.socket.close();
     this.releaseMedia();
     this.recordGuard.leave();
     this.rest.offline();
+    if (connectionLost) this.motion.loss($(this.rest.paused ? '#break-view' : '#video-grid'), this.retryCount);
     toast(t('break.retry'),{key:'conn',tone:'warn',sticky:true});
     const wait = Math.min(30000,1000 * 2 ** Math.min(5,this.retryCount++)) + Math.random()*900;
     this.retry=window.setTimeout(()=>{
@@ -1042,7 +1046,7 @@ class App {
         this.showJoinError(t('err.unreachable'));
         return;
       }
-      this.reconnect();
+      this.reconnect(true);
     });
     this.socket.on('recording:state', (active: boolean) => {
       $('#recording-notice').hidden = !active;
@@ -1053,6 +1057,7 @@ class App {
     this.socket.on('meeting:state', (clock:Clock) => {
       const wasPaused = this.rest.paused;
       this.rest.update(clock,this.selfRole==='host');
+      this.motion.breakChange($('#video-grid'), $('#break-view'), wasPaused, this.rest.paused);
       if (clock.pause) {
         this.releaseMedia(); dismissToast('hand');
         this.togglePanel(null);
@@ -1241,7 +1246,7 @@ class App {
         }
 
         transport.on('connectionstatechange',state=>{
-          if (state==='failed' && epoch===this.epoch) this.reconnect();
+          if (state==='failed' && epoch===this.epoch) this.reconnect(true);
         });
         resolve(transport);
       });
@@ -1671,6 +1676,8 @@ class App {
     sessionStorage.removeItem('openroom:guest');
     this.socket?.removeAllListeners(); this.socket?.close();
     this.releaseMedia(); this.rest.update(undefined,false);
+    this.motion.drop($('#video-grid'));
+    this.motion.drop($('#break-view'));
     this.recordGuard.leave();
     this.protectedMedia?.close();
     this.protectedMedia = undefined;
@@ -2034,6 +2041,7 @@ class App {
   }
 
   private dropTile(el: HTMLElement): void {
+    this.motion.drop(el);
     const video = el.querySelector('video');
     if (video) video.srcObject = null;
     el.remove();
@@ -2119,6 +2127,7 @@ class App {
       const el = this.tiles.get(m.key)!;
       const r = placed.get(m.key);
       el.hidden = !r;
+      this.motion.camera(el, m.kind, !!this.peers.get(m.peerId)?.hasVideo, m.track);
       const pinned = !gallery && this.pinnedKey === m.key;
       el.classList.toggle('main', m.key === mainKey);
       el.classList.toggle('pinned', pinned);

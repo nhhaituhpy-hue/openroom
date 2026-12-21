@@ -16,7 +16,7 @@ Off by default. After the administrator confirms consent, the server extracts au
 
 ## In the classroom
 
-Watch the **People** button for guests waiting to join and requests to speak or share a screen. A short visual cue draws attention to a new request. Approval never turns on a guest’s devices.
+Watch the **People** button for guests waiting to join and requests to speak or share a screen. A short visual cue draws attention to a new request. Approval never turns on a guest’s devices. A brief TV-style transition marks camera changes. Enable reduced motion on your device to skip these effects.
 
 Use the same link after lunch or the next morning while it remains valid. A break stops the meeting clock, recording and media connections. Everyone sees the return time in their own time zone. Only a host can resume, and devices stay off until each person turns them on.
 

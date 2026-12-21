@@ -56,6 +56,8 @@ Mở các đường dẫn dưới đây **trên máy chủ OpenRoom của bạn*
 | Theo dõi bài học | Chuyển giữa lưới và **Tiêu điểm** hoặc ghim một ô. Chủ phòng chọn **Tất cả** để xem khách đã vào theo trang (mặc định tối đa sáu người mỗi trang). Ai chưa bật camera sẽ có ô tên. Chế độ này không bật thiết bị hay xem màn hình máy của khách. |
 | Trò chuyện hoặc mời khách ra | Tin nhắn không được lưu làm lịch sử; người vào sau không thấy tin trước đó. Trong **Mọi người**, kiểm tra tên rồi xác nhận **Mời rời phòng**. Đây không phải lệnh cấm: khách vẫn có thể xin vào lại nếu lời mời còn hiệu lực. |
 
+Một vệt sáng mảnh mở ra khi bật camera và thu lại khi tắt. Viền quanh ô hình giúp nhận ra người đang nói. Nếu mất kết nối, hãy xem thông báo trạng thái để biết khi nào đã vào lại phòng. Hiệu ứng chỉ hiển thị trên thiết bị của người xem, không cần cài thêm.
+
 <a id="breaks"></a>
 ## Nghỉ trưa hoặc nghỉ qua đêm
 
