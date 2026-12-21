@@ -29,7 +29,8 @@ server/src/
 ├── signaling/
 │   └── signalingServer.ts   # socket.io protocol
 └── sfu/
-    ├── SfuManager.ts        # worker pool + room registry (round-robin)
+    ├── SfuManager.ts        # worker pool + room registry (round-robin or least-load)
+    ├── workerSelection.ts   # CPU sampling and worker selection helpers
     ├── Room.ts              # one mediasoup Router + forwarding logic
     └── Peer.ts              # one participant's transports/producers/consumers
 ```
@@ -41,7 +42,7 @@ server/src/
 ### Worker pool & rooms
 
 - `SfuManager` creates one mediasoup **worker** per CPU core (configurable via `MEDIA_WORKERS`).
-- Each **room** lives on exactly one worker (assigned round-robin) and owns one **Router**. All participants in that room therefore exercise a single worker — size that worker's host accordingly (see [scaling-500.md](scaling-500.md)).
+- Each **room** lives on exactly one worker (assigned by `WORKER_SCHEDULER`, default `round-robin`; `least-load` picks the worker with the lowest recent CPU within a 5-point band and then the smallest current workload score) and owns one **Router**. Rooms are never moved while active. All participants in that room therefore exercise a single worker — size that worker's host accordingly (see [scaling-500.md](scaling-500.md)).
 - An empty in-memory router closes after a 30-second grace period. The stored room remains until deletion. [Guest links](invites.md) can expire, be revoked or be replaced independently; waiting guests are not SFU peers.
 
 ### Forwarding strategy
@@ -54,7 +55,7 @@ OpenRoom instead does **selective forwarding**:
 2. An `audioLevelObserver` (interval 400 ms, threshold `AUDIO_LEVEL_THRESHOLD`) measures each mic's volume; a short **hold** (`SPEAKER_HOLD_MS`) prevents speaker flapping.
 3. `getSpeakers()` returns participants sorted by loudness (above threshold, or within the hold window).
 4. On every recompute (throttled to 150 ms), each peer gets consumers for:
-   - **audio** of up to `ACTIVE_SPEAKER_AUDIO_COUNT` speakers (default 3). For selection only, a previously forwarded microphone gets a 3 dB preference while its last observation is less than 800 ms old. A fresh producer does not inherit the previous microphone’s preference. This does not change playback volume or the camera ranking,
+   - **audio** of up to `ACTIVE_SPEAKER_AUDIO_COUNT` speakers (default 3) with `AUDIO_POLICY=fixed`. With `AUDIO_POLICY=adaptive`, rooms of up to 10 admitted peers forward every eligible mic; larger rooms forward 6, 4 or 3 mics at 20, 50 and 100 peers. An eligible host mic is always selected first (speaking hosts, then join order); guests use the normal active-speaker ranking. A previously forwarded microphone gets a 3 dB preference while its last observation is less than 800 ms old. A fresh producer does not inherit the previous microphone’s preference. This does not change playback volume or the camera ranking,
    - **video** of the sticky camera stage (default 6; see below),
    - **screen** of every sharer.
    - The peer's *own* audio/video is never consumed (they see a local video preview).

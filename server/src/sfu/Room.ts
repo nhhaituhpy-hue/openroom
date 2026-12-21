@@ -3,6 +3,7 @@ import * as mediasoup from 'mediasoup';
 import { config, mediaCodecs } from '../config.js';
 import { logger } from '../logger.js';
 import { Peer } from './Peer.js';
+import { AUDIO_EXPAND_STABLE_MS, adaptiveAudioLimit, audioLimitRank } from './audioPolicy.js';
 import type { ChatMessage } from '../types.js';
 
 /**
@@ -46,8 +47,17 @@ export class Room extends EventEmitter {
   // run speaker selection or touch any other viewer on a gallery request.
   private selection?: { audio: Peer[]; video: Peer[]; screens: Peer[]; bench: Peer | null };
 
-  // A page can change while transport.consume() is still in flight.
-  private readonly hostTargets = new WeakMap<Peer, Map<string, mediasoup.types.Producer>>();
+  // A page or adaptive audio change can happen while transport.consume() is
+  // still in flight. Every peer has a current desired set so a late result
+  // cannot resurrect a closed or revoked stream.
+  private readonly desiredTargets = new WeakMap<Peer, Map<string, mediasoup.types.Producer>>();
+
+  // Adaptive audio budget and the delayed expansion timer. null means all
+  // eligible microphones are forwarded (rooms up to ten admitted peers).
+  private audioLimit: number | null = null;
+  private pendingAudioLimit: number | null | undefined = undefined;
+  private audioTierSince = 0;
+  private audioTierTimer?: NodeJS.Timeout;
 
   private closed = false;
   private idleTimer?: NodeJS.Timeout;
@@ -98,6 +108,8 @@ export class Room extends EventEmitter {
     // The signaling layer announces the join as a single `peerJoined`; the full
     // roster is only rebroadcast when someone's state changes.
     this.emit('peer:joined', peer);
+    // A listener changes the adaptive room size even before it has a transport.
+    this.scheduleRecompute();
   }
 
   getPeer(peerId: string): Peer | undefined {
@@ -356,6 +368,60 @@ export class Room extends EventEmitter {
     }, 150);
   }
 
+  private clearAudioTierTimer(): void {
+    if (this.audioTierTimer) clearTimeout(this.audioTierTimer);
+    this.audioTierTimer = undefined;
+  }
+
+  private scheduleAudioTierTimer(): void {
+    if (this.audioTierTimer || this.closed) return;
+    const remaining = Math.max(0, AUDIO_EXPAND_STABLE_MS - (Date.now() - this.audioTierSince));
+    this.audioTierTimer = setTimeout(() => {
+      this.audioTierTimer = undefined;
+      this.scheduleRecompute();
+    }, remaining);
+    this.audioTierTimer.unref?.();
+  }
+
+  private updateAudioLimit(now = Date.now()): void {
+    if (config.audioPolicy !== 'adaptive' || config.forwardPolicy === 'all') {
+      this.audioLimit = null;
+      this.pendingAudioLimit = undefined;
+      this.clearAudioTierTimer();
+      return;
+    }
+    const target = adaptiveAudioLimit(this.peers.size);
+    if (target === this.audioLimit) {
+      this.pendingAudioLimit = undefined;
+      this.clearAudioTierTimer();
+      return;
+    }
+    if (audioLimitRank(target) < audioLimitRank(this.audioLimit)) {
+      // Shrinking or moving from unlimited to capped is immediate.
+      this.audioLimit = target;
+      this.pendingAudioLimit = undefined;
+      this.clearAudioTierTimer();
+      return;
+    }
+    // Growing waits for three stable seconds in the new tier.
+    if (this.pendingAudioLimit !== target) {
+      this.pendingAudioLimit = target;
+      this.audioTierSince = now;
+    }
+    if (now - this.audioTierSince >= AUDIO_EXPAND_STABLE_MS) {
+      this.audioLimit = target;
+      this.pendingAudioLimit = undefined;
+      this.clearAudioTierTimer();
+      return;
+    }
+    this.scheduleAudioTierTimer();
+  }
+
+  private eligibleAudio(peer: Peer): boolean {
+    const mic = peer.audioProducer;
+    return !peer.closed && peer.canSpeak && !!mic && !mic.closed && !mic.paused;
+  }
+
   // Retain an active microphone through near ties. Key by producer so a new
   // microphone cannot inherit priority after a revoke, break or reconnect.
   private selectAudio(speakers: Peer[]): Peer[] {
@@ -366,15 +432,53 @@ export class Room extends EventEmitter {
       const retained = recent && mic && this.forwardedMics.has(mic.id);
       return peer.lastAudioLevel + (retained ? 3 : 0);
     };
-    // Keep raw volume order for the camera stage and speaker indicators.
-    const selected = speakers.slice().sort((a, b) => score(b) - score(a))
-      .slice(0, config.activeSpeakerAudioCount);
+    if (config.audioPolicy === 'fixed') {
+      // Keep raw volume order for the camera stage and speaker indicators.
+      const selected = speakers.slice().sort((a, b) => score(b) - score(a))
+        .slice(0, config.activeSpeakerAudioCount);
+      this.forwardedMics = new Set(selected.map((peer) => peer.audioProducer!.id));
+      return selected;
+    }
+
+    const limit = this.audioLimit;
+    const eligible = [...this.peers.values()].filter((peer) => this.eligibleAudio(peer));
+    if (limit === null) {
+      // Small room: forward every valid microphone, regardless of loudness.
+      const speakerOrder = new Map(speakers.map((peer, index) => [peer.id, index]));
+      const selected = eligible.slice().sort((a, b) =>
+        Number(b.role === 'host') - Number(a.role === 'host') ||
+        (speakerOrder.get(a.id) ?? Infinity) - (speakerOrder.get(b.id) ?? Infinity) ||
+        a.joinedAt - b.joinedAt);
+      this.forwardedMics = new Set(selected.map((peer) => peer.audioProducer!.id));
+      return selected;
+    }
+
+    const speakerOrder = new Map(speakers.map((peer, index) => [peer.id, index]));
+    const hosts = eligible.filter((peer) => peer.role === 'host').sort((a, b) => {
+      const ai = speakerOrder.get(a.id);
+      const bi = speakerOrder.get(b.id);
+      const aSpeaking = ai !== undefined;
+      const bSpeaking = bi !== undefined;
+      if (aSpeaking !== bSpeaking) return aSpeaking ? -1 : 1;
+      if (aSpeaking && bSpeaking && ai !== bi) return ai - bi;
+      return a.joinedAt - b.joinedAt;
+    });
+    const selected = hosts.slice(0, limit);
+    if (selected.length < limit) {
+      const chosen = new Set(selected.map((peer) => peer.id));
+      const guests = speakers
+        .filter((peer) => peer.role !== 'host' && !chosen.has(peer.id) && this.eligibleAudio(peer))
+        .slice()
+        .sort((a, b) => score(b) - score(a));
+      selected.push(...guests.slice(0, limit - selected.length));
+    }
     this.forwardedMics = new Set(selected.map((peer) => peer.audioProducer!.id));
     return selected;
   }
 
   private recompute(): void {
     if (this.closed || !this.router) return;
+    this.updateAudioLimit();
 
     const speakers = this.getSpeakers();
     logger.debug(`[room:${this.id}] speakers:`, speakers.map((p) => p.id));
@@ -476,7 +580,7 @@ export class Room extends EventEmitter {
       if (p && !p.closed) desired.set(p.id, p);
     }
 
-    if (peer.role === 'host') this.hostTargets.set(peer, desired);
+    this.desiredTargets.set(peer, desired);
 
     // Close consumers that are no longer desired.
     for (const [consumerId, consumer] of [...peer.consumers]) {
@@ -498,14 +602,14 @@ export class Room extends EventEmitter {
       if (existing) continue;
       try {
         if (receiver.closed) return;
-        if (peer.role === 'host' && !this.hostTargets.get(peer)?.has(producerId)) continue;
+        if (!this.desiredTargets.get(peer)?.has(producerId)) continue;
         const consumer = await receiver.consume({
           producerId,
           rtpCapabilities: peer.rtpCapabilities,
           paused: false,
         });
-        if (receiver !== peer.recvTransport || receiver.closed || producer.closed ||
-            (peer.role === 'host' && !this.hostTargets.get(peer)?.has(producerId)) ||
+        if (receiver !== peer.recvTransport || receiver.closed || peer.closed || producer.closed ||
+            !this.desiredTargets.get(peer)?.has(producerId) ||
             [...peer.consumers.values()].some(c => c.producerId === producerId)) {
           consumer.close();
           continue;
@@ -588,6 +692,7 @@ export class Room extends EventEmitter {
     clearTimeout(this.idleTimer);
     if (this.recomputeTimer) clearTimeout(this.recomputeTimer);
     if (this.recheckTimer) clearTimeout(this.recheckTimer);
+    this.clearAudioTierTimer();
     for (const peer of this.peers.values()) peer.close();
     this.peers.clear();
     try {
