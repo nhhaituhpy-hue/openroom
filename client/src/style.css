@@ -1981,6 +1981,53 @@ dialog h2 {
   scrollbar-color: var(--line-strong) transparent;
 }
 
+#people-panel { overflow-y: auto; overscroll-behavior: contain; }
+#people-panel .people-list { min-height: 100px; }
+#entry-control {
+  flex: none;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+#pause-entry {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#pause-entry:hover { border-color: var(--accent); }
+#pause-entry[aria-pressed='true'] { color: var(--accent-ink); background: var(--accent-soft); }
+#pause-entry[aria-disabled='true'] { cursor: progress; }
+.entry-toggle {
+  flex: 0 0 34px;
+  margin-left: auto;
+  border-radius: var(--r-pill);
+  background: var(--ink-3);
+  padding: 3px;
+}
+.entry-toggle::before {
+  display: block;
+  content: '';
+  border-radius: 50%;
+  width: 14px;
+  height: 14px;
+  background: var(--surface);
+}
+#pause-entry[aria-pressed='true'] .entry-toggle { background: var(--accent); }
+#pause-entry[aria-pressed='true'] .entry-toggle::before { margin-left: auto; }
+#entry-help { margin: 6px 4px 0; line-height: 1.45; font-size: 12px; color: var(--ink-2); }
+#people-panel #waiting-list { flex: none; min-height: 96px; }
+
 #waiting-list {
   padding: 14px;
   max-height: 40%;

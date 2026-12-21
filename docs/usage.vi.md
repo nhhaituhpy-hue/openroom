@@ -47,6 +47,8 @@ Mở các đường dẫn dưới đây **trên máy chủ OpenRoom của bạn*
 
 **Đang chờ duyệt?** Ba chấm báo yêu cầu đang chờ, không phải đếm ngược. Bạn có thể hủy. Chủ phòng thấy biểu tượng chuông và số người chờ. Mở **Mọi người** để duyệt kể cả khi đã đóng thông báo. Quyền phát biểu và chia sẻ màn hình được duyệt riêng, không tự bật thiết bị. Khi bật chế độ giảm chuyển động trên thiết bị, bạn vẫn thấy thông báo và các nút thao tác.
 
+Trong **Mọi người**, bật **Ngưng nhận thêm người vào** để hủy yêu cầu đang chờ và tắt thông báo xin vào mà không ngắt người đang họp. Tắt nút này để nhận khách trở lại. Cả khách vào thẳng lẫn khách mất kết nối đều phải chờ mở lại. Chủ phòng vẫn vào được. Trạng thái này được giữ kể cả khi khởi động lại máy chủ hoặc đổi mã mời, cho đến khi chủ phòng tắt. Khách cần thử lại với mã còn hiệu lực, theo quy định phòng chờ như trước. Yêu cầu phát biểu và chia sẻ màn hình vẫn hoạt động. Nếu lộ liên kết, hãy đổi liên kết trước khi mở lại.
+
 | Việc cần làm | Cách thực hiện |
 | --- | --- |
 | Duyệt khách | Chủ phòng mở **Mọi người → Phòng chờ** rồi chọn **Cho vào** hoặc **Từ chối**. Tên hiển thị không chứng minh danh tính. Khách được vào chỉ có quyền nghe, xem và trò chuyện. |

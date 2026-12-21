@@ -18,6 +18,8 @@ Tính năng mặc định tắt. Khi quản trị viên xác nhận đã có s�
 
 Nút **Mọi người** báo khi có khách chờ vào phòng, xin phát biểu hoặc xin chia sẻ màn hình. Hiệu ứng ngắn giúp chủ phòng nhận ra yêu cầu mới. Khách tự bật thiết bị sau khi được duyệt. Camera bật và tắt với hiệu ứng TV cổ. Muốn bỏ qua hiệu ứng, hãy bật chế độ giảm chuyển động trên thiết bị.
 
+Trong **Mọi người**, bật **Ngưng nhận thêm người vào** để hủy yêu cầu đang chờ và tắt thông báo xin vào mà không ngắt người đang họp. Tắt nút này để nhận khách trở lại.
+
 Khi nghỉ trưa hoặc học tiếp vào hôm sau, cả lớp dùng lại liên kết cũ nếu còn hiệu lực. Thao tác **Tạm nghỉ** dừng đồng hồ, ghi hình và kết nối âm thanh, hình ảnh. Giờ hẹn hiển thị theo múi giờ của từng người. Chỉ chủ phòng mới có thể tiếp tục buổi học. Mic và camera không tự bật lại.
 
 ![OpenRoom khi tạm nghỉ: chỉ chủ phòng có thể tiếp tục, mic và camera vẫn tắt](assets/break.png)

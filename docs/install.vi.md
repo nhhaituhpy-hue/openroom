@@ -29,6 +29,8 @@ Trong `/admin`, giữ phòng chờ đang bật rồi chọn **Tạo phòng**. H�
 
 Nhập tên khách và xin vào phòng. Ở cửa sổ chủ phòng, kiểm tra số người chờ rồi mở **Mọi người** để duyệt. Bật camera của chủ phòng và kiểm tra xem khách có thấy hình không. Nếu bật chế độ giảm chuyển động, hãy kiểm tra hình trực tiếp thay vì chờ hiệu ứng TV. Ban đầu khách chỉ nghe và xem. Khách giơ tay, chủ phòng duyệt phát biểu rồi khách tự bật mic. Nên dùng tai nghe để tránh tiếng vọng. [Điều khiển cuộc họp](usage.vi.md#classroom)
 
+Để thử **Ngưng nhận thêm người vào**, bật nút trong **Mọi người** rồi mở liên kết và thử tham gia từ cửa sổ riêng tư mới. Kiểm tra chủ phòng không nhận thông báo xin vào rồi tắt nút này.
+
 Nhấn `Ctrl+C` trong cửa sổ lệnh để dừng. Chạy lại `docker compose up` trong cùng thư mục rồi đăng nhập tại `/admin` bằng email và mật khẩu. Giữ nguyên và bảo vệ thư mục `./data` chứa tài khoản quản trị và các phòng.
 
 ## Sau buổi họp đầu tiên

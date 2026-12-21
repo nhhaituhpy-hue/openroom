@@ -216,6 +216,39 @@ try {
   assert.equal((await request(denied, 'createTransport', { direction: 'send' })).error, 'not-joined');
   console.log('PASS waiting guest isolation, admission, rejection and scope');
 
+  // Stop admission without revoking the invite or affecting admitted peers.
+  const setEntry = (socket, paused, revision) => request(socket, 'entry:set', { paused, revision });
+  assert.deepEqual(joined.entry, { paused: false, revision: 0 });
+  assert.equal((await setEntry(visitor, true, 0)).error, 'forbidden');
+  assert.equal((await setEntry(teacher, 'true', 0)).error, 'invalid-entry');
+  teacher.emit('entry:set', { paused: true, revision: 0 }); // No acknowledgement callback.
+  assert.deepEqual(await setEntry(teacher, false, 0), { ok: true, entry: joined.entry });
+  const waitingGuest = client();
+  const queuedAgain = eventOnce(teacher, 'waiting:add');
+  assert.equal((await guest(waitingGuest, locked.inviteCode)).waiting, true);
+  const [prior] = await queuedAgain;
+  const dismissed = eventOnce(waitingGuest, 'admission');
+  const otherHost = client(owner);
+  assert.deepEqual((await host(otherHost, locked.roomId)).entry, joined.entry);
+  const sync = eventOnce(otherHost, 'entry:state');
+  assert.equal((await setEntry(teacher, true, 0)).ok, true);
+  assert.deepEqual((await sync)[0], { paused: true, revision: 1 });
+  assert.equal((await dismissed)[0].error, 'entry-paused');
+  assert.equal((await request(teacher, 'waiting:decide', { id: prior.id, admit: true })).error, 'not-waiting');
+  let arrivals = 0;
+  const arrived = () => arrivals++;
+  teacher.on('waiting:add', arrived);
+  assert.equal((await guest(client(), locked.inviteCode)).error, 'entry-paused');
+  assert.equal((await setEntry(otherHost, false, 0)).error, 'stale-entry');
+  const pausedSnapshot = await host(client(owner), locked.roomId);
+  assert.deepEqual(pausedSnapshot.entry, { paused: true, revision: 1 });
+  assert.deepEqual(pausedSnapshot.waiting, []);
+  assert.ok(pausedSnapshot.peers.some(p => p.id === admitted.selfId));
+  assert.equal((await setEntry(otherHost, false, 1)).ok, true);
+  assert.equal(arrivals, 0);
+  teacher.off('waiting:add', arrived);
+  console.log('PASS host-only entry pause, waiting cancellation, synchronized hosts, stale decision');
+
   const cancelled = client();
   const adding = eventOnce(teacher, 'waiting:add');
   await guest(cancelled, locked.inviteCode);
@@ -264,6 +297,22 @@ try {
 
   await stop();
   await start();
+  const directRoom = await api('rooms', { waitingRoom: false });
+  const directHost = client(owner);
+  assert.equal((await host(directHost, directRoom.roomId)).ok, true);
+  assert.equal((await setEntry(directHost, true, 0)).ok, true);
+  assert.equal((await guest(client(), directRoom.inviteCode)).error, 'entry-paused');
+  const newLink = await manage(directRoom, 'rotate', { waitingRoom: false });
+  assert.equal((await guest(client(), directRoom.inviteCode)).error, 'invalid-invite');
+  await stop();
+  await start();
+  assert.equal((await guest(client(), newLink.inviteCode)).error, 'entry-paused');
+  const returningHost = client(owner);
+  assert.deepEqual((await host(returningHost, directRoom.roomId)).entry, { paused: true, revision: 1 });
+  assert.equal((await setEntry(returningHost, false, 1)).ok, true);
+  assert.equal((await guest(client(), newLink.inviteCode)).ok, true);
+  console.log('PASS direct entry pause, persistence across rotation/restart and reopening');
+
   const malformed = client();
   for (let i = 0; i < 10; i++) assert.equal((await request(malformed, 'join', { role: 'host', displayName: 'Test' })).error, 'unauthorized');
   assert.equal((await request(malformed, 'join', { role: 'host', displayName: 'Test' })).error, 'rate-limited');
