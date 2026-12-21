@@ -301,3 +301,23 @@ test('changing language updates the approval in place without replaying it', asy
   toggle.onclick();
   expire();
 });
+
+test('entry pause clears admission prompts only, rejects late arrivals and ignores older states', () => {
+  const { app, get, add, events } = setup();
+  add('waiting');
+  assert.equal(get('#waiting-badge').hidden, false);
+  assert.equal(typeof events['entry:state'], 'function');
+  events['entry:state']({ paused: true, revision: 1 });
+  assert.equal(get('#waiting-badge').hidden, true);
+  assert.equal(get('#waiting-requests').children.length, 0);
+  assert.equal(get('#toasts').children.length, 0);
+  assert.equal(get('#pause-entry')['aria-pressed'], 'true');
+  events['entry:state']({ paused: false, revision: 0 });
+  add('stale');
+  assert.equal(app.requests.size, 0);
+  assert.equal(get('#toasts').children.length, 0);
+  events['entry:state']({ paused: false, revision: 2 });
+  assert.equal(get('#pause-entry')['aria-pressed'], 'false');
+  add('new');
+  assert.deepEqual([...app.requests.keys()], ['new']);
+});

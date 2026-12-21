@@ -40,9 +40,9 @@ export class WaitingRoom {
     return { result, cancel: () => this.entries.get(id)?.finish('cancelled') };
   }
 
-  invalidate(roomId: string): void {
+  invalidate(roomId: string, reason: 'invalid-invite' | 'entry-paused' = 'invalid-invite'): void {
     for (const entry of this.entries.values()) {
-      if (entry.roomId === roomId) entry.finish('invalid-invite');
+      if (entry.roomId === roomId) entry.finish(reason);
     }
   }
 

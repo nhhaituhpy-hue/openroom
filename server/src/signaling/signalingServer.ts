@@ -7,7 +7,7 @@ import { Room } from '../sfu/Room.js';
 import { Peer } from '../sfu/Peer.js';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
-import { store } from '../store.js';
+import { store, type RoomRecord } from '../store.js';
 import { allowInvite } from '../joinLimit.js';
 import { WaitingRoom } from './WaitingRoom.js';
 import { activeInvite, inviteEvents } from '../invites.js';
@@ -17,6 +17,8 @@ import { logMeetingEvent, touchMeetingPeak, memberStatus, pause, resume, stop } 
 import type { ChatMessage, PeerRole } from '../types.js';
 
 const ROOM_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+
+const entryState = (room: RoomRecord) => room.entry ?? { paused: false, revision: 0 };
 
 type Ack = ((resp: unknown) => void) | undefined;
 
@@ -44,11 +46,12 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     next(allowed ? undefined : new Error('forbidden'));
   });
 
-  const lobby = new WaitingRoom((roomId, event, data) => {
+  function notifyHosts(roomId: string, event: string, data: unknown): void {
     for (const p of sfu.getRoom(roomId)?.listPeers() ?? []) {
       if (p.role === 'host') io.to(p.id).emit(event, data);
     }
-  });
+  }
+  const lobby = new WaitingRoom(notifyHosts);
   inviteEvents.on('changed', (roomId: string) => {
     lobby.invalidate(roomId);
     for (const p of sfu.getRoom(roomId)?.listPeers() ?? []) {
@@ -142,6 +145,30 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     let joining = false;
     let cancelWaiting: (() => void) | undefined;
     let generation = 0;
+    socket.on('entry:set', (data: unknown, ack: Ack) => {
+      if (typeof ack !== 'function') return;
+      if (!roomId || peer?.role !== 'host' || !session?.active() ||
+          sfu.getRoom(roomId)?.getPeer(socket.id) !== peer) return ackErr(ack, 'forbidden');
+      const record = store.data.rooms[store.data.meetings[roomId]?.inviteCode];
+      if (!record || record.roomId !== roomId) return ackErr(ack, 'room-not-found');
+      if (!data || typeof data !== 'object' || !('paused' in data) || typeof data.paused !== 'boolean' ||
+          !('revision' in data) || !Number.isSafeInteger(data.revision)) return ackErr(ack, 'invalid-entry');
+      const current = entryState(record);
+      if (data.revision !== current.revision) return ack?.({ error: 'stale-entry', entry: current });
+      if (data.paused === current.paused) return ack?.({ ok: true, entry: current });
+      const previous = record.entry;
+      record.entry = { paused: data.paused, revision: current.revision + 1 };
+      try { store.save(); }
+      catch {
+        if (previous) record.entry = previous;
+        else delete record.entry;
+        return ackErr(ack, 'storage');
+      }
+      // Silence all hosts before removing pending rows. Existing peers and their media stay intact.
+      notifyHosts(roomId, 'entry:state', record.entry);
+      if (record.entry.paused) lobby.invalidate(roomId, 'entry-paused');
+      ack?.({ ok: true, entry: record.entry });
+    });
     socket.on('waiting:decide', (data: any, ack: Ack) => {
       if (!roomId || peer?.role !== 'host' || !session?.active() ||
           sfu.getRoom(roomId)?.getPeer(socket.id) !== peer) return ackErr(ack, 'forbidden');
@@ -169,6 +196,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         let email = '';
         let inviteCode = '';
 
+        let entryRevision = 0;
         if (role === 'host') {
           if (!session?.active()) return deny('unauthorized');
           const rawRoomId = String(data?.roomId ?? '').trim();
@@ -191,6 +219,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           if (data?.e2ee !== rec.e2ee) return ackErr(ack, 'e2ee-required');
           e2ee = rec.e2ee;
           targetRoomId = rec.roomId;
+          if (rec.entry?.paused) return ackErr(ack, 'entry-paused');
+          entryRevision = entryState(rec).revision;
           if (rec.waitingRoom) {
             const pending = lobby.enqueue(rec.roomId, displayName, inviteCode);
             if (!pending) return ackErr(ack, 'room-full');
@@ -217,6 +247,11 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         if (role === 'guest' && activeInvite(inviteCode)?.roomId !== targetRoomId) {
           return ackErr(ack, 'invalid-invite');
         }
+        // Closing and reopening during an asynchronous join must not admit an old request.
+        if (role === 'guest') {
+          const entry = store.data.rooms[inviteCode]?.entry;
+          if (entry?.paused || (entry?.revision ?? 0) !== entryRevision) return ackErr(ack, 'entry-paused');
+        }
         const liveSession = role === 'host' ? session : null;
         if (role === 'host' && !liveSession?.active()) return ackErr(ack, 'unauthorized');
         if (room.peerCount >= config.maxPeersPerRoom) return ackErr(ack, 'room-full');
@@ -239,6 +274,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           selfId: peer.id,
           roomName: store.data.meetings[targetRoomId!].roomName,
           ...(liveSession ? {
+            entry: entryState(store.data.rooms[store.data.meetings[targetRoomId!].inviteCode]),
             waiting: lobby.list(targetRoomId!),
             sessionRemainingMs: Math.max(0, liveSession.expiresAt - Date.now()),
           } : {}),

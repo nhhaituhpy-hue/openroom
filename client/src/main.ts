@@ -86,6 +86,8 @@ class App {
   private cancelWait?: () => void;
   private inviteTimer?: number;
   private inviteRevision = 0;
+  private entry?: { paused: boolean; revision: number };
+  private entryBusy = false;
   private requests = new Map<string, string>();
   private protectedMedia?: ProtectedMedia;
   private retry?: number;
@@ -322,6 +324,8 @@ class App {
       if (this.galleryIndex !== null) this.renderStage();
       else this.layoutStage();
     }).observe(grid);
+
+    $('#pause-entry').addEventListener('click', () => void this.toggleEntry());
 
     // Roster: search, paging and host actions, all delegated.
     const search = $<HTMLInputElement>('#people-search');
@@ -674,6 +678,13 @@ class App {
         this.leave();
         if (ack?.error === 'cancelled') { this.showJoinError(''); $('#guest-join').focus(); return; }
         if (payload.role==='host') this.showTab('host');
+        if (ack?.error === 'entry-paused') {
+          this.showJoinError(t('err.entry-paused'));
+          const message = $('#join-error');
+          message.dataset.i18n = 'err.entry-paused';
+          message.scrollIntoView({ block: 'nearest' });
+          return;
+        }
         this.showJoinError(this.humanizeError(ack?.error ?? 'unexpected'));
         return;
       }
@@ -699,13 +710,15 @@ class App {
       const label=$<HTMLElement>('#room-label');
       label.textContent = label.title = this.roomName;
       const host = this.selfRole==='host';
+      this.entry = host ? ack.entry : undefined;
+      this.entryBusy = false;
       if (host) this.recordGuard.join(ack.sessionRemainingMs, joinSentAt);
       $('#invite-bar').classList.add('hidden');
       this.requests.clear();
       if (host) {
         history.replaceState(null, '', '/?room=' + encodeURIComponent(this.hostRoomId));
         void this.refreshInvite();
-        for (const req of ack.waiting ?? []) this.requests.set(req.id, req.displayName);
+        if (!this.entry?.paused) for (const req of ack.waiting ?? []) this.requests.set(req.id, req.displayName);
       } else {
         history.replaceState(null,'','/?invite='+encodeURIComponent(this.inviteCode));
         sessionStorage.setItem('openroom:guest',this.inviteCode);
@@ -736,7 +749,58 @@ class App {
     if (active) $('#waiting-cancel').focus();
   }
 
+  private applyEntry(next: { paused: boolean; revision: number }): void {
+    if (this.selfRole !== 'host' || (this.entry && next.revision < this.entry.revision)) return;
+    this.entry = next;
+    if (next.paused) {
+      this.requests.clear();
+      const bell = $('#waiting-badge');
+      for (const el of [bell, bell.querySelector('.cue-symbol')]) {
+        for (const animation of el?.getAnimations?.() ?? []) animation.cancel();
+      }
+    }
+    this.renderWaiting();
+  }
+
+  private async toggleEntry(): Promise<void> {
+    const socket = this.socket, state = this.entry;
+    if (!state || this.selfRole !== 'host' || !socket?.connected || this.entryBusy) return;
+    this.entryBusy = true;
+    this.renderEntry();
+    try {
+      const reply = await socket.timeout(5000).emitWithAck('entry:set', {
+        paused: !state.paused, revision: state.revision,
+      });
+      if (socket !== this.socket || !socket.connected) return;
+      if (reply?.entry) this.applyEntry(reply.entry);
+      if (!reply?.ok && reply?.error !== 'stale-entry') throw Error();
+    } catch {
+      if (socket === this.socket && socket.connected && state === this.entry) {
+        toast(t('entry.unknown'), { tone: 'warn' });
+      }
+    } finally {
+      if (socket === this.socket) {
+        this.entryBusy = false;
+        this.renderEntry();
+      }
+    }
+  }
+
+  private renderEntry(): void {
+    const panel = $('#entry-control');
+    const state = this.entry;
+    panel.hidden = this.selfRole !== 'host' || !state || !this.socket?.connected;
+    if (panel.hidden || !state) return;
+    const button = $('#pause-entry');
+    button.setAttribute('aria-pressed', String(state.paused));
+    button.setAttribute('aria-disabled', String(this.entryBusy));
+    const help = $('#entry-help');
+    const text = t(this.entryBusy ? 'entry.saving' : state.paused ? 'entry.closed' : 'entry.open');
+    if (help.textContent !== text) help.textContent = text;
+  }
+
   private renderWaiting(arrival = false): void {
+    this.renderEntry();
     const list = $('#waiting-requests');
     // The server appends single-use IDs in arrival order. Never detach a
     // surviving row: its focus and pending decision belong to that ID.
@@ -1001,14 +1065,14 @@ class App {
 
     if (this.selfRole === 'host') {
       this.socket.on('invite:changed', () => void this.refreshInvite());
+      this.socket.on('entry:state', state => this.applyEntry(state));
       this.socket.on('waiting:add', ({ id, displayName }) => {
-        if (this.requests.has(id)) return;
+        if (this.entry?.paused || this.requests.has(id)) return;
         this.requests.set(id, displayName);
         this.renderWaiting(true);
       });
       this.socket.on('waiting:remove', ({ id }) => {
-        this.requests.delete(id);
-        this.renderWaiting();
+        if (this.requests.delete(id)) this.renderWaiting();
       });
     }
 
@@ -1667,6 +1731,8 @@ class App {
 
   private leave(): void {
     closeInviteQR();
+    this.entry = undefined;
+    this.entryBusy = false;
     this.cancelWait?.();
     this.requests.clear();
     this.renderWaiting();

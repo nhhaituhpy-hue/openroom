@@ -47,6 +47,8 @@ Use the addresses below **on your own OpenRoom server**, not on the project webs
 
 **Waiting for approval?** The dots indicate a pending request, not a countdown. You can cancel. The host sees a bell and a count. Open **People** to review the queue even if the notification is gone. Approve speaking and screen sharing separately; neither starts capture. The controls and text still work with reduced motion enabled in your device settings.
 
+In **People**, turn on **Stop admitting guests** to clear the queue and silence join requests without interrupting anyone already connected. Turn it off to accept guests again. This also blocks direct entry and guests trying to reconnect. Hosts can still rejoin. The setting stays in effect across restarts and invite changes until a host turns it off. Guests must retry with a valid invite; the original waiting policy still applies. Speaking and screen requests are unaffected. If a link has leaked, replace it before reopening.
+
 | Task | What to do |
 | --- | --- |
 | Admit a guest | Host: **People → Waiting room → Admit** or **Reject**. A display name is not verified identity. Admission enables listening, viewing and chat, not publishing. |

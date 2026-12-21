@@ -30,6 +30,7 @@ export interface RoomRecord {
   inviteCode: string;
   inviteExpiresAt?: number; // absent on legacy rooms
   inviteRevoked?: boolean;
+  entry?: { paused: boolean; revision: number }; // Independent of invitation and waiting-room policy.
   waitingRoom?: boolean;
   hostEmail: string;
   name: string;

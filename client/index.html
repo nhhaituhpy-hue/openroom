@@ -265,6 +265,14 @@
 
       <aside id="people-panel" class="side-panel hidden">
         <div class="panel-header"><span data-i18n="panel.people"></span><button class="ghost icon-only" data-close-panel data-icon="x" data-i18n-title="panel.close"></button></div>
+        <div id="entry-control" hidden>
+          <button type="button" id="pause-entry" aria-pressed="false" aria-describedby="entry-help">
+            <span class="ico" data-icon="lock" aria-hidden="true"></span>
+            <span data-i18n="entry.pause"></span>
+            <span class="entry-toggle" aria-hidden="true"></span>
+          </button>
+          <p id="entry-help" role="status"></p>
+        </div>
         <section id="waiting-list" class="hidden" aria-labelledby="waiting-header">
           <strong id="waiting-header" data-i18n="waiting.title"></strong>
           <div id="waiting-requests"></div>
