@@ -31,6 +31,8 @@ Enter a guest name and request entry. In the host window, look for the waiting c
 
 To test **Stop admitting guests**, turn it on under **People** and try the link in a new private window. Confirm that no notification appears, then turn it off.
 
+[Guest protection](protection.md) — Rate limits help keep guest entry available during bursts.
+
 Press `Ctrl+C` in the terminal to stop. Run `docker compose up` again in the same directory and sign in at `/admin` with your email and password. Keep `./data` private and intact; it holds the administrator account and rooms.
 
 ## After your first call
