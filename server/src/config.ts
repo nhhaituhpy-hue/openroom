@@ -20,6 +20,7 @@ function oneOf<T extends string>(value: string | undefined, allowed: readonly T[
 
 export type ForwardPolicy = 'active-speakers' | 'all';
 export type WorkerScheduler = 'round-robin' | 'least-load';
+export type AudioPolicy = 'fixed' | 'adaptive';
 
 export const config = {
   // --- Signaling / HTTP ------------------------------------------------
@@ -48,6 +49,7 @@ export const config = {
   forwardPolicy: (process.env.FORWARD_POLICY || 'active-speakers') as ForwardPolicy,
   activeSpeakerVideoCount: num(process.env.ACTIVE_SPEAKER_VIDEO_COUNT, 6),
   activeSpeakerAudioCount: num(process.env.ACTIVE_SPEAKER_AUDIO_COUNT, 3),
+  audioPolicy: oneOf<AudioPolicy>(process.env.AUDIO_POLICY, ['fixed', 'adaptive'], 'fixed', 'AUDIO_POLICY'),
   audioLevelThreshold: num(process.env.AUDIO_LEVEL_THRESHOLD, -50), // dBvo
   speakerHoldMs: num(process.env.SPEAKER_HOLD_MS, 1500),
 

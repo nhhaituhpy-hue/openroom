@@ -16,7 +16,7 @@ These assumptions are deliberately explicit. A thumbnail can consume much less; 
 
 ## Worker, ports and storage
 
-One room uses one mediasoup worker. Extra workers can distribute separate rooms, not partition a single meeting. `WORKER_SCHEDULER=least-load` uses fresh per-worker CPU samples and current producer/consumer counts to choose a worker for a new room; it does not migrate existing rooms. Measure per-core load, total resident memory, network saturation, packet loss and device CPU at the same time. A busy guest machine can make a healthy server look slow.
+One room uses one mediasoup worker. Extra workers can distribute separate rooms, not partition a single meeting. `WORKER_SCHEDULER=least-load` uses fresh per-worker CPU samples and current producer/consumer counts to choose a worker for a new room; it does not migrate existing rooms. With `AUDIO_POLICY=adaptive`, rooms of up to 10 admitted peers forward every eligible mic, then 6 / 4 / 3 at 20 / 50 / 100 peers, with an eligible host first. This increases audio consumers per viewer in small rooms; measure per-core load, total resident memory, network saturation, packet loss and device CPU at the same time. A busy guest machine can make a healthy server look slow.
 
 A guest needs a receive transport, and a publisher can also need a send transport. Allow at least two port numbers per potential participant plus headroom across rooms, with both UDP and TCP permitted. Keep the published range manageable and check for collisions.
 
