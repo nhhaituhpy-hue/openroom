@@ -14,7 +14,7 @@ Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => 'en'
 const { roomRequest, currentInvite } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 
 test('instant creation sends only a trimmed name and admission policy; the server sets expiry', () => {
-  assert.deepEqual(roomRequest('', true), { name: 'Instant meeting', waitingRoom: true });
+  assert.deepEqual(roomRequest('', true), { name: 'Instant room', waitingRoom: true });
   assert.deepEqual(roomRequest('  Lớp 10A  ', false), { name: 'Lớp 10A', waitingRoom: false });
   assert.equal(roomRequest('  ', true), null);
   assert.equal(roomRequest('x\ty', true), null);

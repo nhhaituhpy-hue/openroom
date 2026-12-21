@@ -118,6 +118,25 @@ test('do not overwrite a changed sender or a newly locked vault after a slow tes
   }
 });
 
+test('bilingual invitations describe a room without assigning a purpose to it', async t => {
+  const send = t.mock.method(globalThis, 'fetch', async () => Response.json({ id: 'accepted' }));
+  const { saveMailSettings } = await import('../dist/mailVault.js');
+  const name = 'Lớp 10A · Team review';
+  const url = 'https://room.example.test/?invite=TEST2345';
+  try {
+    saveMailSettings(draft);
+    assert.ok((await auth.sendInviteEmail(['guest@example.test'], name, 'TEST2345', url)).ok);
+    const { subject, html } = JSON.parse(send.mock.calls.at(-1).arguments[1].body);
+    assert.ok(subject.includes(name) && html.includes(name));
+    assert.ok(html.includes(`href="${url}"`) && html.includes('TEST2345'));
+    assert.match(html, /mời bạn vào phòng|mời vào phòng/i);
+    assert.match(html, /join a room/i);
+    assert.doesNotMatch(html.replaceAll(name, ''), /lớp học|giáo viên|\b(class|teacher|student)\b/iu);
+  } finally {
+    fs.rmSync(vault, { force: true });
+  }
+});
+
 test('save verifies first, stores only ciphertext, edits without echoing credentials and rolls back', async t => {
   const send = t.mock.method(globalThis, 'fetch', async () => Response.json({ id: 'accepted' }));
   assert.equal((await call('PUT', draft)).status, 200);

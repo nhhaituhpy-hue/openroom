@@ -6,7 +6,7 @@ import { dayKey, endOf, inMonth, monthDays, onDay, parseDay, shiftDay, shiftMont
   type CalendarRoom, type Session } from './agenda-model';
 
 const labels = {
-  calendar: ['Class and meeting calendar', 'Lịch học và họp'], schedule: ['Public schedule', 'Lịch công khai'],
+  calendar: ['Room calendar', 'Lịch phòng'], schedule: ['Public schedule', 'Lịch công khai'],
   local: ['Local time', 'Giờ địa phương'], today: ['Today', 'Hôm nay'],
   selected: ['Selected', 'Đã chọn'], day: ['Day', 'Ngày'], month: ['Month', 'Tháng'], back: ['Back to month', 'Trở về tháng'],
   prevMonth: ['Previous month', 'Tháng trước'], nextMonth: ['Next month', 'Tháng sau'],

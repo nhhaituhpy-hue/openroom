@@ -1,9 +1,9 @@
 export const roomStrings = {
   en: {
-    title: 'New meeting room',
+    title: 'New room',
     hint: 'Create a room to get a guest link and QR code. Both expire in 7 days.',
     name: 'Room name (optional)',
-    example: 'Example: Class 10A',
+    example: 'Example: Group discussion',
     invalid: 'Use up to 120 characters, or clear the field for a default name.',
     wait: 'Waiting room: admit each guest yourself',
     create: 'Create room',
@@ -20,10 +20,10 @@ export const roomStrings = {
     noQR: 'Could not generate the QR code. Share the link instead.',
   },
   vi: {
-    title: 'Phòng họp mới',
+    title: 'Phòng mới',
     hint: 'Tạo phòng để nhận liên kết và mã QR mời khách. Cả hai hết hạn sau 7 ngày.',
     name: 'Tên phòng (không bắt buộc)',
-    example: 'Ví dụ: Lớp 10A',
+    example: 'Ví dụ: Thảo luận nhóm',
     invalid: 'Nhập tối đa 120 ký tự hoặc để trống để dùng tên mặc định.',
     wait: 'Phòng chờ: bạn duyệt từng khách vào phòng',
     create: 'Tạo phòng',

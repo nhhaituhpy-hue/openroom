@@ -1,6 +1,6 @@
 const en = {
   title: 'Outgoing email', off: 'Off', add: 'Set up email', replace: 'Change provider',
-  intro: 'Optional. Connect SMTP or Resend to send sign-in codes and meeting invitations.',
+  intro: 'Optional. Connect SMTP or Resend to send sign-in codes and room invitations.',
   server: 'Managed on the server. To replace these settings, enter new credentials.',
   provider: 'Provider', from: 'Verified sender', host: 'SMTP server', port: 'Port and encryption',
   user: 'SMTP username', password: 'SMTP password', apiKey: 'Resend API key',
@@ -31,7 +31,7 @@ const en = {
 export type MailMessage = keyof typeof en;
 const vi: Record<MailMessage, string> = {
   title: 'Gửi email', off: 'Đang tắt', add: 'Thiết lập email', replace: 'Đổi dịch vụ',
-  intro: 'Không bắt buộc. Kết nối SMTP hoặc Resend để gửi mã đăng nhập và thư mời họp.',
+  intro: 'Không bắt buộc. Kết nối SMTP hoặc Resend để gửi mã đăng nhập và thư mời vào phòng.',
   server: 'Máy chủ đang quản lý cấu hình này. Để thay thế, hãy nhập thông tin xác thực mới.',
   provider: 'Dịch vụ gửi thư', from: 'Địa chỉ gửi đã xác minh', host: 'Máy chủ SMTP', port: 'Cổng và mã hóa',
   user: 'Tên đăng nhập SMTP', password: 'Mật khẩu SMTP', apiKey: 'Khóa API Resend',

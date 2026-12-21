@@ -70,10 +70,10 @@ export async function sendInviteEmail(
     emails,
     `Mời tham gia / You're invited: ${roomName}`,
     `<h2 style="margin:0 0 12px">${roomName}</h2>` +
-      `<p>Bạn được mời tham gia một phòng họp / lớp học trực tuyến trên OpenRoom.</p>` +
-      `<p>You're invited to an online meeting / class on OpenRoom.</p>` +
+      `<p>Bạn được mời vào phòng trên OpenRoom.</p>` +
+      `<p>You're invited to join a room on OpenRoom.</p>` +
       `<p style="margin:24px 0"><a href="${inviteUrl}" style="background:#5b8cff;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">Tham gia ngay · Join now</a></p>` +
-      `<p style="color:#666">Link mời: <a href="${inviteUrl}">${inviteUrl}</a><br>Mã mời · Invite code: <b style="letter-spacing:2px">${inviteCode}</b></p>` +
+      `<p style="color:#666">Liên kết mời · Invite link: <a href="${inviteUrl}">${inviteUrl}</a><br>Mã mời · Invite code: <b style="letter-spacing:2px">${inviteCode}</b></p>` +
       `<p style="color:#888;font-size:13px">Nhập tên của bạn để vào phòng; muốn phát biểu hãy bấm “Xin phát biểu”.<br>` +
       `Join with your name; click “Raise hand” when you want to speak.</p>`,
   );

@@ -71,7 +71,11 @@ const raw = (secret, extra = {}) => fetch(endpoint, { method: 'POST', headers: {
 test('modern MCP: schedule, decode guest QR, reschedule, rotate and cancel; isolate scopes and browser APIs', async t => {
   const { secret, key } = await issue(scopes);
   const client = await connect(t, secret, { pin: '2026-07-28' });
-  assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(),
+  const { tools } = await client.listTools();
+  const create = tools.find(t => t.name === 'rooms_create');
+  assert.match(create.description, /create a room/i);
+  assert.doesNotMatch(create.inputSchema.properties.audience.description, /\bclass\b/i);
+  assert.deepEqual(tools.map(t => t.name).sort(),
     ['invites_get','invites_rotate','rooms_cancel','rooms_create','rooms_get','rooms_list','rooms_reschedule','rooms_status']);
   const scheduledAt = future(1);
   const data = { name: 'Vật lý 10', scheduledAt, durationMinutes: 45, waitingRoom: true, inviteExpiresAt: future(8) };

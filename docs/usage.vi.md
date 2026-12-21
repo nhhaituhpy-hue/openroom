@@ -23,7 +23,7 @@ Mở các đường dẫn dưới đây **trên máy chủ OpenRoom của bạn*
 ## Tạo, mở lại hoặc xóa phòng
 
 - **Quản trị viên:** tại `/admin`, đặt tên phòng, giữ phòng chờ đang bật rồi chọn **Tạo phòng**. Sao chép liên kết khách hoặc tải ảnh QR, sau đó chọn **Vào với vai trò chủ phòng**. Thử liên kết khách trong cửa sổ ẩn danh.
-- **Chủ phòng:** mở **Phòng học / họp** (`/home`). **Cuộc họp mới** tạo phòng tức thời không có phòng chờ. Nếu cần duyệt khách, chỉnh [Quyền tham gia](#invites) trước khi gửi lời mời hoặc chọn **Lên lịch** và yêu cầu duyệt. Tìm theo tên hoặc mã mời để mở lại phòng. Chỉ người tạo phòng hoặc quản trị viên mới được vào với vai trò chủ phòng.
+- **Chủ phòng:** mở **Danh sách phòng** (`/home`). Chọn **Tạo phòng** để mở ngay một phòng không có phòng chờ. Nếu cần duyệt khách, chỉnh [Quyền tham gia](#invites) trước khi gửi lời mời hoặc chọn **Lên lịch** và yêu cầu duyệt. Tìm theo tên hoặc mã mời để mở lại phòng. Chỉ người tạo phòng hoặc quản trị viên mới được vào với vai trò chủ phòng.
 - **Rời phòng** chỉ ngắt kết nối của bạn. Khi chủ phòng cuối cùng rời đi, đồng hồ dừng nhưng lời mời còn hạn vẫn dùng được. **Xóa** trên Trang chủ ngắt kết nối của mọi người và vô hiệu hóa lời mời. Không thể hoàn tác. Nếu chỉ muốn [tạm nghỉ](#breaks), đừng xóa phòng. Xóa phòng không xóa tệp ghi hình.
 
 <a id="schedule"></a>
