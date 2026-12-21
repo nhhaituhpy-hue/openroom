@@ -29,7 +29,8 @@ server/src/
 ├── signaling/
 │   └── signalingServer.ts   # socket.io protocol
 └── sfu/
-    ├── SfuManager.ts        # worker pool + room registry (round-robin)
+    ├── SfuManager.ts        # worker pool + room registry (round-robin or least-load)
+    ├── workerSelection.ts   # CPU sampling and worker selection helpers
     ├── Room.ts              # one mediasoup Router + forwarding logic
     └── Peer.ts              # one participant's transports/producers/consumers
 ```
@@ -41,7 +42,7 @@ server/src/
 ### Worker pool & rooms
 
 - `SfuManager` creates one mediasoup **worker** per CPU core (configurable via `MEDIA_WORKERS`).
-- Each **room** lives on exactly one worker (assigned round-robin) and owns one **Router**. All participants in that room therefore exercise a single worker — size that worker's host accordingly (see [scaling-500.md](scaling-500.md)).
+- Each **room** lives on exactly one worker (assigned by `WORKER_SCHEDULER`, default `round-robin`; `least-load` picks the worker with the lowest recent CPU within a 5-point band and then the smallest current workload score) and owns one **Router**. Rooms are never moved while active. All participants in that room therefore exercise a single worker — size that worker's host accordingly (see [scaling-500.md](scaling-500.md)).
 - An empty in-memory router closes after a 30-second grace period. The stored room remains until deletion. [Guest links](invites.md) can expire, be revoked or be replaced independently; waiting guests are not SFU peers.
 
 ### Forwarding strategy
