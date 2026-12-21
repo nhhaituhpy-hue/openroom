@@ -20,7 +20,7 @@ Nút **Mọi người** báo khi có khách chờ vào phòng, xin phát biểu 
 
 Trong **Mọi người**, bật **Ngưng nhận thêm người vào** để hủy yêu cầu đang chờ và tắt thông báo xin vào mà không ngắt người đang họp. Tắt nút này để nhận khách trở lại.
 
-[Tài khoản và bộ phận](docs/departments.vi.md) — Chủ phòng quản lý phòng mình tạo. Người phụ trách có thể điều phối phòng thông thường của bộ phận, không được quản trị hệ thống. Giao diện quản lý sẽ được bổ sung sau.
+[Tài khoản và bộ phận](docs/departments.vi.md) — Trong trang quản trị, tạo bộ phận và cấp tài khoản riêng cho từng chủ phòng. Người phụ trách có thể quản lý các phòng thông thường trong bộ phận. Không cần máy chủ email.
 
 [Bảo vệ phòng](docs/protection.vi.md) — Giới hạn lượt truy cập giúp giảm yêu cầu vào phòng dồn dập. Chế độ tự động dùng ALTCHA tự host. Có thể chọn Cloudflare Turnstile. Xem thống kê và cấu hình bảo vệ trong trang quản trị, hoặc yêu cầu xác minh mọi khách mới trong Mọi người.
 

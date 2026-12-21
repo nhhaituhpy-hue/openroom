@@ -3,6 +3,7 @@ import { copyCode } from './invite-copy';
 import { initDriveSettings } from './drive-settings';
 import { initAdminRoom } from './admin-room';
 import { initProtection } from './protection';
+import { initDepartments } from './departments';
 import { initApiKeys } from './api-keys';
 import { renderMailSettings } from './mail-settings';
 import { allowedDomain, mailbox, strongPassword } from './adminFields';
@@ -28,6 +29,7 @@ let lastSessions: any[] = [];
 let lastRecordings: any[] = [];
 let dashboardVersion = 0;
 let downloads: { recordingId: string; email: string; ts: number }[] = [];
+const departments = initDepartments($('#departments'), sessionExpired);
 const apiKeys = initApiKeys($('#api-keys'));
 const protection = initProtection($('#protection-settings'), api, sessionExpired);
 const storage = initStoragePolicy();
@@ -47,7 +49,7 @@ function showError(id: string, msg: string, isError = true): void {
 }
 
 function show(view: string): void {
-  if (view !== 'dash-view') { apiKeys.hide(); protection.clear(); drive.clear(); storage.clear(); ai.clear(); }
+  if (view !== 'dash-view') { departments.hide(); apiKeys.hide(); protection.clear(); drive.clear(); storage.clear(); ai.clear(); }
   for (const v of ['setup-view', 'login-view', 'dash-view']) {
     $<HTMLElement>(`#${v}`).classList.toggle('hidden', v !== view);
   }
@@ -170,6 +172,9 @@ async function passwordLogin(): Promise<void> {
     loginPassword.input.focus();
     return;
   }
+  const me = await api('/api/auth/me');
+  if (me.role === 'host') return location.replace('/home');
+  if (me.role !== 'admin') return showError('#login-error', t('admin.err.not.admin'));
   await loadDashboard();
 }
 
@@ -249,6 +254,7 @@ async function loadDashboard(): Promise<void> {
     if (cfg.error || !cfg.email) return show('login-view');
     $('#owner-enroll').classList.toggle('hidden', !!cfg.hasPassword);
     void renderMailSettings();
+    departments.show();
     apiKeys.show();
     void protection.show();
     ai.show();
@@ -286,7 +292,7 @@ function renderDashboard(): void {
 
   $<HTMLDivElement>('#dash-config').innerHTML = `
     <div class="config-row"><span class="k">${t('admin.cfg.email')}</span><span>${esc(cfg.email ?? '')}</span></div>
-    <div class="config-row"><span class="k">${t('admin.cfg.domains')}</span><span>${esc((cfg.allowedDomains ?? []).join(', ') || t('owner.only'))}</span></div>
+    <div class="config-row"><span class="k">${t('admin.cfg.domains')}</span><span>${esc((cfg.allowedDomains ?? []).join(', ') || t('owner.noDomains'))}</span></div>
     ${provider ? `<div class="config-row"><span class="k">${t('admin.cfg.from')}</span><span>${esc(cfg.fromEmail ?? '')}</span></div>` : ''}
     <div class="config-row"><span class="k">${t('admin.stat.email')}</span>${chip(!!provider, provider || t('admin.stat.email.off'))}</div>
     <div class="config-row"><span class="k">Google Drive</span>${cfg.driveMode === 'oauth' ? chip(true, t('admin.drive.on.oauth')) : cfg.driveMode === 'service-account' ? chip(true, t('admin.drive.on.sa')) : `<span class="idle-badge">${t(cfg.driveMode === 'locked' ? (cfg.driveSource === 'environment' ? 'drive.legacyLocked' : 'admin.drive.locked') : cfg.oauthReady ? 'drive.ready' : 'admin.drive.off')}</span>`}</div>
@@ -529,7 +535,10 @@ $<HTMLButtonElement>('#config-cancel').addEventListener('click', configCancel);
 bindLogout($('#dash-logout'), '/admin');
 window.addEventListener('pagehide', protection.clear);
 window.addEventListener('pageshow', event => {
-  if (event.persisted && !$('#dash-view').classList.contains('hidden')) void protection.show();
+  if (event.persisted && !$('#dash-view').classList.contains('hidden')) {
+    departments.show();
+    void protection.show();
+  }
 });
 
 // Re-render the dashboard when the language changes.

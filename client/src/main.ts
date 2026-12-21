@@ -1,4 +1,5 @@
 import { partDay } from './record-day';
+import { inviteCode } from './host-model';
 import { copyCode } from './invite-copy';
 import { renewTurn } from './turn';
 import { Device } from 'mediasoup-client';
@@ -8,6 +9,7 @@ import { showInviteQR, closeInviteQR } from './invite-qr-dialog';
 import { guestSession } from './guest-session';
 import { retryChallenge } from './captcha';
 import { solveCaptcha } from './captcha-view';
+import { memberSignIn } from './member-signin';
 import { api } from './api';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
@@ -114,6 +116,7 @@ class App {
   private selfHandRaised = false;
   private quickHand?: { id: string; at: number };
 
+  private signInDeferred = false;
   private hostEmail = '';
   private hostRoomId = '';
   private inviteCode = '';
@@ -205,8 +208,18 @@ class App {
     window.addEventListener('beforeunload',e=>{
       if (this.recRun || this.unsaved) {e.preventDefault();e.returnValue='';}
     });
+    this.openEntry();
+  }
+
+  private openEntry(): void {
     const params = new URLSearchParams(location.search);
-    const invite = params.get('invite')?.toUpperCase();
+    const invites = params.getAll('invite');
+    const invite = inviteCode(invites[0] ?? '');
+    if (invites.length && (invites.length > 1 || !invite || /#activate/i.test(location.hash))) {
+      history.replaceState(null, '', '/');
+      this.signInDeferred = true;
+      return this.invalidInvite();
+    }
     if (invite) $<HTMLInputElement>('#guest-code').value = invite;
     const name = localStorage.getItem('openroom:name');
     if (name) $<HTMLInputElement>('#guest-name').value = name;
@@ -217,11 +230,7 @@ class App {
       this.showJoinError(t('oidc.failed'));
       $('#join-error').dataset.i18n = 'oidc.failed';
     }
-    void api('/api/admin/status').then(status => {
-      if (status.configured === false) return location.replace('/admin');
-      if (status.otp === false) $('#host-step-email').classList.add('hidden');
-      if (status.oidc) $('#oidc-login').classList.remove('hidden');
-    }).catch(() => {});
+    this.loadSignInOptions();
     const roomId = params.get('room');
     if (roomId && !invite) {
       void this.openOwnedRoom(roomId);
@@ -253,6 +262,18 @@ class App {
       if (e.key === 'Enter') void this.guestJoin();
     });
 
+    const login = $<HTMLFormElement>('#host-step-email');
+    login.addEventListener('submit', e => {
+      e.preventDefault();
+      if ($('#member-password-fields').classList.contains('hidden')) {
+        if (!login.classList.contains('hidden')) $('#host-send-otp').click();
+        return;
+      }
+      void this.memberLogin();
+    });
+    for (const id of ['host-email', 'member-password']) {
+      $('#' + id).addEventListener('input', () => this.memberFeedback(id, ''));
+    }
     $<HTMLButtonElement>('#host-send-otp').addEventListener('click', () => void this.hostSendOtp());
     $<HTMLButtonElement>('#host-verify').addEventListener('click', () => void this.hostVerifyOtp());
     $<HTMLButtonElement>('#host-resend').addEventListener('click', () => void this.hostSendOtp());
@@ -421,7 +442,22 @@ class App {
     this.renderBadges();
   }
 
+  private loadSignInOptions(): void {
+    this.signInDeferred = false;
+    void api('/api/admin/status').then(status => {
+      if (status.configured === false) return location.replace('/admin');
+      if (status.accountLogin) {
+        $('#member-password-fields').classList.remove('hidden');
+        const otp = $('#host-send-otp');
+        otp.classList.replace('primary', 'ghost');
+        if (status.otp === false) otp.classList.add('hidden');
+      } else if (status.otp === false) $('#host-step-email').classList.add('hidden');
+      if (status.oidc) $('#oidc-login').classList.remove('hidden');
+    }).catch(() => {});
+  }
+
   private showTab(mode: 'guest' | 'host'): void {
+    if (mode === 'host' && this.signInDeferred) this.loadSignInOptions();
     $<HTMLButtonElement>('#tab-guest').classList.toggle('active', mode === 'guest');
     $<HTMLButtonElement>('#tab-host').classList.toggle('active', mode === 'host');
     $<HTMLElement>('#guest-form').classList.toggle('hidden', mode !== 'guest');
@@ -431,12 +467,48 @@ class App {
 
   // ---- host login --------------------------------------------------------
 
+  private memberFeedback(id: string, key: string): void {
+    const message = $('#' + id + '-error');
+    const field = $('#' + id);
+    field.setAttribute('aria-invalid', String(!!key));
+    message.hidden = !key;
+    message.textContent = key ? t(key) : '';
+    if (key) {
+      message.dataset.i18n = key;
+      field.focus();
+      message.scrollIntoView({ block: 'nearest' });
+    } else delete message.dataset.i18n;
+  }
+
+  private async memberLogin(): Promise<void> {
+    const button = $<HTMLButtonElement>('#member-login');
+    if (button.disabled) return;
+    const password = $<HTMLInputElement>('#member-password');
+    const otp = $<HTMLButtonElement>('#host-send-otp');
+    this.showJoinError('');
+    this.memberFeedback('host-email', '');
+    this.memberFeedback('member-password', '');
+    button.disabled = otp.disabled = true;
+    try {
+      const error = await memberSignIn($<HTMLInputElement>('#host-email').value, password.value, api);
+      if (error) return this.memberFeedback(error === 'invalid.email' ? 'host-email' : 'member-password', error);
+      password.value = '';
+      sessionStorage.removeItem('openroom:guest');
+      location.replace('/home');
+    } finally { button.disabled = otp.disabled = false; }
+  }
+
   private async hostSendOtp(): Promise<void> {
     const email = $<HTMLInputElement>('#host-email').value.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return this.showJoinError(t('invalid.email'));
     localStorage.setItem('openroom:email', email);
+    $<HTMLInputElement>('#member-password').value = '';
+    this.memberFeedback('member-password', '');
     this.hostEmail = email;
     this.showJoinError(t('sending.code'), false);
+    const login = $<HTMLButtonElement>('#member-login');
+    if (login.disabled) return;
+    login.disabled = true;
     try {
       const r = await api<{ ok?: boolean; error?: string; debugCode?: string }>('/api/auth/request-otp', {
         method: 'POST',
@@ -454,6 +526,7 @@ class App {
     } catch {
       this.showJoinError(t('err.unreachable'));
     }
+    finally { login.disabled = false; }
   }
 
   private async hostVerifyOtp(): Promise<void> {
@@ -565,11 +638,19 @@ class App {
     } catch { /* Never offer a stale link when refresh fails. */ }
   }
 
+  private invalidInvite(): void {
+    this.showJoinError(t('err.invalid-invite'));
+    $('#join-error').dataset.i18n = 'err.invalid-invite';
+    $('#guest-code').focus();
+  }
+
   private async guestJoin(): Promise<void> {
     if (this.joining || this.socket?.connected) return;
-    const code = $<HTMLInputElement>('#guest-code').value.trim().toUpperCase();
+    const raw = $<HTMLInputElement>('#guest-code').value.trim();
+    const code = inviteCode(raw);
     const name = $<HTMLInputElement>('#guest-name').value.trim();
-    if (!code) return this.showJoinError(t('enter.invite'));
+    if (!raw) return this.showJoinError(t('enter.invite'));
+    if (!code) return this.invalidInvite();
     if (!name) return this.showJoinError(t('enter.name'));
     localStorage.setItem('openroom:name', name);
     this.displayName = name;

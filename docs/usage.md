@@ -49,7 +49,7 @@ Use the addresses below **on your own OpenRoom server**, not on the project webs
 
 In **People**, turn on **Stop admitting guests** to clear the queue and silence join requests without interrupting anyone already connected. Turn it off to accept guests again. This also blocks direct entry and guests trying to reconnect. Hosts can still rejoin. The setting stays in effect across restarts and invite changes until a host turns it off. Guests must retry with a valid invite; the original waiting policy still applies. Speaking and screen requests are unaffected. If a link has leaked, replace it before reopening.
 
-[Accounts and departments](departments.md) — Hosts manage their own rooms. Department managers can run their team’s ordinary rooms without system administration rights. The management interface is not included yet.
+[Accounts and departments](departments.md) — Create departments in Admin and give hosts individual accounts. Managers can run ordinary rooms across their own department. No mail server is required.
 
 [Guest protection](protection.md) — Rate limits help keep guest entry available during bursts. Automatic verification uses local ALTCHA. Cloudflare Turnstile is optional. Review protection settings and totals in Admin, or verify every new guest from People.
 

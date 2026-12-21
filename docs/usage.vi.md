@@ -49,7 +49,7 @@ Mở các đường dẫn dưới đây **trên máy chủ OpenRoom của bạn*
 
 Trong **Mọi người**, bật **Ngưng nhận thêm người vào** để hủy yêu cầu đang chờ và tắt thông báo xin vào mà không ngắt người đang họp. Tắt nút này để nhận khách trở lại. Cả khách vào thẳng lẫn khách mất kết nối đều phải chờ mở lại. Chủ phòng vẫn vào được. Trạng thái này được giữ kể cả khi khởi động lại máy chủ hoặc đổi mã mời, cho đến khi chủ phòng tắt. Khách cần thử lại với mã còn hiệu lực, theo quy định phòng chờ như trước. Yêu cầu phát biểu và chia sẻ màn hình vẫn hoạt động. Nếu lộ liên kết, hãy đổi liên kết trước khi mở lại.
 
-[Tài khoản và bộ phận](departments.vi.md) — Chủ phòng quản lý phòng mình tạo. Người phụ trách có thể điều phối phòng thông thường của bộ phận, không được quản trị hệ thống. Giao diện quản lý sẽ được bổ sung sau.
+[Tài khoản và bộ phận](departments.vi.md) — Trong trang quản trị, tạo bộ phận và cấp tài khoản riêng cho từng chủ phòng. Người phụ trách có thể quản lý các phòng thông thường trong bộ phận. Không cần máy chủ email.
 
 [Bảo vệ phòng](protection.vi.md) — Giới hạn lượt truy cập giúp giảm yêu cầu vào phòng dồn dập. Chế độ tự động dùng ALTCHA tự host. Có thể chọn Cloudflare Turnstile. Xem thống kê và cấu hình bảo vệ trong trang quản trị, hoặc yêu cầu xác minh mọi khách mới trong Mọi người.
 

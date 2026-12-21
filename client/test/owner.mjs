@@ -28,3 +28,15 @@ test('first run warns who receives administrator access before submission in bot
   assert.ok(i18n.includes('Người hoàn tất bước này đầu tiên sẽ trở thành quản trị viên.'));
   assert.ok(i18n.includes('The first person to finish this step becomes the administrator.'));
 });
+
+test('empty domain settings explain who keeps access in the dashboard and editor in both languages', () => {
+  const admin = readFileSync(new URL('../src/admin.ts', import.meta.url), 'utf8');
+  const summary = admin.match(/cfg\.allowedDomains[^\n]+?\|\| t\('([^']+)'\)/)[1];
+  assert.ok(html.includes('data-i18n="owner.domains"'));
+  for (const key of [summary, 'owner.domains']) {
+    const lines = i18n.split('\n').filter(line => line.includes(`'${key}':`));
+    assert.equal(lines.length, 2);
+    assert.match(lines[0], /administrator and active department accounts/i);
+    assert.match(lines[1], /quản trị viên và (?:các )?tài khoản bộ phận đang hoạt động/i);
+  }
+});

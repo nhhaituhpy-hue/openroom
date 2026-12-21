@@ -31,7 +31,7 @@ Enter a guest name and request entry. In the host window, look for the waiting c
 
 To test **Stop admitting guests**, turn it on under **People** and try the link in a new private window. Confirm that no notification appears, then turn it off.
 
-[Accounts and departments](departments.md) — Hosts manage their own rooms. Department managers can run their team’s ordinary rooms without system administration rights. The management interface is not included yet.
+[Accounts and departments](departments.md) — Create departments in Admin and give hosts individual accounts. Managers can run ordinary rooms across their own department. No mail server is required.
 
 [Guest protection](protection.md) — Rate limits help keep guest entry available during bursts. Automatic verification uses local ALTCHA. Cloudflare Turnstile is optional. Review protection settings and totals in Admin, or verify every new guest from People.
 

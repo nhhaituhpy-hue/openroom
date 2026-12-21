@@ -25,7 +25,7 @@ const [bundle] = await build({
   }],
   build: { write: false, lib: { entry: 'src/main.ts', formats: ['es'] } },
 });
-globalThis.localStorage = { getItem: () => 'en', removeItem() {} };
+globalThis.localStorage = { getItem: () => 'en', removeItem() {}, setItem() {} };
 const { App } = await import(`data:text/javascript;base64,${Buffer.from(bundle.output[0].code).toString('base64')}`);
 
 function setup() {
@@ -53,7 +53,7 @@ function setup() {
   globalThis.solve = () => pending.promise;
   const app = Object.assign(Object.create(App.prototype), {
     epoch: 0, requests: new Map(), rest: { update() {} }, recordGuard: { now: () => 0 },
-    leave() { this.epoch++; }, showTab() {}, renderWaiting() {}, bindSignaling() {}, render() {},
+    leave() { this.epoch++; }, renderWaiting() {}, bindSignaling() {}, render() {},
     opened: 0, async openMedia() { this.opened++; },
   });
   return { app, pending, writes, socket, connects: () => connects, get };
@@ -121,5 +121,77 @@ test('HTML and JSON HTTP 429 on invite lookup are temporary, not expired invitat
     assert.equal(connects(), 0);
     assert.equal(get('#join-error').dataset.i18n, 'err.rate-limited');
     assert.equal(app.joining, false);
+  }
+});
+
+const token = 'ab'.repeat(32);
+const privateInputs = ['#activate=' + token, 'https://example.com/home#activate=' + token,
+  '/home#ACTIVATE=broken', '#activate', '?invite=ABC#activate=x', '/home%23activate%3Dx', token];
+
+test('guest entry rejects activation material locally before lookup, storage or signaling', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ valid: false }));
+  const save = t.mock.method(localStorage, 'setItem');
+  const { app, get, connects } = setup();
+  get('#guest-name').value = 'Guest';
+  for (const value of privateInputs) {
+    get('#guest-code').value = value;
+    await app.guestJoin();
+    assert.equal(fetch.mock.callCount(), 0);
+    assert.equal(save.mock.callCount(), 0);
+    assert.equal(connects(), 0);
+    assert.equal(get('#join-error').dataset.i18n, 'err.invalid-invite');
+  }
+  get('#guest-code').value = ' abc234 ';
+  await app.guestJoin();
+  assert.deepEqual(fetch.mock.calls.map(c => c.arguments[0]), ['/api/invites/ABC234']);
+});
+
+test('invite query rejects private links before status, host lookup or automatic guest rejoin', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({}));
+  for (const value of privateInputs) {
+    const { app, get } = setup();
+    globalThis.location = { search: '?invite=' + encodeURIComponent(value), hash: '' };
+    app.openEntry();
+    assert.equal(fetch.mock.callCount(), 0);
+    assert.ok(!get('#guest-code').value);
+    assert.equal(get('#join-error').dataset.i18n, 'err.invalid-invite');
+  }
+  const { app, get } = setup();
+  for (const [search, hash] of [['?invite=abc234', '#activate=broken'],
+    ['?invite=abc234&invite=%23activate%3Dx', ''], ['?invite=abc234', '#ACTIVATE']]) {
+    globalThis.location = { search, hash };
+    app.openEntry();
+    assert.equal(fetch.mock.callCount(), 0);
+  }
+  globalThis.location = { search: '?invite=abc234', hash: '' };
+  app.openEntry();
+  assert.equal(get('#guest-code').value, 'ABC234');
+  assert.deepEqual(fetch.mock.calls.map(c => c.arguments[0]), ['/api/admin/status', '/api/auth/me']);
+});
+
+test('Host loads sign-in options once after a rejected invite is cleared, without an invite lookup', async t => {
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests.push([url, location.search]);
+    return Response.json({ configured: true, accountLogin: true, oidc: true, otp: false });
+  });
+  for (const search of ['?invite=bad!', '?invite=A&invite=B', '?invite=%23activate%3Dbroken']) {
+    const { app, get } = setup();
+    globalThis.location = new URL('https://example.com/' + search);
+    history.replaceState = (_, __, path) => { globalThis.location = new URL(path, location); };
+    const password = t.mock.method(get('#member-password-fields').classList, 'remove');
+    const oidc = t.mock.method(get('#oidc-login').classList, 'remove');
+    get('#host-send-otp').classList.replace = () => {};
+    app.openEntry();
+    assert.equal(location.search, '');
+    assert.ok(!get('#guest-code').value);
+    app.showTab('guest');
+    assert.deepEqual(requests, []);
+    app.showTab('host');
+    app.showTab('guest');
+    app.showTab('host');
+    await setImmediate();
+    assert.deepEqual(requests.splice(0), [['/api/admin/status', '']]);
+    for (const control of [password, oidc]) assert.deepEqual(control.mock.calls.map(c => c.arguments), [['hidden']]);
   }
 });
