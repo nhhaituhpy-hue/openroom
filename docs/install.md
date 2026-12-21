@@ -1,6 +1,6 @@
 # OpenRoom in five minutes
 
-[Tiếng Việt](install.vi.md) · [Already have rooms? Upgrade instead](auth.md#upgrading-an-existing-installation)
+[Tiếng Việt](install.vi.md) · [Usage guide](usage.md) · [Already have rooms? Upgrade instead](auth.md#upgrading-an-existing-installation)
 
 Try a meeting in two browser windows on **one trusted computer**. You need Git, Docker Engine 28+ with Compose 2.24+ (Linux containers) and a Chromium browser. You don't need a domain, `.env` or a mail service. The first build may take longer if downloads are slow.
 
@@ -27,9 +27,13 @@ On an unclaimed server, `/` takes you to `/admin`.
 
 In `/admin`, leave the waiting room on and choose **Create room**. OpenRoom generates a guest link and QR code. Use **Copy link** or **Download PNG**. Choose **Join as host**, then paste the guest link, not the host address, into a private window on this computer. A phone scanning a `localhost` QR would try to reach itself.
 
-Enter a guest name, request entry and admit the guest in the host window. Turn on the host camera and check playback. The guest joins as a listener. Raise a hand, approve it as host and then turn on the guest microphone. Use headphones to avoid feedback. [More meeting controls](getting-started.md)
+Enter a guest name, request entry and admit the guest in the host window. Turn on the host camera and check playback. The guest joins as a listener. Raise a hand, approve it as host and then turn on the guest microphone. Use headphones to avoid feedback. [First class checklist](getting-started.md)
 
 Press `Ctrl+C` in the terminal to stop. Run `docker compose up` again in the same directory and sign in at `/admin` with your email and password. Keep `./data` private and intact; it holds the administrator account and rooms.
+
+## After your first call
+
+[Use OpenRoom](usage.md) to [schedule a class](usage.md#schedule), [manage guest access](usage.md#invites) or [record and replay a lesson](usage.md#record). [Mail and organization sign-in](usage.md#accounts), [Drive export](usage.md#drive) and [MCP](usage.md#mcp) are optional. None is needed to host your first meeting.
 
 ## If setup won't open
 

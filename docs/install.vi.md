@@ -1,6 +1,6 @@
 # Cài OpenRoom trong năm phút
 
-[English](install.md) · [Đã có phòng? Xem cách nâng cấp](auth.md#nang-cap)
+[English](install.md) · [Hướng dẫn sử dụng](usage.vi.md) · [Đã có phòng? Xem cách nâng cấp](auth.md#nang-cap)
 
 Thử họp với hai cửa sổ trình duyệt trên **cùng một máy tính riêng**. Bạn cần Git, Docker Engine 28 trở lên với Compose 2.24 trở lên (container Linux) và trình duyệt Chromium hoặc Chrome. Không cần tên miền, tệp `.env` hay dịch vụ gửi thư. Lần tải và dựng đầu tiên có thể lâu hơn nếu mạng chậm.
 
@@ -27,9 +27,13 @@ Khi chưa có tài khoản quản trị, trang `/` tự chuyển đến `/admin`
 
 Trong `/admin`, giữ phòng chờ đang bật rồi chọn **Tạo phòng**. Hệ thống tự tạo liên kết mời khách và mã QR. Chọn **Sao chép liên kết** hoặc **Tải ảnh PNG**, rồi **Vào với vai trò chủ phòng**. Mở cửa sổ ẩn danh trên cùng máy và dán **liên kết mời khách**, không sao chép địa chỉ của chủ phòng. Nếu quét mã QR chứa `localhost` bằng điện thoại, điện thoại sẽ tìm máy chủ trên chính nó.
 
-Nhập tên khách, xin vào và duyệt khách ở cửa sổ chủ phòng. Bật camera của chủ phòng và kiểm tra xem khách có thấy hình không. Ban đầu khách chỉ nghe và xem. Khách giơ tay, chủ phòng duyệt phát biểu rồi khách tự bật mic. Nên dùng tai nghe để tránh tiếng vọng. [Điều khiển cuộc họp](getting-started.md)
+Nhập tên khách, xin vào và duyệt khách ở cửa sổ chủ phòng. Bật camera của chủ phòng và kiểm tra xem khách có thấy hình không. Ban đầu khách chỉ nghe và xem. Khách giơ tay, chủ phòng duyệt phát biểu rồi khách tự bật mic. Nên dùng tai nghe để tránh tiếng vọng. [Điều khiển cuộc họp](usage.vi.md#classroom)
 
 Nhấn `Ctrl+C` trong cửa sổ lệnh để dừng. Chạy lại `docker compose up` trong cùng thư mục rồi đăng nhập tại `/admin` bằng email và mật khẩu. Giữ nguyên và bảo vệ thư mục `./data` chứa tài khoản quản trị và các phòng.
+
+## Sau buổi họp đầu tiên
+
+Mở [hướng dẫn sử dụng](usage.vi.md) để [lên lịch](usage.vi.md#schedule), [quản lý lời mời](usage.vi.md#invites) hoặc [ghi và xem lại bài giảng](usage.vi.md#record). [Email và đăng nhập qua tổ chức](usage.vi.md#accounts), [lưu lên Drive](usage.vi.md#drive) và [MCP](usage.vi.md#mcp) đều là tùy chọn, không cần cho buổi họp đầu tiên.
 
 ## Khi không thiết lập được
 

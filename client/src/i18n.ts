@@ -450,6 +450,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'invite.send.missing': 'Enter at least one email.',
 
     // Admin dashboard
+    'admin.project': 'About OpenRoom & guides',
     'admin.stat.rooms': 'Rooms',
     'admin.stat.live': 'Live rooms',
     'admin.stat.peers': 'Online now',
@@ -999,6 +1000,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'invite.send.missing': 'Nhập ít nhất một email.',
 
     // Admin dashboard
+    'admin.project': 'Giới thiệu & hướng dẫn OpenRoom',
     'admin.stat.rooms': 'Phòng',
     'admin.stat.live': 'Phòng đang họp',
     'admin.stat.peers': 'Đang trực tuyến',

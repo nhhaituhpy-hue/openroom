@@ -1,5 +1,7 @@
 # Recording and storage
 
+[Recording warnings](usage.md#record) · [Cảnh báo khi ghi](usage.vi.md#record) · [Library controls](usage.md#library) · [Thao tác với bản ghi](usage.vi.md#library)
+
 ## Record a session
 
 [Protected meetings](e2ee.md) disable the built-in recorder and therefore its automatic upload and Drive export. For normal meetings, enabling Drive sends copies outside your infrastructure to Google under its terms.
@@ -107,7 +109,7 @@ Only administrators can browse saved files in **Admin → Recordings**. Each new
 
 Open a session and play its parts in order. The player requests one part at a time (server first when present, otherwise Drive), not a merged movie. Use the next or previous controls or retry if playback stops. A missing file, a revoked grant or unsupported codecs can prevent playback. Each media request goes through the authenticated server and is audited, including requests for playback. Direct links to Google require the viewer’s own Drive access, do not change sharing, and are not counted as OpenRoom downloads.
 
-**Remove server copy** rechecks the Drive file and keeps the index. **Remove entry** removes only a reference whose local file is absent; keep a separate link first. Removing the only local file with no Drive copy loses the recording. No action deletes a file on Drive.
+**Delete server copy** rechecks the Drive file and keeps the index. **Remove library entry** removes only a reference whose local file is absent; keep a separate link first. Removing the only local file with no Drive copy loses the recording. No action deletes a file on Drive.
 
 Trong **Quản trị → Bản ghi**, mỗi lần bấm ghi tạo một nhóm mới, kể cả khi ghi tiếp sau giờ nghỉ. Phần cũ không có mã phiên hiển thị riêng. Tìm theo phòng, tên tệp, ngày hoặc trạng thái. **Phát liên tục** lần lượt tải từng phần, không ghép video. Có thể chọn tải từ máy chủ hoặc Drive khi còn bản tương ứng. Xem và tải qua OpenRoom đều cần quyền quản trị và được ghi nhật ký. Mở liên kết trực tiếp trên Google cần quyền của tài khoản Google đang đăng nhập.
 

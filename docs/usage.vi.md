@@ -1,0 +1,129 @@
+# Hướng dẫn sử dụng OpenRoom
+
+[English](usage.md) · [Cài trong 5 phút](install.vi.md) · [Giới thiệu dự án](../README.vi.md) · [Khắc phục sự cố](../SUPPORT.md)
+
+Mở các đường dẫn dưới đây **trên máy chủ OpenRoom của bạn**, không phải trang giới thiệu dự án. Chọn **EN / VI** để đổi ngôn ngữ. Nếu bạn vừa bấm liên kết từ trang quản trị, hãy quay lại thẻ cũ để thao tác.
+
+| Bạn muốn làm gì? | Bắt đầu từ đây |
+| --- | --- |
+| Tham gia lớp học | [Vào phòng với tư cách khách](#join) · [Phát biểu, chia sẻ màn hình](#classroom) |
+| Tổ chức buổi họp | [Tạo hoặc tìm phòng](#rooms) · [Mời khách](#invites) · [Duyệt khách, điều phối](#classroom) · [Tạm nghỉ](#breaks) |
+| Xếp lịch cả khóa | [Lên lịch riêng hoặc công khai](#schedule) · [Mã hóa đầu cuối (beta)](#e2ee) |
+| Lưu bài giảng | [Ghi hình và xử lý cảnh báo](#record) · [Chọn nơi lưu](#drive) · [Phát, tải hoặc xóa](#library) |
+| Quản trị máy chủ | [Tài khoản và email](#accounts) · [Báo cáo và thời hạn lưu](#privacy) · [Kết nối qua MCP](#mcp) · [Kết nối từ xa](#network) |
+
+<a id="join"></a>
+## Vào phòng với tư cách khách
+
+1. Mở liên kết mời riêng, quét mã QR hoặc nhập mã mời tại `/`. Bạn chỉ cần tên hiển thị, **không cần tài khoản**. Nếu chỉ có lịch công khai, hãy xin chủ phòng gửi lời mời. Với phòng mã hóa, bạn cần nhận thêm [khóa giải mã](#e2ee) qua kênh riêng.
+2. Chọn **Vào phòng**. Nếu bật phòng chờ, bạn có thể chờ chủ phòng duyệt tối đa năm phút hoặc hủy yêu cầu. Mic và camera vẫn tắt. Nếu lời mời không còn hiệu lực, hãy xin liên kết mới. Liên kết `localhost` chỉ dùng được trên máy chạy OpenRoom.
+3. Ban đầu bạn chỉ nghe, xem và trò chuyện. Nếu trình duyệt chặn âm thanh, hãy làm theo lời nhắc để bật tiếng. Chú ý thông báo ghi hình. Nếu không đồng ý, hãy yêu cầu chủ phòng dừng hoặc rời phòng. Khi kết nối lại, bạn cần lời mời còn hiệu lực và phải được duyệt lại nếu có phòng chờ.
+
+<a id="rooms"></a>
+## Tạo, mở lại hoặc xóa phòng
+
+- **Quản trị viên:** tại `/admin`, đặt tên phòng, giữ phòng chờ đang bật rồi chọn **Tạo phòng**. Sao chép liên kết khách hoặc tải ảnh QR, sau đó chọn **Vào với vai trò chủ phòng**. Thử liên kết khách trong cửa sổ ẩn danh.
+- **Chủ phòng:** mở **Phòng học / họp** (`/home`). **Cuộc họp mới** tạo phòng tức thời không có phòng chờ. Nếu cần duyệt khách, chỉnh [Quyền tham gia](#invites) trước khi gửi lời mời hoặc chọn **Lên lịch** và yêu cầu duyệt. Tìm theo tên hoặc mã mời để mở lại phòng. Chỉ người tạo phòng hoặc quản trị viên mới được vào với vai trò chủ phòng.
+- **Rời phòng** chỉ ngắt kết nối của bạn. Khi chủ phòng cuối cùng rời đi, đồng hồ dừng nhưng lời mời còn hạn vẫn dùng được. **Xóa** trên Trang chủ ngắt kết nối của mọi người và vô hiệu hóa lời mời. Không thể hoàn tác. Nếu chỉ muốn [tạm nghỉ](#breaks), đừng xóa phòng. Xóa phòng không xóa tệp ghi hình.
+
+<a id="schedule"></a>
+## Lên lịch riêng hoặc công khai
+
+1. Trên `/home`, chọn **Lên lịch**. Quản trị viên cũng có thể mở **Lịch tháng** (`/calendar`) rồi chọn ngày để tạo buổi học. Nhập giờ bắt đầu trong tương lai theo giờ địa phương và thời lượng (1–1.440 phút, mặc định 60). Kiểm tra múi giờ. Phòng tức thời chưa có giờ hẹn không hiện trên lịch.
+2. Mỗi buổi mặc định riêng tư. Chỉ quản trị viên được sửa lịch hoặc công khai. Nếu hai buổi trùng giờ, ghi rõ đối tượng như “Học viên lớp A” và “Phụ huynh”. Có thể đánh dấu quan trọng. Khi chọn **Hiển thị trên lịch công khai**, mọi người, kể cả công cụ tìm kiếm, đều có thể xem tên buổi, đối tượng, mức độ quan trọng, giờ bắt đầu và thời lượng. Không điền tên cá nhân, liên kết hay mã mời vào các ô này. Mô tả là ghi chú nội bộ.
+3. Gửi `/schedule` để xem lịch công khai theo tháng hoặc ngày. Chọn ngày trên dải từ Thứ Hai đến Chủ nhật, dùng mũi tên để chuyển tuần hoặc chọn **Hôm nay**. Trạng thái tính theo giờ dự kiến trong múi giờ của người xem, không dựa vào số người trong phòng. Xem lịch không cấp quyền vào phòng. Hết giờ không ngắt cuộc họp. Hãy gửi lời mời riêng.
+4. Để gỡ lịch, bỏ chọn công khai rồi lưu. Việc này không hủy phòng và không thu hồi được bản sao người khác đã lưu. Chỉ đổi giờ bắt đầu hoặc thời lượng khi phòng trống, đồng hồ không chạy và phòng không tạm nghỉ. Nếu người khác vừa sửa, hãy tải lại. Đổi giờ **không** gia hạn lời mời. [Chi tiết về lịch](schedule.md#vi)
+
+<a id="invites"></a>
+## Gửi, thay hoặc thu hồi lời mời
+
+- **Sao chép mã mời** ở đầu phòng họp hoặc trong bảng phòng của trang quản trị chỉ lấy mã. **Sao chép liên kết** trên Trang chủ lấy cả đường dẫn dành cho khách. Không gửi địa chỉ của chủ phòng. Để mời qua email, dán liên kết vào thư riêng. Khi đã cấu hình gửi thư, người tạo phòng hoặc quản trị viên cũng có thể gửi lời mời qua API `POST /api/rooms/:id/invite`.
+- Mở **Mã QR mời vào phòng** trên Trang chủ hoặc trong cuộc họp rồi chọn **Tải ảnh PNG**. Trình duyệt tự tạo QR từ đường dẫn khách. Ai chụp được ảnh cũng có thể dùng lời mời. Hãy in lại sau khi đổi liên kết.
+- Trên Trang chủ, mở **Quyền tham gia**. **Thu hồi liên kết** chặn lượt vào mới. Để mở lại hoặc đổi chế độ duyệt, chọn hạn mới trong tương lai, bật **Yêu cầu chủ phòng duyệt khách** nếu cần rồi **Đổi liên kết**. Gửi lại liên kết mới. Theo mặc định, lời mời mới hết hạn sau bảy ngày kể từ lúc tạo hoặc giờ bắt đầu đã hẹn, tính từ mốc muộn hơn. Kiểm tra riêng hạn của các liên kết cũ.
+- Hết hạn, thay hoặc thu hồi liên kết sẽ hủy yêu cầu đang chờ nhưng không ngắt người đã vào. Muốn ngắt kết nối của một người, mở [Mọi người](#classroom). [Quy định về lời mời](invites.md#tiếng-việt)
+
+<a id="classroom"></a>
+## Điều phối lớp học và phát biểu
+
+| Việc cần làm | Cách thực hiện |
+| --- | --- |
+| Duyệt khách | Chủ phòng mở **Mọi người → Phòng chờ** rồi chọn **Cho vào** hoặc **Từ chối**. Tên hiển thị không chứng minh danh tính. Khách được vào chỉ có quyền nghe, xem và trò chuyện. |
+| Phát biểu | Khách chọn **Xin phát biểu** hoặc **Hạ tay** để rút yêu cầu. Chủ phòng duyệt trong **Mọi người**. Khách tự bật mic hoặc camera và cấp quyền cho trình duyệt. Duyệt không tự bật thiết bị. |
+| Chia sẻ màn hình | Khách đã có quyền phát biểu chọn **Xin chia sẻ màn hình** và có thể hủy yêu cầu trong lúc chờ. Sau khi được duyệt, bấm **Chia sẻ màn hình** rồi chọn cửa sổ hoặc màn hình. Chủ phòng có thể từ chối hoặc dừng chia sẻ. Mỗi lần chia sẻ mới cần xin lại. Quyền này không kiểm soát nội dung camera ảo. |
+| Trả lời xong | Chọn **Kết thúc phát biểu** để tắt mic, camera và chia sẻ nhưng vẫn ở lại nghe. Chỉ tắt mic chưa kết thúc lượt. Chủ phòng có thể thu quyền; khách có thể giơ tay lại. |
+| Theo dõi bài học | Chuyển giữa lưới và **Tiêu điểm** hoặc ghim một ô. Chủ phòng chọn **Tất cả** để xem khách đã vào theo trang (mặc định tối đa sáu người mỗi trang). Ai chưa bật camera sẽ có ô tên. Chế độ này không bật thiết bị hay xem màn hình máy của khách. |
+| Trò chuyện hoặc mời khách ra | Tin nhắn không được lưu làm lịch sử; người vào sau không thấy tin trước đó. Trong **Mọi người**, kiểm tra tên rồi xác nhận **Mời rời phòng**. Đây không phải lệnh cấm: khách vẫn có thể xin vào lại nếu lời mời còn hiệu lực. |
+
+<a id="breaks"></a>
+## Nghỉ trưa hoặc nghỉ qua đêm
+
+Dừng ghi và đợi lưu xong. Chủ phòng chọn **Tạm nghỉ**, hẹn giờ trở lại hoặc chọn **Chưa hẹn giờ**, có thể thêm lời nhắn một dòng tối đa 240 ký tự. Chỉ người đã vào phòng mới thấy lời nhắn trong giờ nghỉ. Mọi người có thể ở lại trò chuyện hoặc vào lại bằng liên kết còn hạn. Phòng dừng truyền âm thanh, hình ảnh, dừng ghi và dừng tính giờ.
+
+Giờ trở lại hiển thị theo múi giờ từng người. Đến giờ hẹn, chủ phòng đã đăng nhập phải chọn **Tiếp tục họp**. Thiết bị vẫn tắt. Duyệt lại quyền nếu cần và chủ động ghi lại sau khi được đồng ý. Mất kết nối ngắn có thể không tách buổi nhưng thời gian gián đoạn không được tính. [Phòng mở lâu và bản ghi](long-sessions.md#phòng-mở-lâu-và-bản-ghi)
+
+<a id="record"></a>
+## Ghi bài giảng và xử lý cảnh báo
+
+Trong phòng thường, xin phép mọi người về việc ghi âm, ghi hình và ghi màn hình chia sẻ. Chủ phòng bấm **Ghi hình** và xác nhận. Người vào sau cũng thấy thông báo; hãy dừng để hỏi ý kiến họ. Thông báo không thu thập sự đồng ý của từng người và không phát hiện công cụ ghi bên ngoài.
+
+Mỗi trình duyệt ghi độc lập, kết hợp hình và tiếng nhận được với mic của mình, không ghi riêng từng người. Dùng trình duyệt hỗ trợ MediaRecorder với WebM. Các phần được đánh số, mỗi phần khoảng hai phút hoặc 12 MiB, tùy mốc nào đến trước. **Dừng** và chờ xác nhận lưu trước khi rời phòng, đăng xuất hoặc đóng thẻ.
+
+| Cảnh báo | Cách xử lý |
+| --- | --- |
+| Còn năm phút trong giới hạn hai giờ | Chọn **Ghi thêm 2 giờ** để tính lại từ lúc bấm, kể cả khi tự ghi bài một mình. Nếu không, chỉ bản ghi dừng, cuộc họp vẫn tiếp tục. |
+| Khách cuối cùng rời đi trong lúc ghi | Khách trở lại sẽ hủy đếm ngược mười phút. **Ghi tiếp 10 phút** bắt đầu lại mười phút. Chủ phòng khác và người đang chờ không tính là khách. Nếu từ đầu chỉ có chủ phòng thì không có mốc này. |
+| Sắp hết phiên đăng nhập | Cảnh báo khi còn khoảng 6 phút 30 giây. Dừng ghi sớm khoảng 90 giây để lưu. Chờ lưu xong, đăng nhập lại rồi mở lại phòng. Chỉ bắt đầu ghi khi còn hơn hai phút đăng nhập. |
+
+Mốc nào đến trước thì dừng theo mốc đó. Gia hạn ghi không gia hạn đăng nhập. Tạm nghỉ, rời phòng hoặc mất kết nối đều dừng ghi; phải tự bấm ghi lại. Máy ngủ hoặc trình duyệt bị đóng đột ngột có thể làm mất phần cuối. Nếu chưa xác nhận được việc tải lên, hãy tải bản cục bộ được đề nghị **trước khi đóng thẻ** rồi kiểm tra thư viện. Máy chủ đã nhận không có nghĩa là Drive đã lưu.
+
+<a id="drive"></a>
+## Chọn nơi lưu cho phần ghi mới
+
+**Quản trị → Google Drive** là tùy chọn. Khi xuất bản ghi, bản sao được gửi đến Google theo điều khoản của Google. Kiểm tra quyền chia sẻ kế thừa và dung lượng trống trước khi ghi.
+
+- **OAuth:** bật Drive API, tạo ứng dụng web và đăng ký đúng URI chuyển hướng đã sao chép từ trang quản trị. Lưu Client ID và Client Secret, chọn **Kết nối Google Drive** rồi cấp quyền. Mở hoặc đổi thư mục: dùng thư mục mặc định do ứng dụng quản lý, chọn thư mục có quyền ghi theo ID hoặc tạo thư mục mới. Dán liên kết không tự cấp quyền. Phần mới nằm trong `thư mục đã chọn / YYYY-MM-DD / tên phòng` theo ngày bắt đầu từng phần trên máy ghi. Đổi thư mục không di chuyển tệp cũ.
+- **Tài khoản dịch vụ:** cấp quyền ghi vào thư mục trên bộ nhớ dùng chung, lưu nội dung JSON của tài khoản và ID thư mục. Tệp vào thẳng thư mục đó. Lưu cấu hình chưa chứng minh gửi thành công; kiểm tra một phần ghi thực tế tại đích. [Cấu hình và sao lưu](recording.md#tiếng-việt--lưu-bản-ghi-lên-google-drive)
+
+Chọn **Chỉ máy chủ**, **Máy chủ và Google Drive**, **Chỉ Google Drive** hoặc **Google Drive và lưu tạm trên máy chủ** (1, 3, 7, 15 hoặc 30 ngày từ lần xác minh đầu tiên). Dù chỉ lưu trên Drive, máy chủ vẫn nhận tệp trước. Muốn tự dọn phải xác nhận; hệ thống chỉ dọn sau khi xác minh đúng bản sao và quyền truy cập. Nếu lỗi, tệp trên máy chủ vẫn còn. Chính sách mới không đặt lịch xóa phần cũ. **Drive có thể là nơi duy nhất còn video.** Sao lưu riêng trước khi đổi quyền hoặc ngắt kết nối.
+
+<a id="library"></a>
+## Phát, tải hoặc giải phóng dung lượng
+
+Chỉ quản trị viên xem được **Quản trị → Bản ghi**. Tìm theo tên phòng hoặc tệp, lọc theo ngày địa phương hoặc trạng thái lưu trữ. Kiểm tra dung lượng đang dùng và đã tiết kiệm. Mỗi lần bấm ghi tạo một nhóm mới; phần cũ chưa có mã phiên hiện riêng.
+
+1. **Phát liên tục** tải lần lượt từng phần, ưu tiên máy chủ nếu còn tệp, nếu không thì dùng Drive. Không ghép thành một video. Nếu lỗi, thử lại phần đó hoặc chuyển sang phần sau khi thiếu tệp.
+2. Chọn **Tải từ máy chủ** hoặc **Tải từ Drive** nếu còn bản tương ứng. **Mở trên Drive** cần quyền của tài khoản Google đang xem. Khi gửi lỗi, kiểm tra quyền và dung lượng, chọn **Gửi lại lên Drive** nếu có rồi làm mới. Đổi đích có thể chặn lần thử lại; hệ thống không tự chuyển sang tài khoản khác.
+3. Đọc xác nhận cho từng phần. **Xóa bản trên máy chủ** kiểm tra lại bản Drive và giữ mục trong thư viện. **Gỡ khỏi thư viện** chỉ bỏ thông tin khi không còn tệp trên máy chủ; hãy giữ liên kết Drive trước. **Xóa vĩnh viễn** xóa bản duy nhất được biết trên máy chủ và mục tương ứng. Các thao tác này không xóa tệp trên Google Drive.
+
+<a id="accounts"></a>
+## Tài khoản quản trị và email tùy chọn
+
+- Đăng nhập `/admin` bằng email và mật khẩu quản trị. Khi [nâng cấp](auth.md#nang-cap) tài khoản chưa có mật khẩu, dùng OTP hoặc OIDC hiện có rồi thêm mật khẩu. Không thiết lập lại. Thử đăng nhập riêng trước khi tắt gửi thư. Lưu xong công việc rồi đăng xuất khỏi trình duyệt này hoặc mọi thiết bị.
+- **Gửi email → Thiết lập email:** chọn SMTP có TLS hoặc Resend, nhập địa chỉ gửi đã xác minh và thông tin xác thực rồi **Gửi thử và lưu**. Thư thử chỉ gửi đến quản trị viên. Dịch vụ chấp nhận chưa chắc thư đã tới; kiểm tra hộp thư đến và thư rác. Có thể gửi thử lại, đổi dịch vụ hoặc tắt gửi email. Khi tắt, mã đăng nhập và thư mời không được gửi nữa, mật khẩu vẫn dùng được.
+- Để trống danh sách tên miền nếu chỉ quản trị viên được tạo phòng. `example.org` bao gồm tên miền con; `*` cho phép mọi tên miền. Chủ phòng khác vào `/?tab=host`, dùng mã email hoặc đăng nhập qua tổ chức nếu đã cấu hình (OIDC còn kiểm tra nhóm). Khách không cần đăng nhập. [Phân quyền và đăng nhập](auth.md)
+
+<a id="privacy"></a>
+## Xem báo cáo và đặt thời hạn lưu
+
+Trang quản trị hiển thị phòng đang họp, người trực tuyến, thống kê và lịch sử. Kết nối lại được tính thêm lượt vào. Thời gian hoạt động không tính lúc nghỉ hoặc không có chủ phòng. Báo cáo không xác minh danh tính để điểm danh. Nhật ký xem và tải qua OpenRoom chỉ chứng minh có yêu cầu, không chứng minh tải xong. Truy cập thẳng Drive là việc riêng.
+
+Trong **Quyền riêng tư và lưu trữ**, `0` tắt tự động xóa; chọn 1–3.650 ngày để áp dụng ngay cho dữ liệu tham dự và nhật ký yêu cầu theo tuổi dữ liệu, cho số liệu tổng sau khi phòng đóng hoặc ngừng hoạt động. **Xóa lịch sử** xóa báo cáo, dữ liệu tham dự, thống kê và nhật ký yêu cầu, không xóa phòng, lời mời, đồng hồ hay tệp ghi hình. Quản lý riêng tệp, nhật ký máy chủ, bản sao lưu và bản sao bên ngoài. Bảo vệ `data/`, giữ đúng khóa email và Drive, mã hóa riêng bản sao lưu. [Mẫu chính sách riêng tư](privacy-policy-template.md)
+
+<a id="mcp"></a>
+## Kết nối công cụ qua MCP (tùy chọn)
+
+Trong **Cài đặt → Khóa API**, tạo khóa có thời hạn riêng cho từng công cụ. Khóa chỉ hiện một lần; lưu trong trình quản lý bí mật, không gửi vào hội thoại. Kết nối `/mcp` bằng Streamable HTTP, gửi tiêu đề Bearer trong mỗi yêu cầu. Bắt đầu với `rooms:read`. `rooms:write` cho phép xếp lịch hoặc hủy; chỉ `invites:write` cho phép lấy hoặc thay lời mời. Công khai buổi mới cần cả `rooms:write` và `schedule:publish`, có `scheduledAt` và đặt rõ `publicSchedule: true`.
+
+Tám công cụ áp dụng cho tất cả phòng thường do quản trị viên làm chủ, không truy cập phòng của chủ khác, phòng mã hóa, danh tính người dự, bản ghi hay cài đặt. Xem hoạt động và lần dùng gần nhất, đổi khóa rồi cập nhật ứng dụng hoặc thu hồi khóa. Nếu lộ lời mời, hãy thay riêng liên kết đó. [Kết nối và phân quyền](mcp.vi.md)
+
+<a id="e2ee"></a>
+## Bảo vệ nội dung khi lên lịch (beta)
+
+Mặc định, WebRTC chỉ mã hóa đường truyền đến máy chủ SFU. Khi mọi người đều dùng **Chromium máy tính** phiên bản mới đáng tin cậy qua HTTPS, có thể bật mã hóa đầu cuối khi lên lịch. Lưu khóa và gửi riêng qua kênh đã xác thực, không kèm lời mời hay gửi trong chat. Khi vào phòng, mỗi người nhập khóa rồi đối chiếu riêng cả bốn nhóm mã E2EE trước khi bật thiết bị. Nếu khác mã, hãy rời phòng. Mất khóa hoặc đổi thành viên thì tạo phòng mới với khóa mới.
+
+Chỉ bảo vệ nội dung mic, camera và màn hình, không bảo vệ chat hay siêu dữ liệu. Không có bảo mật chuyển tiếp. Việc kiểm tra sai khóa và chặn ghi hình chỉ diễn ra ở phía trình duyệt. Ứng dụng tiêu chuẩn tắt ghi hình, tải bản ghi lên và xuất Drive nhưng không thể ngăn công cụ ghi bên ngoài. [Giới hạn bảo vệ](e2ee.md#vi)
+
+<a id="network"></a>
+## Mời người dùng thiết bị khác
+
+Cấu hình [HTTPS và cổng truyền âm thanh, hình ảnh](deployment.md#trien-khai) rồi sao chép lời mời từ địa chỉ đó. Thử tiếng và hình từ mạng khác. Mặc định không cấu hình STUN/TURN; cân nhắc [TURN tự quản](turn.vi.md) cho mạng hạn chế. Đây là bản beta chạy trên một máy chủ. Giới hạn số người được vào không phải sức tải đã đo; hãy [kiểm thử máy chủ](capacity-planning.md) trước khi mở lớp đông người.

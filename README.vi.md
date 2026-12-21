@@ -1,6 +1,6 @@
 # OpenRoom
 
-[English](README.md) · [Trang giới thiệu](https://nhhaituhpy-hue.github.io/openroom/?lang=vi) · [Cài trong 5 phút](docs/install.vi.md) · [Lịch học và họp](#lịch-học-và-họp) · [Kết nối AI Agent](docs/mcp.vi.md) · [Lộ trình](ROADMAP.md#vi) · [Đóng góp](CONTRIBUTING.md)
+[English](README.md) · [Trang giới thiệu](https://nhhaituhpy-hue.github.io/openroom/?lang=vi) · [Cài trong 5 phút](docs/install.vi.md) · [Hướng dẫn sử dụng](docs/usage.vi.md) · [Lịch học và họp](#lịch-học-và-họp) · [Kết nối AI Agent](docs/mcp.vi.md) · [Lộ trình](ROADMAP.md#vi) · [Đóng góp](CONTRIBUTING.md)
 
 OpenRoom là phần mềm họp và dạy học trực tuyến mã nguồn mở (MIT) chạy trên máy chủ của bạn. Tạo phòng ngay trong trang quản trị hoặc nhờ AI Agent lên lịch qua MCP. Học viên mở liên kết hoặc quét mã QR, nhập tên và chờ duyệt nếu phòng chờ đang bật. Không cần tài khoản học viên.
 
@@ -10,7 +10,7 @@ OpenRoom là phần mềm họp và dạy học trực tuyến mã nguồn mở 
 
 Học viên có thể nghe, xem, nhắn tin và giơ tay. Khi giáo viên duyệt phát biểu, học viên tự quyết định lúc bật mic hoặc camera.
 
-Khi nghỉ trưa hoặc học tiếp vào hôm sau, cả lớp dùng lại liên kết cũ. Thao tác **Tạm nghỉ** dừng đồng hồ, ghi hình và kết nối âm thanh, hình ảnh. Giờ hẹn hiển thị theo múi giờ của từng người. Chỉ chủ phòng mới có thể tiếp tục buổi học. Mic và camera không tự bật lại.
+Khi nghỉ trưa hoặc học tiếp vào hôm sau, cả lớp dùng lại liên kết cũ nếu còn hiệu lực. Thao tác **Tạm nghỉ** dừng đồng hồ, ghi hình và kết nối âm thanh, hình ảnh. Giờ hẹn hiển thị theo múi giờ của từng người. Chỉ chủ phòng mới có thể tiếp tục buổi học. Mic và camera không tự bật lại.
 
 ![OpenRoom khi tạm nghỉ: chỉ chủ phòng có thể tiếp tục, mic và camera vẫn tắt](assets/break.png)
 
@@ -34,6 +34,19 @@ docker compose up
 3. Mở liên kết trong cửa sổ ẩn danh trên **cùng máy**, nhập tên khách rồi duyệt khách ở cửa sổ chủ phòng. Thử giơ tay, duyệt phát biểu và bật mic của khách.
 
 Nhấn `Ctrl+C` để dừng và giữ nguyên `./data` cho lần đăng nhập sau. [Cài trong năm phút và xử lý sự cố](docs/install.vi.md) · [Nâng cấp máy chủ cũ](docs/auth.md#nang-cap)
+
+## OpenRoom làm được gì?
+
+Mở [hướng dẫn sử dụng](docs/usage.vi.md) hoặc chọn một việc dưới đây. Trên máy chủ riêng, bấm **Giới thiệu & hướng dẫn OpenRoom** ở cuối trang quản trị để mở trang dự án trong thẻ mới.
+
+| Việc cần làm | Thao tác và giới hạn |
+| --- | --- |
+| [Vào lớp](docs/usage.vi.md#join) | Nhập mã, mở liên kết khách hoặc quét QR. Chờ chủ phòng duyệt nếu có phòng chờ. Ban đầu bạn chỉ nghe, xem và trò chuyện. |
+| [Quản lý lời mời](docs/usage.vi.md#invites) | Tìm phòng tại `/home`, sao chép mã hoặc cả liên kết, in QR, bật duyệt khách, thay liên kết sắp hết hạn hoặc thu hồi. Thu hồi không ngắt người đã vào. |
+| [Điều phối](docs/usage.vi.md#classroom) | Trò chuyện, ghim một ô, chọn Tiêu điểm hoặc xem khách theo trang. Duyệt phát biểu và chia sẻ màn hình riêng. Học viên tự kết thúc lượt; chủ phòng có thể mời khách ra mà không cấm vào lại. Khi [tạm nghỉ](docs/usage.vi.md#breaks), có thể hẹn giờ và nhắn một dòng cho người trong phòng. |
+| [Ghi hình sau khi xin phép](docs/usage.vi.md#record) | Trình duyệt chủ phòng lưu từng phần WebM có đánh số. Chú ý cảnh báo hai giờ, khách cuối rời đi và sắp hết phiên đăng nhập. Không tự ghi lại sau gián đoạn. |
+| [Quản lý bản ghi](docs/usage.vi.md#library) | Quản trị viên lọc phiên, phát liên tục, tải từ từng nguồn, gửi lại và giải phóng dung lượng. [Nơi lưu](docs/usage.vi.md#drive): máy chủ, cả hai, chỉ Drive hoặc Drive và lưu tạm trên máy chủ. Gỡ mục khỏi thư viện không xóa tệp Google. |
+| [Quản trị truy cập](docs/usage.vi.md#accounts) | Đăng nhập bằng mật khẩu, chọn tên miền chủ phòng, tùy chọn SMTP, Resend hoặc đăng nhập qua tổ chức (OIDC). Xem thống kê, lịch sử và yêu cầu xem, tải. [Thời hạn lưu lịch sử](docs/usage.vi.md#privacy) không áp dụng cho tệp ghi hình. |
 
 ## Lịch học và họp
 
@@ -85,7 +98,7 @@ Nếu mạng hạn chế kết nối trực tiếp, xem [cách bật TURN tự q
 
 Các tệp riêng tư lưu cấu hình, mã mời, lịch sử phòng, mã băm của khóa API và hoạt động gần đây của AI Agent. OTP và phiên đăng nhập chỉ nằm trong bộ nhớ và hết hiệu lực khi khởi động lại. [Sao lưu dữ liệu và khóa trước khi nâng cấp](docs/auth.md#nang-cap). Nếu cần gửi thư, bạn có thể dùng SMTP hoặc Resend.
 
-Bản ghi lưu trên đĩa và có thể sao chép sang Google Drive nếu quản trị viên kết nối dịch vụ. Mặc định, WebRTC chỉ mã hóa đường truyền đến máy chủ trung chuyển. Khi lên lịch, có thể bật [mã hóa đầu cuối âm thanh và hình ảnh (beta)](docs/e2ee.md#vi): chỉ trên trình duyệt Chromium, chỉ tiếng và hình. Tin nhắn chat không được mã hóa đầu cuối, không có forward secrecy, và việc cấm ghi hình cùng kiểm tra sai khóa chỉ do client thực thi, máy chủ không chặn. Chỉ gửi liên kết mời cho người được phép vào phòng.
+Nếu ghi hình, mỗi phần được gửi đến máy chủ trước. Khi bật xuất Drive, bản sao được gửi tới Google. Sau khi xác minh và dọn bản trên máy chủ, Drive có thể là nơi duy nhất còn video. Mặc định, WebRTC chỉ mã hóa đường truyền đến máy chủ trung chuyển. Khi lên lịch, có thể bật [mã hóa đầu cuối âm thanh và hình ảnh (beta)](docs/e2ee.md#vi): trên Chromium máy tính bản mới, chỉ tiếng và hình (kể cả màn hình chia sẻ). Tin nhắn chat không được mã hóa đầu cuối, không có forward secrecy, và việc cấm ghi hình cùng kiểm tra sai khóa chỉ do client thực thi, máy chủ không chặn. Chỉ gửi liên kết mời cho người được phép vào phòng.
 
 ## Quy mô và giới hạn
 

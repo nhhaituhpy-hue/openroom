@@ -266,6 +266,7 @@ async function loadDashboard(): Promise<void> {
 }
 
 function renderDashboard(): void {
+  $<HTMLAnchorElement>('#project-guide').href = `https://nhhaituhpy-hue.github.io/openroom/?lang=${lang()}`;
   const cfg = lastCfg ?? {};
   const st = lastStats ?? {};
   $('#owner-greeting').textContent = cfg.name ? t('owner.greeting', { name: cfg.name }) : t('admin.dash.lede');
