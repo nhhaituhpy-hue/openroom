@@ -16,6 +16,8 @@ export async function api<T = any>(
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
+  // nginx can return an HTML throttle response before the JSON API runs.
+  if (resp.status === 429 && path.startsWith('/api/invites/')) return { error: 'rate-limited' } as T;
   const data = await resp.json().catch(() => ({}));
   return data as T;
 }

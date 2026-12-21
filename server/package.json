@@ -9,7 +9,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "dev": "tsx watch src/index.ts",
-    "test": "node --test test/ai-settings.mjs test/summary-jobs.mjs test/summary-audio.mjs test/openai-summary.mjs test/summary-api.mjs && node --test test/secret-storage.mjs test/drive-settings.mjs test/drive-folders.mjs test/recording-storage.mjs && node --test test/mail-setup.mjs && node --test test/mail-settings.mjs && node --test test/owner.mjs test/owner-migration.mjs && node --test test/admin-fields.mjs && node test/speaker-logic.mjs && node test/long-sessions.mjs && node test/host-bounce.mjs && node test/room-create.mjs && node test/join-race.mjs && node test/turn.mjs && node --test test/privacy.mjs test/record-library.mjs && node --test test/oidc.mjs && node --test test/api-keys.mjs test/agent-rooms.mjs test/mcp.mjs test/schedule.mjs && node --test test/protection.mjs test/gallery.mjs test/guest-controls.mjs test/record-guard.mjs"
+    "test": "node --test test/ai-settings.mjs test/summary-jobs.mjs test/summary-audio.mjs test/openai-summary.mjs test/summary-api.mjs && node --test test/secret-storage.mjs test/drive-settings.mjs test/drive-folders.mjs test/recording-storage.mjs && node --test test/mail-setup.mjs && node --test test/mail-settings.mjs && node --test test/owner.mjs test/owner-migration.mjs && node --test test/admin-fields.mjs && node test/speaker-logic.mjs && node test/long-sessions.mjs && node test/host-bounce.mjs && node test/room-create.mjs && node test/join-race.mjs && node test/turn.mjs && node --test test/privacy.mjs test/record-library.mjs && node --test test/oidc.mjs && node --test test/api-keys.mjs test/agent-rooms.mjs test/mcp.mjs test/schedule.mjs && node --test test/protection.mjs test/gallery.mjs test/guest-controls.mjs test/record-guard.mjs && node --test test/captcha.mjs test/protection-settings.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/node": "2.1.3",
@@ -18,7 +18,8 @@
     "oauth4webapi": "3.8.9",
     "qrcode": "1.5.4",
     "socket.io": "^4.8.4",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "altcha-lib": "2.10.0"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.6.0",

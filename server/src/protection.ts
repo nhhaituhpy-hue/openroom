@@ -64,16 +64,18 @@ export function guestSucceeded(key: string | undefined): void {
 }
 
 export function guestRisk(roomId: string, key: string | undefined): { allowed: boolean; suspicious: boolean } {
-  if (!limits.enabled) return { allowed: true, suspicious: false };
+  // Disabling cooldowns and the room ceiling must not disable automatic verification.
   const now = Date.now();
-  const failure = key && failures.get(key);
+  const failure = limits.enabled && key && failures.get(key);
   if (!allowRetry(key)) return { allowed: false, suspicious: true };
   const room = rooms.get(roomId) ?? { times: [], first: 0, suspiciousUntil: 0, until: 0 };
   const times = room.times;
   while (room.first < times.length && times[room.first] <= now - 60_000) room.first++;
-  if (times.length - room.first >= limits.roomLimit) return { allowed: blocked(), suspicious: false };
+  if (limits.enabled && times.length - room.first >= limits.roomLimit) return { allowed: blocked(), suspicious: false };
   room.until = now + 60_000;
   if (!put(rooms, roomId, room, now)) return { allowed: blocked(), suspicious: false };
+  // Keep at most the largest configurable rolling window even with rate caps off.
+  if (times.length - room.first >= 2000) room.first++;
   if (room.first * 2 >= times.length && room.first) {
     times.splice(0, room.first);
     room.first = 0;

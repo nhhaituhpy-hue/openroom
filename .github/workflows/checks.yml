@@ -53,6 +53,7 @@ jobs:
       - name: Exercise host and guest signaling on a disposable server
         run: |
           npm ci --prefix loadtest
+          node loadtest/protection-flow.mjs
           node loadtest/session-flow.mjs
           DATA_DIR=$(mktemp -d)
           export DATA_DIR HOST=127.0.0.1 PORT=3000 ANNOUNCED_IP=127.0.0.1 LOG_OTP=1 MEDIA_WORKERS=1

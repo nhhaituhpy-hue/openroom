@@ -49,7 +49,7 @@ Use the addresses below **on your own OpenRoom server**, not on the project webs
 
 In **People**, turn on **Stop admitting guests** to clear the queue and silence join requests without interrupting anyone already connected. Turn it off to accept guests again. This also blocks direct entry and guests trying to reconnect. Hosts can still rejoin. The setting stays in effect across restarts and invite changes until a host turns it off. Guests must retry with a valid invite; the original waiting policy still applies. Speaking and screen requests are unaffected. If a link has leaked, replace it before reopening.
 
-[Guest protection](protection.md) — Rate limits help keep guest entry available during bursts.
+[Guest protection](protection.md) — Rate limits help keep guest entry available during bursts. Automatic verification uses local ALTCHA. Cloudflare Turnstile is optional.
 
 | Task | What to do |
 | --- | --- |
