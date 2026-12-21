@@ -1,3 +1,4 @@
+import { guestSession } from './guest-session';
 import { partDay } from './record-day';
 import { copyCode } from './invite-copy';
 import { renewTurn } from './turn';
@@ -626,6 +627,7 @@ class App {
       // The public commitment pins the requested mode across reconnects.
       try {
         if (payload.role === 'guest') {
+          payload.guestSession = guestSession();
           const inv = await api<{ valid?: boolean; name?: string; e2ee?: string }>(`/api/invites/${encodeURIComponent(this.inviteCode)}`);
           if (!inv.valid) {
             this.joining = false;

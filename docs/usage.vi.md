@@ -49,6 +49,8 @@ Mở các đường dẫn dưới đây **trên máy chủ OpenRoom của bạn*
 
 Trong **Mọi người**, bật **Ngưng nhận thêm người vào** để hủy yêu cầu đang chờ và tắt thông báo xin vào mà không ngắt người đang họp. Tắt nút này để nhận khách trở lại. Cả khách vào thẳng lẫn khách mất kết nối đều phải chờ mở lại. Chủ phòng vẫn vào được. Trạng thái này được giữ kể cả khi khởi động lại máy chủ hoặc đổi mã mời, cho đến khi chủ phòng tắt. Khách cần thử lại với mã còn hiệu lực, theo quy định phòng chờ như trước. Yêu cầu phát biểu và chia sẻ màn hình vẫn hoạt động. Nếu lộ liên kết, hãy đổi liên kết trước khi mở lại.
 
+[Bảo vệ phòng](protection.vi.md) — Giới hạn lượt truy cập giúp giảm yêu cầu vào phòng dồn dập.
+
 | Việc cần làm | Cách thực hiện |
 | --- | --- |
 | Duyệt khách | Chủ phòng mở **Mọi người → Phòng chờ** rồi chọn **Cho vào** hoặc **Từ chối**. Tên hiển thị không chứng minh danh tính. Khách được vào chỉ có quyền nghe, xem và trò chuyện. |

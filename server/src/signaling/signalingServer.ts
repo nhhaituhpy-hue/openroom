@@ -8,7 +8,10 @@ import { Peer } from '../sfu/Peer.js';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
 import { store, type RoomRecord } from '../store.js';
-import { allowInvite } from '../joinLimit.js';
+import { address, allowInvite } from '../joinLimit.js';
+import {
+  allowHandshake, allowRetry, guestFailed, guestRisk, guestSucceeded, reserveUnjoined, retryKey, takeProofAttempt,
+} from '../protection.js';
 import { WaitingRoom } from './WaitingRoom.js';
 import { activeInvite, inviteEvents } from '../invites.js';
 import { sameOrigin, sessionCookie } from '../browserSession.js';
@@ -35,6 +38,13 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
   const io = new Server(httpServer, {
     transports: ['websocket', 'polling'],
     maxHttpBufferSize: 4e6,
+    connectTimeout: 15_000,
+    // Engine.IO calls allowRequest only for new polling/websocket sessions,
+    // not polls or an upgrade carrying an established sid.
+    allowRequest(req, done) {
+      const ok = allowHandshake(address(req), !!validateSession(sessionCookie(req)));
+      done(ok ? null : 'rate-limited', ok);
+    },
   });
 
   // Check upgrades and subsequent polling requests as well as handshakes.
@@ -44,6 +54,30 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       req.headers['sec-fetch-site'] === 'same-origin';
     const allowed = req.headers.origin !== undefined ? sameOrigin(req) : !sessionCookie(req) || localPoll;
     next(allowed ? undefined : new Error('forbidden'));
+  });
+
+  // Track the transport, not just the namespace. An Engine.IO client may
+  // never join the namespace or may disconnect it without closing the sid.
+  const idle = new WeakMap<http.IncomingMessage, () => void>();
+  function arm(req: http.IncomingMessage, close: () => void): void {
+    if (idle.has(req)) return;
+    const release = reserveUnjoined(address(req), !!validateSession(sessionCookie(req)));
+    if (!release) return close();
+    const timer = setTimeout(() => {
+      disarm(req);
+      close();
+    }, 90_000);
+    timer.unref?.();
+    idle.set(req, () => { clearTimeout(timer); release(); });
+  }
+  function disarm(req: http.IncomingMessage): void {
+    idle.get(req)?.();
+    idle.delete(req);
+  }
+  io.engine.on('connection', connection => {
+    const req = connection.request;
+    connection.once('close', () => disarm(req));
+    arm(req, () => connection.close(true));
   });
 
   function notifyHosts(roomId: string, event: string, data: unknown): void {
@@ -123,6 +157,11 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
   }
 
   io.on('connection', (socket) => {
+    const trackIdle = () => arm(socket.request, () => {
+      if (socket.conn) socket.conn.close(true);
+      else socket.disconnect(true);
+    });
+    trackIdle();
     let roomId: string | null = null;
     let peer: Peer | null = null;
 
@@ -179,11 +218,13 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     });
     const onBreak = () => !!(roomId && store.data.meetings[roomId]?.clock?.pause);
     socket.on('join', async (data: any, ack: Ack) => {
+      if (typeof ack !== 'function') return;
       if (peer || joining) return ackErr(ack,'already-joined');
       joining = true;
       const attempt = generation;
+      let key: string | undefined;
       try {
-        const displayName = String(data?.displayName ?? '')
+        const displayName = (typeof data?.displayName === 'string' ? data.displayName.slice(0, 512) : '')
           .trim()
           .slice(0, config.maxDisplayNameLength);
         const deny = (reason: string) => ackErr(ack,
@@ -199,7 +240,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         let entryRevision = 0;
         if (role === 'host') {
           if (!session?.active()) return deny('unauthorized');
-          const rawRoomId = String(data?.roomId ?? '').trim();
+          const rawRoomId = typeof data?.roomId === 'string' && data.roomId.length <= 128 ? data.roomId.trim() : '';
           if (!ROOM_ID_RE.test(rawRoomId)) return deny('invalid-room-id');
           const rec = Object.values(store.data.rooms).find((r) => r.roomId === rawRoomId);
           if (!rec) return deny('room-not-found');
@@ -210,26 +251,40 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           targetRoomId = rawRoomId;
           email = session.email;
         } else {
-          inviteCode = String(data?.inviteCode ?? '').trim().toUpperCase();
+          inviteCode = typeof data?.inviteCode === 'string' && data.inviteCode.length <= 128
+            ? data.inviteCode.trim().toUpperCase() : '';
           const rec = activeInvite(inviteCode);
-          if (!allowInvite(socket.request, !!rec, socket)) return ackErr(ack, 'rate-limited');
-          if (!rec) return ackErr(ack, 'invalid-invite');
+          key = retryKey(rec?.roomId ?? '', data?.guestSession);
+          const continuation = rec && takeProofAttempt(socket, inviteCode, entryState(rec).revision, key, data?.captchaId);
+          if (!continuation && !allowInvite(socket.request, !!rec, socket)) return ackErr(ack, 'rate-limited');
           // Check the public mode commitment before enqueueing and discarding
           // the payload. It is neither a secret nor a substitute for admission.
-          if (data?.e2ee !== rec.e2ee) return ackErr(ack, 'e2ee-required');
+          if (!rec || data?.e2ee !== rec.e2ee) {
+            if (!allowRetry(key)) return ackErr(ack, 'rate-limited');
+            guestFailed(key);
+            return ackErr(ack, rec ? 'e2ee-required' : 'invalid-invite');
+          }
           e2ee = rec.e2ee;
           targetRoomId = rec.roomId;
           if (rec.entry?.paused) return ackErr(ack, 'entry-paused');
           entryRevision = entryState(rec).revision;
+          const risk = continuation ?? guestRisk(rec.roomId, key);
+          if (!risk.allowed) return ackErr(ack, 'rate-limited');
+          // CAPTCHA_GATE
           if (rec.waitingRoom) {
             const pending = lobby.enqueue(rec.roomId, displayName, inviteCode);
-            if (!pending) return ackErr(ack, 'room-full');
+            if (!pending) {
+              guestFailed(key);
+              return ackErr(ack, 'room-full');
+            }
+            disarm(socket.request);
             cancelWaiting = pending.cancel;
             ack?.({ waiting: true });
             ack = result => socket.emit('admission', result);
             data = null; // do not retain the untrusted join payload while waiting
             const error = await pending.result;
             cancelWaiting = undefined;
+            if (error === 'cancelled' || error === 'rejected') guestFailed(key);
             if (!socket.connected || generation !== attempt) return;
             if (error) return ackErr(ack, error);
             if (activeInvite(inviteCode) !== rec) return ackErr(ack, 'invalid-invite');
@@ -254,13 +309,18 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         }
         const liveSession = role === 'host' ? session : null;
         if (role === 'host' && !liveSession?.active()) return ackErr(ack, 'unauthorized');
-        if (room.peerCount >= config.maxPeersPerRoom) return ackErr(ack, 'room-full');
+        if (room.peerCount >= config.maxPeersPerRoom) {
+          guestFailed(key);
+          return ackErr(ack, 'room-full');
+        }
 
         bindRoom(room);
 
         peer = new Peer(socket.id, displayName, role, email);
         roomId = targetRoomId;
         room.addPeer(peer);
+        disarm(socket.request);
+        guestSucceeded(key);
         if (liveSession) unwatch = watchSession(liveSession, endSession);
         socket.join(targetRoomId!);
         const firstHost = role === 'host' && !memberStatus(targetRoomId!).since;
@@ -304,7 +364,10 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           peer = null;
         }
         ackErr(ack, 'internal-error');
-      } finally { joining = false; }
+      } finally {
+        joining = false;
+        if (!peer && socket.connected) trackIdle();
+      }
     });
 
     socket.on('recording:set', (data: any, ack: Ack) => {
@@ -636,8 +699,12 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       peer = null;
     };
 
-    socket.on('leave', onLeave);
-    socket.on('disconnect', onLeave);
+    socket.on('leave', () => { onLeave(); trackIdle(); });
+    socket.on('disconnect', () => {
+      onLeave();
+      if (socket.conn?.readyState === 'open') arm(socket.request, () => socket.conn.close(true));
+      else disarm(socket.request);
+    });
   });
 
   return io;
