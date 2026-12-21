@@ -5,6 +5,10 @@ FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402c
 
 WORKDIR /app
 
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/* \
+    && /usr/bin/prlimit --as=1073741824 -- ffmpeg -version >/dev/null
+
 COPY package*.json ./
 RUN npm ci
 

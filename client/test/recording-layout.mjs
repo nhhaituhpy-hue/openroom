@@ -25,3 +25,10 @@ test('long Drive selections wrap with the original native picker still labelled 
   assert.match(picker, /\.wrapping-select:focus-within/);
   assert.match(picker, /\.wrapping-select [^{]*\{[^}]*overflow-wrap: anywhere/);
 });
+
+test('a long localized Drive badge can wrap inside the admin configuration card', () => {
+  const styles = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.match(styles, /\.config-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
+  assert.match(styles, /\.config-row:has\(\.live-badge, \.warn-badge\)\s*\{[^}]*flex-wrap:\s*wrap;/);
+  assert.match(styles, /\.config-row > :is\(\.live-badge, \.warn-badge\)\s*\{[^}]*white-space:\s*normal;/);
+});

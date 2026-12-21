@@ -42,3 +42,7 @@ Press `Ctrl+C` in the terminal to stop. Run `docker compose up` again in the sam
 - **Port busy?** Stop the conflicting service if it's yours or [choose other ports](deployment.md#ports). For a different web port only, use `HTTP_PORT=127.0.0.1:8090 docker compose up` in a POSIX shell and visit `http://localhost:8090`.
 
 For another device, use [HTTPS and reachable media ports](deployment.md). Generate or copy invitations from the final HTTPS address, not from localhost.
+
+## OpenAI API summaries (optional)
+
+OpenRoom works without OpenAI. With consent for external audio processing, enter your own key in `/admin`, set a duration limit and choose a lesson or meeting in the **Recording library**. Off by default; API charges apply. [Configure, use and delete summaries](ai-summary.md).

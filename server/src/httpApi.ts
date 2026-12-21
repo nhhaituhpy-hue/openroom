@@ -1,3 +1,7 @@
+import { createSummaryJobs } from './summaryJobs.js';
+import { extractAudio } from './summaryAudio.js';
+import { processSummary } from './openaiSummary.js';
+import { aiSettings, readAI, saveAI } from './aiSettings.js';
 import { driveAccessToken, recordingStatus, recordingIntent, listRecordings, saveRecording, retryRecording, sweepRecordings } from './recordingStorage.js';
 import { changeRoot, FolderError, listFolders, recordingDay } from './driveFolders.js';
 import { releaseLocal } from './localRelease.js';
@@ -42,6 +46,13 @@ function sendJson(res: http.ServerResponse, status: number, obj: unknown): true 
   });
   res.end(JSON.stringify(obj));
   return true;
+}
+
+function aiFailure(res: http.ServerResponse, err: unknown) {
+  const status = new Map([['invalid',400],['consent',400],['busy',409],['stale',409],['disabled',409],
+    ['duration',400],['incomplete',409],['unavailable',404]]);
+  const error = err instanceof Error && status.has(err.message) ? err.message : 'storage';
+  return sendJson(res,status.get(error) ?? 503,{error});
 }
 
 function readBody(req: http.IncomingMessage): Promise<any> {
@@ -90,7 +101,22 @@ let driveRevision = randomUUID();
 // siblings already waiting for that destination in the recording queue.
 function driveInitialized() { driveRevision = randomUUID(); }
 
+const summaries = createSummaryJobs({
+  directory: nodePath.join(config.dataDir,'summaries'),
+  records: () => Object.values(store.data.recordings),
+  settings: aiSettings,
+  process: (parts,kind,language,signal,progress,guard) =>
+    processSummary(parts,kind,language,signal,progress,guard,readAI(),extractAudio),
+});
+
+// A failed cleanup must not lose a recording or turn a completed upload into a retry.
+function pruneSummaries() {
+  try { summaries.prune(); } catch { logger.warn('[summary] cleanup unavailable'); }
+}
+
 export function startRecordingWorker() {
+  pruneSummaries();
+  setInterval(pruneSummaries,60_000).unref();
   const sweep = () => sweepRecordings(driveInitialized).catch(() => logger.warn('[recording] storage unavailable'));
   setInterval(sweep, 30_000).unref();
   return sweep();
@@ -535,6 +561,45 @@ export async function handleApi(
   }
 
   // --- Admin config (admin only) -----------------------------------------
+  if (path === '/api/admin/ai') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res,401,{error:'unauthorized'});
+    try {
+      if (method === 'GET') return sendJson(res,200,aiSettings());
+      if (method !== 'PUT') return sendJson(res,405,{error:'invalid'});
+      const input = await body(req);
+      if (!s.active()) return sendJson(res,401,{error:'unauthorized'});
+      const settings = saveAI(input);
+      pruneSummaries();
+      return sendJson(res,200,settings);
+    } catch (err) { return aiFailure(res,err); }
+  }
+
+  const summary = /^\/api\/admin\/summaries\/([a-f0-9]{16})(\/cancel)?$/.exec(path);
+  if (summary) {
+    const session = validateSession(sessionCookie(req));
+    if (session?.role !== 'admin') return sendJson(res,401,{error:'unauthorized'});
+    const [,id,cancel] = summary;
+    try {
+      if (method === 'GET' && !cancel) return sendJson(res,200,summaries.get(id));
+      if (cancel ? method !== 'POST' : !['PUT','DELETE'].includes(method)) {
+        return sendJson(res,405,{error:'invalid'});
+      }
+      const input = await body(req);
+      if (!session.active()) return sendJson(res,401,{error:'unauthorized'});
+      if (cancel) return sendJson(res,200,summaries.cancel(id,input));
+      if (method === 'DELETE') return sendJson(res,200,summaries.remove(id,input));
+      const roomId = store.data.recordings[id]?.sessionId?.split(':')[0];
+      if (roomId && Object.values(store.data.rooms).some(r => r.roomId === roomId && r.e2ee)) {
+        return sendJson(res,409,{error:'disabled'});
+      }
+      const generation = driveGeneration;
+      // A local part may also have a Drive copy. Bind the generation only on actual Drive reads.
+      const current = (scope?: 'drive') => session.active() && (scope !== 'drive' || driveGeneration === generation);
+      return sendJson(res,202,summaries.start(id,input,current));
+    } catch (err) { return aiFailure(res,err); }
+  }
+
   if (method === 'GET' && path === '/api/admin/config') {
     const s = validateSession(sessionCookie(req));
     if (!s || s.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
@@ -813,6 +878,7 @@ export async function handleApi(
     const day = recordingDay(url.searchParams.get('day'), uploadedAt);
     try { saveRecording({...metadata.fields, id, roomName, fileName, size, uploadedAt}, day, sha256, intent, driveInitialized); }
     catch { return sendJson(res, 503, { error:'storage-unavailable' }); }
+    pruneSummaries();
     logger.info(`[recording] ${s.email} uploaded ${fileName} (${size} bytes)`);
     return sendJson(res, 200, { ok: true, id, size });
   }
@@ -857,6 +923,7 @@ export async function handleApi(
       if (!rec.driveId) return sendJson(res,409,{error:'no-drive-copy'});
       delete store.data.recordings[id];
       try { store.save(); } catch { store.data.recordings[id] = rec; return sendJson(res,503,{error:'storage-unavailable'}); }
+      pruneSummaries();
     } else {
       const generation = driveGeneration;
       const current = () => session.active() && generation === driveGeneration && store.data.recordings[id] === rec;
@@ -911,6 +978,7 @@ export async function handleApi(
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
     delete store.data.recordings[id];
     store.save();
+    pruneSummaries();
     logger.info(`[recording] ${s.email} deleted recording ${id}`);
     return sendJson(res, 200, { ok: true });
   }

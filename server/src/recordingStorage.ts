@@ -27,6 +27,9 @@ function bound(record: RecordingRecord) {
   return store.data.recordings[record.id] === record && !!record.export?.destination && record.export.destination === destination();
 }
 
+// Existing Drive copies remain readable when policy disables new exports.
+export { bound as recordingDriveBound };
+
 const active = new Set<string>();
 function permitted(record: RecordingRecord) {
   return store.data.storage?.policy.mode !== 'server' && bound(record);

@@ -12,6 +12,7 @@ import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import './style.css';
 import './wrapping-select.css';
+import { initAi } from './ai';
 import { initRecordingLibrary } from './recording-library';
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
@@ -44,7 +45,7 @@ function showError(id: string, msg: string, isError = true): void {
 }
 
 function show(view: string): void {
-  if (view !== 'dash-view') { apiKeys.hide(); drive.clear(); storage.clear(); }
+  if (view !== 'dash-view') { apiKeys.hide(); drive.clear(); storage.clear(); ai.clear(); }
   for (const v of ['setup-view', 'login-view', 'dash-view']) {
     $<HTMLElement>(`#${v}`).classList.toggle('hidden', v !== view);
   }
@@ -247,6 +248,7 @@ async function loadDashboard(): Promise<void> {
     $('#owner-enroll').classList.toggle('hidden', !!cfg.hasPassword);
     void renderMailSettings();
     apiKeys.show();
+    ai.show();
     $('#privacy-section').hidden = !Number.isInteger(privacy.retentionDays) || !Array.isArray(privacy.downloads);
     daysInput.value = String(privacy.retentionDays ?? '');
     downloads = privacy.downloads ?? [];
@@ -399,6 +401,12 @@ function renderSessions(meetings: any[]): void {
     .join('');
 }
 
+function sessionExpired() {
+  ++dashboardVersion;
+  show('login-view');
+  showError('#login-error', t('ai.unauthorized'));
+}
+const ai = initAi(fmtDateTime, sessionExpired);
 let auditRequest = 0;
 const library = initRecordingLibrary(formatSize, fmtDateTime, rows => {
   lastRecordings = rows;
@@ -409,7 +417,7 @@ const library = initRecordingLibrary(formatSize, fmtDateTime, rows => {
   if (!Array.isArray(privacy?.downloads)) throw new Error('Missing audit');
   downloads = privacy.downloads;
   renderDashboard();
-});
+}, ai);
 
 function renderRecordings(recordings: any[]): void {
   library.render(recordings);

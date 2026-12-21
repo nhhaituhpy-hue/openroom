@@ -1,5 +1,10 @@
 import { lang as getLang } from './i18n';
 
+const summaryLoss = [
+  'This will permanently delete any saved AI summary for the entire recording session. Copy or download it before confirming.',
+  'Thao tác này sẽ xóa vĩnh viễn bản tóm tắt AI đã lưu của toàn bộ phiên ghi (nếu có). Hãy sao chép hoặc tải bản tóm tắt xuống trước khi xác nhận.',
+] as const;
+
 const messages = {
   title: ['Recording library', 'Thư viện bản ghi'],
   sessions: ['Sessions', 'Phiên ghi'],
@@ -45,12 +50,12 @@ const messages = {
   local: ['Delete server copy', 'Xóa bản trên máy chủ'],
   entry: ['Remove library entry', 'Gỡ khỏi thư viện'],
   permanent: ['Delete permanently', 'Xóa vĩnh viễn'],
-  localWarning: ['The server will check the Drive copy before deleting the server file. The library entry and Drive file will stay.',
-    'Máy chủ sẽ kiểm tra bản trên Drive trước khi xóa tệp trên máy chủ. Mục trong thư viện và tệp trên Drive vẫn được giữ lại.'],
-  entryWarning: ['Remove only the library entry. You will lose access through OpenRoom. No file will be deleted from Drive.',
-    'Chỉ gỡ mục này khỏi thư viện. Bạn sẽ không thể truy cập qua OpenRoom nữa. Không xóa tệp trên Drive.'],
-  permanentWarning: ['This is the only known copy. The server file and library entry will be permanently deleted. This cannot be undone.',
-    'Đây là bản duy nhất được ghi nhận. Tệp trên máy chủ và mục trong thư viện sẽ bị xóa vĩnh viễn. Không thể hoàn tác.'],
+  localWarning: ['The server will verify the Drive copy before deleting the server file. OpenRoom keeps the library entry, the Drive file and any saved AI summary.',
+    'Máy chủ sẽ kiểm tra bản trên Drive trước khi xóa tệp trên máy chủ. OpenRoom giữ lại mục trong thư viện, tệp trên Drive và bản tóm tắt AI đã lưu (nếu có).'],
+  entryWarning: [`Removing this entry ends access to this part through OpenRoom. The file stays on Drive. ${summaryLoss[0]}`,
+    `Sau khi gỡ mục này, bạn không thể truy cập phần này qua OpenRoom nữa. Tệp vẫn còn trên Drive. ${summaryLoss[1]}`],
+  permanentWarning: [`This is the only known copy of this part. The server file and library entry will be permanently deleted. ${summaryLoss[0]}`,
+    `Đây là bản duy nhất được ghi nhận của phần này. Tệp trên máy chủ và mục trong thư viện sẽ bị xóa vĩnh viễn. ${summaryLoss[1]}`],
   working: ['Updating…', 'Đang cập nhật…'],
   downloading: ['Preparing download…', 'Đang chuẩn bị tải xuống…'],
   updated: ['Library updated.', 'Đã cập nhật thư viện.'],

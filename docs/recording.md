@@ -109,12 +109,22 @@ Only administrators can browse saved files in **Admin → Recordings**. Each new
 
 Open a session and play its parts in order. The player requests one part at a time (server first when present, otherwise Drive), not a merged movie. Use the next or previous controls or retry if playback stops. A missing file, a revoked grant or unsupported codecs can prevent playback. Each media request goes through the authenticated server and is audited, including requests for playback. Direct links to Google require the viewer’s own Drive access, do not change sharing, and are not counted as OpenRoom downloads.
 
-**Delete server copy** rechecks the Drive file and keeps the index. **Remove library entry** removes only a reference whose local file is absent; keep a separate link first. Removing the only local file with no Drive copy loses the recording. No action deletes a file on Drive.
+**Delete server copy** verifies the Drive file and keeps the library entry and any saved AI summary. **Remove library entry** removes access through OpenRoom when only the Drive copy remains; save the Drive link first. **Delete permanently** destroys the only known copy of the part and removes its entry. None of these actions deletes a Drive file.
+
+Using **Remove library entry** or **Delete permanently** on even one part permanently deletes the saved AI summary for the **entire recording session**. Copy the summary or download it as Markdown before confirming.
 
 Trong **Quản trị → Bản ghi**, mỗi lần bấm ghi tạo một nhóm mới, kể cả khi ghi tiếp sau giờ nghỉ. Phần cũ không có mã phiên hiển thị riêng. Tìm theo phòng, tên tệp, ngày hoặc trạng thái. **Phát liên tục** lần lượt tải từng phần, không ghép video. Có thể chọn tải từ máy chủ hoặc Drive khi còn bản tương ứng. Xem và tải qua OpenRoom đều cần quyền quản trị và được ghi nhật ký. Mở liên kết trực tiếp trên Google cần quyền của tài khoản Google đang đăng nhập.
 
-Xóa bản máy chủ sau khi kiểm tra bản Drive vẫn giữ liên kết. Gỡ mục không còn tệp trên máy chủ chỉ bỏ thông tin trong thư viện, không xóa trên Drive. Hãy giữ liên kết trước khi gỡ. Xóa bản duy nhất khi chưa có bản Drive sẽ mất video.
+**Xóa bản trên máy chủ** kiểm tra lại tệp trên Drive và giữ cả mục trong thư viện lẫn bản tóm tắt AI đã lưu. **Gỡ khỏi thư viện** khiến bạn không thể truy cập phần chỉ còn trên Drive qua OpenRoom; hãy lưu liên kết Drive trước. **Xóa vĩnh viễn** xóa bản duy nhất được biết của phần đó và mục tương ứng trong thư viện. Các thao tác này không xóa tệp trên Drive.
+
+Chọn **Gỡ khỏi thư viện** hoặc **Xóa vĩnh viễn** dù chỉ với một phần cũng sẽ xóa vĩnh viễn bản tóm tắt AI đã lưu của **toàn bộ phiên ghi**. Hãy sao chép bản tóm tắt hoặc tải tệp Markdown trước khi xác nhận.
 
 ## What the statistics mean
 
 `GET /api/admin/analytics?days=N` groups rooms by their creation date (or first join after a history reset), not the date of each later visit. A room can have multiple sittings. Active minutes exclude breaks and time without a host. Total joins include reconnects. Display names are not verified identities; the bounded event history is not an attendance register.
+
+## Optional summaries / Tóm tắt tùy chọn
+
+After stopping and checking the saved parts, an administrator can request a draft for **one recording session**, not the whole reusable room. Recording consent alone does not authorize processing by OpenAI. [Setup, consent, costs and deletion](ai-summary.md).
+
+Sau khi dừng ghi và kiểm tra các phần đã lưu, quản trị viên có thể yêu cầu tóm tắt **một phiên ghi**, không phải toàn bộ lịch sử phòng. Đồng ý ghi hình không đồng nghĩa với đồng ý để OpenAI xử lý. [Thiết lập, xin phép, chi phí và cách xóa](ai-summary.vi.md).

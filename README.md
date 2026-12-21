@@ -6,6 +6,14 @@ OpenRoom is an open-source (MIT) WebRTC classroom and meeting app you host on yo
 
 **Beta on `main`** · For pilot use. No independent penetration test yet. [Deploy on a server](docs/deployment.md) · [Test results](docs/distributed-qa.md) · [Join the beta test](https://github.com/nhhaituhpy-hue/openroom/issues/3)
 
+## Lesson recaps and meeting minutes with the OpenAI API
+
+In **Admin → Recording library**, select one recording session and request a draft in English or Vietnamese. A lesson recap covers concepts, examples and assignments. Meeting minutes separate proposals from decisions and include owners and deadlines when mentioned. Administrators can review, copy, download, regenerate or delete notes independently.
+
+Off by default. After the administrator confirms consent, the server extracts audio from ordered WebM parts on the server or Google Drive. It sends audio to OpenAI for transcription and text to the Responses API for summarization. No video is sent to OpenAI. Bring your own API key; charges apply. Check the draft before sharing. Hosting and recording do not require OpenAI.
+
+[Setup and walkthrough](docs/ai-summary.md) · [Illustrative examples](https://nhhaituhpy-hue.github.io/openroom/?lang=en#ai-summaries) · [Implementation](server/src/openaiSummary.ts) · [Provider-mocked integration test](server/test/summary-api.mjs)
+
 ## In the classroom
 
 Students can listen, watch, chat and raise a hand. When the teacher approves a speaking request, the student decides when to turn on their microphone or camera.

@@ -37,6 +37,13 @@ jobs:
           ./node_modules/.bin/tsc --noEmit
           node --experimental-strip-types --test test/*.mjs
           npm run build
+      - name: Ensure FFmpeg is available for recording summary tests
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
       - name: Build server and test speaker selection, breaks and clock recovery
         working-directory: server
         run: |

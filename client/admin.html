@@ -105,6 +105,68 @@
           </nav>
           <section id="mail-settings" class="admin-section"></section>
           <section id="api-keys" class="admin-section" aria-labelledby="key-title" hidden></section>
+          <section id="ai-settings" class="admin-section ai-panel" aria-labelledby="ai-title" hidden>
+            <div class="section-head">
+              <h2 id="ai-title" data-i18n="ai.title"></h2>
+              <button id="ai-edit" class="ghost" type="button" aria-expanded="false" aria-controls="ai-editor">
+                <span class="ico" data-icon="settings"></span><span data-i18n="ai.settings"></span>
+              </button>
+            </div>
+            <p class="muted" data-i18n="ai.intro"></p>
+            <p id="ai-status" role="status"></p>
+            <div id="ai-editor" hidden>
+              <p class="ai-note" data-i18n="ai.cost"></p>
+              <p id="ai-error" role="alert"></p>
+              <button id="ai-reload" type="button" class="tonal" data-i18n="admin.dash.refresh" hidden></button>
+              <form id="ai-form" method="post" autocomplete="off" novalidate hidden>
+                <fieldset id="ai-fields">
+                  <div class="ai-field ai-check">
+                    <label for="ai-enabled" data-i18n="ai.enable"></label>
+                    <input id="ai-enabled" aria-describedby="ai-enabled-example" aria-invalid="false" type="checkbox" autocomplete="off">
+                    <small id="ai-enabled-example" class="field-example" data-i18n="ai.enableExample"></small>
+                  </div>
+                  <p id="ai-has-key" class="muted"></p>
+                  <div class="ai-field">
+                    <label for="ai-key" data-i18n="ai.key"></label>
+                    <input id="ai-key" aria-describedby="ai-key-example" aria-invalid="false" type="password" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                    <small id="ai-key-example" class="field-example" data-i18n="ai.keyExample"></small>
+                    <small id="ai-key-error" class="field-error" role="alert"></small>
+                  </div>
+                  <div class="ai-field ai-check">
+                    <label for="ai-remove" data-i18n="ai.remove"></label>
+                    <input id="ai-remove" aria-describedby="ai-remove-example" aria-invalid="false" type="checkbox" autocomplete="off">
+                    <small id="ai-remove-example" class="field-example" data-i18n="ai.removeExample"></small>
+                  </div>
+                  <div class="ai-grid">
+                    <div class="ai-field">
+                      <strong data-i18n="ai.transcription"></strong>
+                      <code>gpt-transcribe</code>
+                    </div>
+                    <div class="ai-field">
+                      <label for="ai-model" data-i18n="ai.model"></label>
+                      <select id="ai-model" aria-describedby="ai-model-example" aria-invalid="false"><option>gpt-5.4-mini</option><option>gpt-5.5</option></select>
+                      <small id="ai-model-example" class="field-example" data-i18n="ai.modelExample"></small>
+                    </div>
+                    <div class="ai-field">
+                      <label for="ai-language" data-i18n="ai.default"></label>
+                      <select id="ai-language" aria-describedby="ai-language-example" aria-invalid="false"><option value="vi" data-i18n="ai.vi"></option><option value="en" data-i18n="ai.en"></option></select>
+                      <small id="ai-language-example" class="field-example" data-i18n="ai.languageExample"></small>
+                    </div>
+                    <div class="ai-field">
+                      <label for="ai-minutes" data-i18n="ai.minutes"></label>
+                      <input id="ai-minutes" aria-describedby="ai-minutes-example" aria-invalid="false" type="number" inputmode="numeric" min="1" max="480" step="1" required>
+                      <small id="ai-minutes-example" class="field-example" data-i18n="ai.minutesExample"></small>
+                      <small id="ai-minutes-error" class="field-error" role="alert"></small>
+                    </div>
+                  </div>
+                  <div class="ai-actions">
+                    <button type="submit" class="primary" id="ai-save" data-i18n="ai.save"></button>
+                    <button type="button" class="ghost" id="ai-discard" data-i18n="home.cancel"></button>
+                  </div>
+                </fieldset>
+              </form>
+            </div>
+          </section>
           <section id="owner-enroll" class="admin-section hidden">
             <h2 data-i18n="owner.enroll"></h2>
             <p class="muted" data-i18n="owner.upgrade"></p>
@@ -397,6 +459,71 @@
         </main>
       </div>
     </div>
+
+    <dialog id="summary-dialog" class="ai-panel" aria-labelledby="summary-title" aria-describedby="summary-target">
+      <header class="section-head">
+        <h2 id="summary-title" data-i18n="ai.summary"></h2>
+        <button type="button" class="ghost" id="summary-close" autofocus data-i18n="admin.close"></button>
+      </header>
+      <strong id="summary-target"></strong>
+      <p class="muted" id="summary-info"></p>
+      <p role="status" id="summary-status"></p>
+      <p role="alert" id="summary-error"></p>
+      <button type="button" class="tonal" id="summary-refresh" data-i18n="admin.dash.refresh" hidden></button>
+      <section id="summary-running" hidden>
+        <progress id="summary-progress" aria-labelledby="summary-status"></progress>
+        <p class="muted" data-i18n="ai.background"></p>
+        <button type="button" class="ghost" id="summary-cancel" data-i18n="ai.cancel"></button>
+      </section>
+      <section id="summary-output" hidden>
+        <p id="summary-details" class="muted"></p>
+        <p class="ai-note" data-i18n="ai.review"></p>
+        <article id="summary-text" tabindex="0" dir="auto"></article>
+        <div class="ai-actions">
+          <button type="button" class="tonal" id="summary-copy"><span class="ico" data-icon="copy"></span><span data-i18n="ai.copy"></span></button>
+          <button type="button" class="ghost" id="summary-download"><span class="ico" data-icon="download"></span><span data-i18n="ai.download"></span></button>
+          <button type="button" class="ghost" id="summary-regenerate" data-i18n="ai.regenerate"></button>
+          <button type="button" class="ghost danger" id="summary-delete" data-i18n="ai.delete"></button>
+        </div>
+        <p id="summary-export" role="status"></p>
+      </section>
+      <section id="summary-confirmation" hidden>
+        <p class="ai-note" data-i18n="ai.warning"></p>
+        <div class="ai-actions">
+          <button type="button" class="ghost" id="summary-keep" data-i18n="home.cancel"></button>
+          <button type="button" class="danger-solid" id="summary-confirm" data-i18n="ai.delete"></button>
+        </div>
+      </section>
+      <p id="summary-blocked" class="ai-note" hidden></p>
+      <a id="summary-settings" href="#ai-settings" class="tonal" data-i18n="ai.settings" hidden></a>
+      <section id="summary-options" hidden>
+        <p class="muted" id="summary-models"></p>
+        <div class="ai-grid">
+          <div class="ai-field">
+            <label for="summary-kind" data-i18n="ai.kind"></label>
+            <select id="summary-kind" aria-describedby="summary-kind-example" aria-invalid="false"><option value="meeting" data-i18n="ai.meeting"></option><option value="lesson" data-i18n="ai.lesson"></option></select>
+            <small id="summary-kind-example" class="field-example" data-i18n="ai.kindExample"></small>
+          </div>
+          <div class="ai-field">
+            <label for="summary-language" data-i18n="ai.language"></label>
+            <select id="summary-language" aria-describedby="summary-language-example" aria-invalid="false"><option value="vi" data-i18n="ai.vi"></option><option value="en" data-i18n="ai.en"></option></select>
+            <small id="summary-language-example" class="field-example" data-i18n="ai.languageExample"></small>
+          </div>
+        </div>
+        <p class="ai-note" data-i18n="ai.cost"></p>
+        <p id="summary-replace" data-i18n="ai.replace" hidden></p>
+        <div class="ai-field ai-check">
+          <label for="summary-consent" data-i18n="ai.agree"></label>
+          <input id="summary-consent" aria-describedby="summary-consent-example" aria-invalid="false" type="checkbox" autocomplete="off">
+          <small id="summary-consent-example" class="field-example" data-i18n="ai.agreeExample"></small>
+          <small id="summary-consent-error" class="field-error" role="alert"></small>
+        </div>
+        <div class="ai-actions">
+          <button type="button" class="primary" id="summary-start"></button>
+          <button type="button" class="ghost" id="summary-back" data-i18n="home.cancel" hidden></button>
+        </div>
+      </section>
+    </dialog>
 
     <script type="module" src="/src/admin.ts"></script>
   </body>

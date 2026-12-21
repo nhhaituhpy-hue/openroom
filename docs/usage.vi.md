@@ -93,7 +93,9 @@ Chỉ quản trị viên xem được **Quản trị → Bản ghi**. Tìm theo 
 
 1. **Phát liên tục** tải lần lượt từng phần, ưu tiên máy chủ nếu còn tệp, nếu không thì dùng Drive. Không ghép thành một video. Nếu lỗi, thử lại phần đó hoặc chuyển sang phần sau khi thiếu tệp.
 2. Chọn **Tải từ máy chủ** hoặc **Tải từ Drive** nếu còn bản tương ứng. **Mở trên Drive** cần quyền của tài khoản Google đang xem. Khi gửi lỗi, kiểm tra quyền và dung lượng, chọn **Gửi lại lên Drive** nếu có rồi làm mới. Đổi đích có thể chặn lần thử lại; hệ thống không tự chuyển sang tài khoản khác.
-3. Đọc xác nhận cho từng phần. **Xóa bản trên máy chủ** kiểm tra lại bản Drive và giữ mục trong thư viện. **Gỡ khỏi thư viện** chỉ bỏ thông tin khi không còn tệp trên máy chủ; hãy giữ liên kết Drive trước. **Xóa vĩnh viễn** xóa bản duy nhất được biết trên máy chủ và mục tương ứng. Các thao tác này không xóa tệp trên Google Drive.
+3. **Xóa bản trên máy chủ** kiểm tra lại tệp trên Drive và giữ cả mục trong thư viện lẫn bản tóm tắt AI đã lưu. **Gỡ khỏi thư viện** khiến bạn không thể truy cập phần chỉ còn trên Drive qua OpenRoom; hãy lưu liên kết Drive trước. **Xóa vĩnh viễn** xóa bản duy nhất được biết của phần đó và mục tương ứng trong thư viện. Các thao tác này không xóa tệp trên Drive.
+
+   Chọn **Gỡ khỏi thư viện** hoặc **Xóa vĩnh viễn** dù chỉ với một phần cũng sẽ xóa vĩnh viễn bản tóm tắt AI đã lưu của **toàn bộ phiên ghi**. Hãy sao chép bản tóm tắt hoặc tải tệp Markdown trước khi xác nhận.
 
 <a id="accounts"></a>
 ## Tài khoản quản trị và email tùy chọn
@@ -127,3 +129,7 @@ Chỉ bảo vệ nội dung mic, camera và màn hình, không bảo vệ chat h
 ## Mời người dùng thiết bị khác
 
 Cấu hình [HTTPS và cổng truyền âm thanh, hình ảnh](deployment.md#trien-khai) rồi sao chép lời mời từ địa chỉ đó. Thử tiếng và hình từ mạng khác. Mặc định không cấu hình STUN/TURN; cân nhắc [TURN tự quản](turn.vi.md) cho mạng hạn chế. Đây là bản beta chạy trên một máy chủ. Giới hạn số người được vào không phải sức tải đã đo; hãy [kiểm thử máy chủ](capacity-planning.md) trước khi mở lớp đông người.
+
+## Tóm tắt bằng OpenAI API (tùy chọn)
+
+Không cần OpenAI để sử dụng OpenRoom. Nếu có sự đồng ý xử lý âm thanh qua dịch vụ bên ngoài, quản trị viên có thể nhập khóa riêng tại `/admin`, chọn giới hạn thời lượng, rồi mở **Thư viện bản ghi** để tóm tắt từng phiên học hoặc họp. Mặc định tắt, có phí API. [Cài đặt, sử dụng và xóa bản tóm tắt](ai-summary.vi.md).

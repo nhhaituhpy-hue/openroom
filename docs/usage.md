@@ -93,7 +93,9 @@ Only administrators can browse **Admin → Recordings**. Search by room or file 
 
 1. **Play in order** fetches one part at a time, server first when present, otherwise Drive. It does not merge files. Retry a failed part or skip to the next if one is missing.
 2. Choose **Download from server** or **Download from Drive** when available. **Open on Drive** needs the viewer’s own Google permissions. For a failed transfer, check access and quota, use **Retry upload** when offered and refresh. A changed destination can block retries; files are not redirected to another account.
-3. Read the confirmation for each part. **Delete server copy** checks Drive again and keeps the library entry. **Remove library entry** forgets a reference when no local file remains; save the Drive link first. **Delete permanently** destroys the only known local copy and its entry. None of these deletes the Google file.
+3. **Delete server copy** verifies the Drive file and keeps the library entry and any saved AI summary. **Remove library entry** removes access through OpenRoom when only the Drive copy remains; save the Drive link first. **Delete permanently** destroys the only known copy of the part and removes its entry. None of these actions deletes a Drive file.
+
+   Using **Remove library entry** or **Delete permanently** on even one part permanently deletes the saved AI summary for the **entire recording session**. Copy the summary or download it as Markdown before confirming.
 
 <a id="accounts"></a>
 ## Manage sign-in and optional email
@@ -127,3 +129,7 @@ Only microphone, camera and screen content are covered, not chat or metadata. No
 ## Invite another device
 
 Use [HTTPS and reachable media ports](deployment.md), then copy a fresh invitation from that origin. Test audio and video from another network. No STUN/TURN service is configured by default; consider [self-hosted TURN](turn.md) for restrictive networks. This is a single-server beta. Admission limits are not measured capacity; [test your deployment](capacity-planning.md) before a large class.
+
+## OpenAI API summaries (optional)
+
+OpenRoom works without OpenAI. With consent for external audio processing, enter your own key in `/admin`, set a duration limit and choose a lesson or meeting in the **Recording library**. Off by default; API charges apply. [Configure, use and delete summaries](ai-summary.md).

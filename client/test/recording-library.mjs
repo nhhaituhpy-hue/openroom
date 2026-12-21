@@ -235,7 +235,7 @@ test('media authorization loss is distinguishable from a broken part, so a concu
 });
 
 // Run the real controller and API wrapper against a held media response.
-async function libraryFixture(t) {
+async function libraryFixture(t, locale = 'en') {
   const { build } = await import('vite');
   const { fileURLToPath } = await import('node:url');
   const [bundle] = await build({
@@ -260,7 +260,7 @@ async function libraryFixture(t) {
     return elements.get(id);
   };
   const globals = {
-    localStorage: { getItem: () => 'en', removeItem() {} },
+    localStorage: { getItem: () => locale, removeItem() {} },
     window: { addEventListener() {}, clearTimeout() {}, setTimeout(fn) { fn(); } },
     document: { createElement: element, getElementById: get },
     MutationObserver: class { observe() {} },
@@ -270,7 +270,7 @@ async function libraryFixture(t) {
     Object.defineProperty(globalThis, key, { value, configurable: true });
     t.after(() => { if (old) Object.defineProperty(globalThis, key, old); else delete globalThis[key]; });
   }
-  const { initRecordingLibrary } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+  const { initRecordingLibrary } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}#${locale}`);
   const library = initRecordingLibrary(String, String, () => {}, async () => {});
   const rows = [row('server'), row('both', { driveId: 'verified' }), row('remote', { local: false, driveId: 'other' }),
     row('failed', { sync: 'failed', retryable: true })];
@@ -280,6 +280,29 @@ async function libraryFixture(t) {
   const replies = [];
   const fetch = t.mock.method(globalThis, 'fetch', () => replies.shift() ?? held.promise);
   return { get, action, held, fetch, saved, replies };
+}
+
+for (const [locale, loss, advice, kept] of [
+  ['en', /permanently delete.*saved AI summary.*entire recording session/i, /copy or download.*before confirming/i, /keeps?.*summary/i],
+  ['vi', /xóa vĩnh viễn.*bản tóm tắt AI.*toàn bộ phiên ghi/i, /sao chép hoặc tải.*trước khi xác nhận/i, /giữ.*bản tóm tắt/i],
+]) {
+  test(`removing any part warns about losing session notes, unlike releasing a verified server copy (${locale})`, async t => {
+    const { get, action, fetch } = await libraryFixture(t, locale);
+    for (const scope of ['entry', 'permanent', 'local']) {
+      action(scope).onclick();
+      assert.equal(get('library-dialog').open, true);
+      const warning = get('library-warning').textContent;
+      if (scope === 'local') {
+        assert.match(warning, kept);
+        assert.doesNotMatch(warning, loss);
+      } else {
+        assert.match(warning, loss);
+        assert.match(warning, advice);
+      }
+      get('library-cancel').onclick();
+    }
+    assert.equal(fetch.mock.callCount(), 0);
+  });
 }
 
 test('a pending download locks every removal, including other rows and direct handlers, until the file is saved', async t => {
