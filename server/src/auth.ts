@@ -1,3 +1,4 @@
+import { enabled } from './directoryState.js';
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { logger } from './logger.js';
@@ -86,6 +87,10 @@ export function emailDomain(email: string): string {
 }
 
 export function isEmailAllowed(email: string): boolean {
+  const directory = store.data.directory;
+  const member = directory?.accounts.find(a => a.email === email);
+  if (directory && member) return !!member.passwordHash && enabled(directory, member);
+  if (directory?.managed) return false;
   const domain = emailDomain(email);
   if (!domain) return false;
   for (let d of store.data.admin.allowedDomains) {
@@ -104,13 +109,14 @@ export function isEmailAllowed(email: string): boolean {
 const sessions = new Map<string, Session>();
 const sessionKey = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
 const challenges = new Map<string, OtpRecord>();
-const otpRate = new Map<string, number>(); // email -> lastSentAt (in-memory throttle)
+// Object identity distinguishes superseded requests even within one millisecond.
+const otpRate = new Map<string, { at: number }>();
 
 export function pruneAuth(): void {
   const now = Date.now();
   for (const [id, session] of sessions) if (now >= session.expiresAt) sessions.delete(id);
   for (const [email, otp] of challenges) if (now >= otp.expiresAt) challenges.delete(email);
-  for (const [email, at] of otpRate) if (now - at >= config.otpRateLimitMs) otpRate.delete(email);
+  for (const [email, { at }] of otpRate) if (now - at >= config.otpRateLimitMs) otpRate.delete(email);
 }
 
 export interface OtpRequestResult {
@@ -123,20 +129,21 @@ export async function requestOtp(email: string): Promise<OtpRequestResult> {
   const clean = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return { ok: false, error: 'invalid-email' };
   if (!store.data.admin.configured) return { ok: false, error: 'admin-not-configured' };
-  // Only the admin email or a domain-allowlisted address may authenticate.
+  // Explicit accounts take precedence over domain rules.
   if (clean !== store.data.admin.email && !isEmailAllowed(clean)) {
     return { ok: false, error: 'email-not-allowed' };
   }
 
-  const last = otpRate.get(clean) ?? 0;
+  const last = otpRate.get(clean)?.at ?? 0;
   if (Date.now() - last < config.otpRateLimitMs) return { ok: false, error: 'rate-limited' };
   const at = Date.now();
-  otpRate.set(clean, at);
+  const attempt = { at };
+  otpRate.set(clean, attempt);
   challenges.delete(clean);
   const code = generateOtp();
   const sent = await sendOtpEmail(clean, code);
   // Never activate a failed, expired or superseded delivery.
-  if ((!sent.ok && !config.logOtp) || otpRate.get(clean) !== at || Date.now() >= at + config.otpTtlMs) {
+  if ((!sent.ok && !config.logOtp) || otpRate.get(clean) !== attempt || Date.now() >= at + config.otpTtlMs) {
     logger.warn('[otp] delivery failed or expired');
     return { ok: false, error: 'email-send-failed' };
   }
@@ -169,6 +176,7 @@ export function verifyOtp(email: string, code: string): OtpVerifyResult {
   }
 
   challenges.delete(clean);
+  if (clean !== store.data.admin.email && !isEmailAllowed(clean)) return { ok: false, error: 'email-not-allowed' };
   const role: 'admin' | 'host' = clean === store.data.admin.email ? 'admin' : 'host';
   return { ok: true, token: issueSession(clean, role), role };
 }
@@ -226,15 +234,33 @@ export function watchSession(session: Session, close: () => void): () => void {
 export function revokeSession(token: string | undefined, all = false): void {
   const current = validateSession(token);
   if (!current) return;
+  revokeMatching(session => all ? session.email === current.email : session === current);
+}
+
+// OIDC has no verified email until the exchange completes. Reject any flow
+// spanning an access change, including a disable followed by a re-enable.
+let generation = 0;
+export function loginGeneration(): number { return generation; }
+
+export function invalidateLogins(affected: (email: string) => boolean): void {
+  generation++;
+  for (const email of challenges.keys()) if (affected(email)) challenges.delete(email);
+  for (const email of otpRate.keys()) if (affected(email)) otpRate.delete(email);
+  revokeMatching(session => affected(session.email));
+}
+
+function revokeMatching(matches: (session: Session) => boolean): void {
   // Invalidate the whole set before closing sockets. Logout never needs a disk write.
   const revoked: Session[] = [];
   for (const [id, session] of sessions) {
-    if (all ? session.email === current.email : session === current) {
+    if (matches(session)) {
       sessions.delete(id);
       revoked.push(session);
     }
   }
   for (const session of revoked) {
-    for (const close of listeners.get(session) ?? []) close();
+    for (const close of listeners.get(session) ?? []) {
+      try { close(); } catch { logger.warn('[auth] could not close a revoked socket'); }
+    }
   }
 }

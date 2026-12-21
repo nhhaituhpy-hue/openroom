@@ -1,3 +1,4 @@
+import { validDirectory, type DirectoryState } from './directoryState.js';
 import { readPrivate, writePrivate } from './privateFile.js';
 import path from 'node:path';
 import { config } from './config.js';
@@ -25,6 +26,8 @@ export interface AdminConfig {
 }
 
 export interface RoomRecord {
+  departmentId?: string;
+  ownerId?: string;
   e2ee?: string; // Public key commitment only; never the room key.
   roomId: string;
   inviteCode: string;
@@ -52,6 +55,7 @@ export interface MeetingEvent {
 
 /** History of a meeting/class session (for stats, tracking and management). */
 export interface MeetingRecord {
+  ownerId?: string; // Upload identity survives closure, not a grant to read history.
   historyCleared?: boolean;
   elapsedBaseline?: number;
   roomId: string;
@@ -110,6 +114,7 @@ export interface RecordingRecord {
 }
 
 interface StateShape {
+  directory?: DirectoryState;
   storage?: { policy: StoragePolicy; revision: string };
   downloads: { ts: number; email: string; recordingId: string }[];
   retentionDays: number;
@@ -148,6 +153,7 @@ function snapshot(raw: Partial<StateShape>): StateShape {
       (admin.fromEmail !== undefined && typeof admin.fromEmail !== 'string') ||
       (admin.driveFolderId !== undefined && typeof admin.driveFolderId !== 'string') ||
       (admin.setupAt !== undefined && !Number.isFinite(admin.setupAt)) ||
+      (raw.directory !== undefined && (!admin.configured || !validDirectory(raw.directory, admin.email))) ||
       (raw.storage !== undefined && (!validPolicy(raw.storage?.policy) ||
         typeof raw.storage.revision !== 'string' || !raw.storage.revision)) ||
       (raw.retentionDays !== undefined && (!Number.isInteger(raw.retentionDays) || raw.retentionDays < 0 || raw.retentionDays > 3650)) ||
@@ -165,6 +171,7 @@ function snapshot(raw: Partial<StateShape>): StateShape {
       driveFolderId: admin.driveFolderId ?? '',
       ...(typeof admin.driveFolderRevision === 'string' && {driveFolderRevision:admin.driveFolderRevision}),
     },
+    ...(raw.directory && {directory: raw.directory}),
     ...(raw.storage && {storage: raw.storage}),
     downloads: raw.downloads ?? [], retentionDays: raw.retentionDays ?? 0,
     rooms: raw.rooms ?? {}, meetings: raw.meetings ?? {}, recordings: raw.recordings ?? {},

@@ -104,12 +104,14 @@ export function createMeeting(
   inviteCode: string,
   roomName: string,
   hostEmail: string,
+  ownerId?: string,
 ): void {
   store.data.meetings[roomId] = {
     roomId,
     inviteCode,
     roomName,
     hostEmail,
+    ...(ownerId && { ownerId }),
     createdAt: Date.now(),
     closedAt: null,
     peakPeers: 0,
@@ -151,17 +153,17 @@ export function touchMeetingPeak(roomId: string, peerCount: number): void {
 // Closing a room stops the browser recorder asynchronously. Keep only the
 // upload identity for its final parts, never a meeting or attendance data.
 const tailGraceMs = 5 * 60_000;
-const recordingTails = new Map<string, { hostEmail: string; roomName: string; expires: number }>();
+const recordingTails = new Map<string, { hostEmail: string; ownerId?: string; roomName: string; expires: number }>();
 
-function allowRecordingTail(roomId: string, hostEmail: string, roomName: string): void {
-  const tail = { hostEmail, roomName, expires: Date.now() + tailGraceMs };
+function allowRecordingTail(roomId: string, hostEmail: string, roomName: string, ownerId?: string): void {
+  const tail = { hostEmail, ownerId, roomName, expires: Date.now() + tailGraceMs };
   recordingTails.set(roomId, tail);
   setTimeout(() => {
     if (recordingTails.get(roomId) === tail) recordingTails.delete(roomId);
   }, tailGraceMs).unref();
 }
 
-export function recordingRoom(roomId: string): { hostEmail: string; roomName: string } | undefined {
+export function recordingRoom(roomId: string): { hostEmail: string; ownerId?: string; roomName: string } | undefined {
   const meeting = store.data.meetings[roomId];
   if (meeting) return meeting;
   const tail = recordingTails.get(roomId);
@@ -171,7 +173,7 @@ export function recordingRoom(roomId: string): { hostEmail: string; roomName: st
 export function closeMeeting(roomId: string): void {
   const m = store.data.meetings[roomId];
   if (m?.historyCleared) {
-    allowRecordingTail(roomId, m.hostEmail, m.roomName);
+    allowRecordingTail(roomId, m.hostEmail, m.roomName, m.ownerId);
     delete store.data.meetings[roomId];
     store.save();
     return;

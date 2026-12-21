@@ -49,6 +49,8 @@ Use the addresses below **on your own OpenRoom server**, not on the project webs
 
 In **People**, turn on **Stop admitting guests** to clear the queue and silence join requests without interrupting anyone already connected. Turn it off to accept guests again. This also blocks direct entry and guests trying to reconnect. Hosts can still rejoin. The setting stays in effect across restarts and invite changes until a host turns it off. Guests must retry with a valid invite; the original waiting policy still applies. Speaking and screen requests are unaffected. If a link has leaked, replace it before reopening.
 
+[Accounts and departments](departments.md) — Give each organizer a separate account without sharing the administrator password. Outgoing email is optional. The management interface is not included yet.
+
 [Guest protection](protection.md) — Rate limits help keep guest entry available during bursts. Automatic verification uses local ALTCHA. Cloudflare Turnstile is optional. Review protection settings and totals in Admin, or verify every new guest from People.
 
 | Task | What to do |
@@ -110,7 +112,7 @@ Only administrators can browse **Admin → Recordings**. Search by room or file 
 
 - At `/admin`, sign in with your administrator email and password. On an [upgrade](auth.md#upgrading-an-existing-installation) without a password, use existing OTP or OIDC first, then **Add a password**. Never repeat setup. Test sign-in separately before disabling mail. Sign out of this browser or all sessions after saving work.
 - **Outgoing email → Set up email:** choose SMTP with TLS or Resend, enter a verified sender and provider credentials, then **Test and save**. Tests go only to the administrator. Provider acceptance is not delivery; check inbox and spam. You can retest, change provider or turn mail off. Turning it off stops codes and invitations, not password access.
-- Leave allowed host domains empty for administrator-only hosting. `example.org` includes subdomains; `*` allows every domain. Other hosts use the Host tab at `/?tab=host` with email codes or configured organization sign-in (OIDC also checks groups). Guests need neither. [Roles and login](auth.md)
+- With no individual accounts, leave allowed host domains empty for administrator-only hosting. `example.org` includes subdomains; `*` allows every domain. Other hosts use the Host tab at `/?tab=host` with email codes or configured organization sign-in (OIDC also checks groups). Guests need neither. [Roles and login](auth.md)
 
 <a id="privacy"></a>
 ## Read reports and manage retention

@@ -1,3 +1,4 @@
+import { accountProfile, activateAccount, changePassword, currentEnabledAccount, directory, updateDirectory } from './departmentAccounts.js';
 import { publicProtection, saveProtection } from './protectionSettings.js';
 import { admissionStats, refreshAdmission } from './verifyGuest.js';
 import { createSummaryJobs } from './summaryJobs.js';
@@ -29,10 +30,13 @@ import { allowInvite } from './joinLimit.js';
 import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './invites.js';
 import { LegacyDriveLocked, disconnectDrive, effectiveDrive, applyDriveSettings, saveRefreshToken } from './driveVault.js';
 import { store, validPolicy, type StoragePolicy } from './store.js';
+import { activeAccount } from './departmentAccounts.js';
 import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
 import { closeMeeting, createMeeting, reportClock, status } from './sessions.js';
 import { buildOAuthUrl, exchangeCodeForToken, driveIdValid } from './drive.js';
 import {
+  invalidateLogins,
+  isEmailAllowed,
   issueSession,
   generateRoomId,
   requestOtp,
@@ -48,6 +52,14 @@ function sendJson(res: http.ServerResponse, status: number, obj: unknown): true 
   });
   res.end(JSON.stringify(obj));
   return true;
+}
+
+function directoryResult(res: http.ServerResponse, result: {ok?: boolean; error?: string}) {
+  const { error } = result;
+  const status = error === 'storage' ? 503 : error === 'stale-directory' ? 409 :
+    error === 'rate-limited' ? 429 : error === 'account-disabled' || error === 'forbidden' ? 403 :
+    error === 'unauthorized' || error === 'invalid-login' ? 401 : error ? 400 : 200;
+  return sendJson(res, status, error ? { error } : result);
 }
 
 function aiFailure(res: http.ServerResponse, err: unknown) {
@@ -240,12 +252,27 @@ export async function handleApi(
     return true;
   }
 
+  if (path === '/api/admin/directory') {
+    const session = validateSession(sessionCookie(req));
+    if (!session) return sendJson(res, 401, { error: 'unauthorized' });
+    if (session.role !== 'admin') return sendJson(res, 403, { error: 'forbidden' });
+    if (method === 'GET') return sendJson(res, 200, directory());
+    if (method === 'POST') {
+      const b = await body(req);
+      if (!session.active()) return sendJson(res, 401, { error: 'unauthorized' });
+      if (!b || typeof b !== 'object' || Array.isArray(b)) return sendJson(res, 400, { error: 'invalid-json' });
+      return directoryResult(res, updateDirectory(b));
+    }
+    return sendJson(res, 405, { error: 'method-not-allowed' });
+  }
+
   // --- Admin ------------------------------------------------------------
   if (method === 'GET' && path === '/api/admin/status') {
     const mail = mailStatus();
     return sendJson(res, 200, {
       configured: store.data.admin.configured,
       oidc: !!oidcSettings(),
+      accountLogin: !!store.data.directory?.accounts.length,
       setupOpen: setupOpen(),
       hasPassword: !!store.data.admin.passwordHash,
       otp: mail.emailProvider !== 'none' || config.logOtp,
@@ -281,21 +308,44 @@ export async function handleApi(
     return sendJson(res, 200, { ok: true });
   }
 
+  if (method === 'POST' && path === '/api/auth/change-password') {
+    const session = validateSession(sessionCookie(req));
+    if (!session) return sendJson(res, 401, { error: 'unauthorized' });
+    const b = await body(req);
+    if (!session.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    if (!onlyFields(b, ['currentPassword', 'password'])) return sendJson(res, 400, { error: 'invalid-password' });
+    const result = await changePassword(session, b.currentPassword, b.password);
+    if (result.ok) setSessionCookie(res);
+    return directoryResult(res, result);
+  }
+
+  if (method === 'POST' && path === '/api/auth/activate') {
+    const b = await body(req);
+    if (!onlyFields(b, ['token', 'password'])) return sendJson(res, 400, { error: 'invalid-activation' });
+    return directoryResult(res, await activateAccount(b.token, b.password));
+  }
+
   if (method === 'POST' && path === '/api/auth/password') {
     const b = await body(req);
     const admin = store.data.admin;
     if (!onlyFields(b, ['email', 'password']) || typeof b.email !== 'string' || typeof b.password !== 'string' ||
-        b.password.length > 256 || !admin.configured || !admin.passwordHash) {
+        b.password.length > 256 || !admin.configured) {
       return sendJson(res, 401, { error: 'invalid-login' });
     }
-    const hash = admin.passwordHash;
-    const verified = await passwordWork(() => verifyPassword(b.password, hash));
+    const email = b.email.trim().toLowerCase();
+    const owner = email === admin.email;
+    const account = store.data.directory?.accounts.find(a => a.email === email);
+    const hash = owner ? admin.passwordHash : account?.passwordHash;
+    // Unknown addresses perform the same bounded work but can never authenticate.
+    const dummy = `scrypt-v1:${'0'.repeat(32)}:${'0'.repeat(64)}`;
+    const verified = await passwordWork(() => verifyPassword(b.password, hash ?? dummy));
     if (verified === undefined) return sendJson(res, 429, { error: 'rate-limited' });
-    if (!verified || b.email.trim().toLowerCase() !== admin.email || store.data.admin.passwordHash !== hash) {
+    if (!verified || !hash || (owner ? store.data.admin.passwordHash !== hash || store.data.admin.email !== email
+      : !account || !currentEnabledAccount(account))) {
       return sendJson(res, 401, { error: 'invalid-login' });
     }
     revokeSession(sessionCookie(req));
-    setSessionCookie(res, issueSession(admin.email, 'admin'));
+    setSessionCookie(res, issueSession(email, owner ? 'admin' : 'host'));
     return sendJson(res, 200, { ok: true });
   }
 
@@ -340,7 +390,7 @@ export async function handleApi(
   if (method === 'GET' && path === '/api/auth/me') {
     const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
-    return sendJson(res, 200, { email: s.email, role: s.role });
+    return sendJson(res, 200, { email: s.email, role: s.role, account: accountProfile(s.email) });
   }
 
   if (method === 'POST' && (path === '/api/auth/logout' || path === '/api/auth/logout-all')) {
@@ -386,6 +436,7 @@ export async function handleApi(
     if (e2ee !== undefined && (typeof e2ee !== 'string' || !/^[0-9a-f]{64}$/.test(e2ee))) {
       return sendJson(res, 400, { error: 'invalid-e2ee' });
     }
+    const account = s.role === 'host' ? activeAccount(s.email) : undefined;
     const sendRoom = (roomId: string, inviteCode: string) => sendJson(res, 200, {
       ok: true,
       roomId,
@@ -431,6 +482,7 @@ export async function handleApi(
       inviteExpiresAt,
       waitingRoom: b?.waitingRoom === true,
       hostEmail: s.email,
+      ...(account && { departmentId: account.departmentId, ownerId: account.id }),
       name,
       createdAt: Date.now(),
       ...(scheduledAt !== undefined ? { scheduledAt } : {}),
@@ -438,7 +490,7 @@ export async function handleApi(
     };
     // createMeeting saves both records in the same atomic store replacement.
     try {
-      createMeeting(roomId, inviteCode, name, s.email);
+      createMeeting(roomId, inviteCode, name, s.email, account?.id);
     } catch (error) {
       delete store.data.rooms[inviteCode];
       delete store.data.meetings[roomId];
@@ -681,6 +733,7 @@ export async function handleApi(
       admin.driveFolderRevision = randomUUID();
     }
     store.commitAdmin(admin);
+    if (b.allowedDomains !== undefined) invalidateLogins(email => email !== admin.email && !isEmailAllowed(email));
     if (b.driveFolderId !== undefined) driveChanged();
     return sendJson(res, 200, { ok: true, ...adminStatus() });
   }
