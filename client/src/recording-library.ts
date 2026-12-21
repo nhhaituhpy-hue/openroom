@@ -40,7 +40,8 @@ function driveLink(id: string, folder = false) {
 }
 
 export function initRecordingLibrary(size: (bytes: number) => string, date: (ts: number) => string,
-  saveRows: (rows: Recording[]) => void, refreshAudit: () => Promise<void>) {
+  saveRows: (rows: Recording[]) => void, refreshAudit: () => Promise<void>,
+  summaries?: { button(group: Group): HTMLButtonElement; clear(): void }) {
   const root = document.getElementById('dash-recordings')!;
   const dash = document.getElementById('dash-view')!;
   const dialog = el('dialog') as HTMLDialogElement;
@@ -165,6 +166,7 @@ export function initRecordingLibrary(size: (bytes: number) => string, date: (ts:
       const all = action('playAll', () => play(group, 0, all), 'play', 'primary');
       tools.append(all);
     }
+    if (summaries) tools.append(summaries.button(group));
     const folders = new Set(parts.map(p => p.driveFolderId).filter(validDriveId));
     for (const folder of folders) {
       const link = driveLink(folder, true);
@@ -238,6 +240,7 @@ export function initRecordingLibrary(size: (bytes: number) => string, date: (ts:
     }
   }
   function accessLost() {
+    summaries?.clear();
     stale = true;
     player.stop();
     download?.abort();

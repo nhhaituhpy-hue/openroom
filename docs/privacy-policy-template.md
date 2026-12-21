@@ -42,3 +42,9 @@ Google Drive, nhà vận hành TURN. Ghi "không có" nếu media, thư và lưu
 ## Your rights / Quyền của bạn
 Contact [email] to ask what data about you is stored or to request deletion.
 Liên hệ [email] để hỏi dữ liệu nào về bạn đang được lưu hoặc yêu cầu xóa.
+
+## Optional AI summaries / Tóm tắt bằng AI (tùy chọn)
+
+[Disabled / enabled]. With permission for this separate purpose, an administrator may send recorded audio (not video) to OpenAI for transcription and text to OpenAI for summarization. Voices and spoken details may identify people. State your legal basis and consent process, who can decline and how, the service terms and applicable transfer safeguards. Only administrators access stored drafts here. We keep drafts for [period and deletion procedure]; backup retention: [period]. Describe any manual exports and recipients. See [operator guide](ai-summary.md).
+
+[Tắt / bật]. Khi được phép xử lý riêng cho mục đích này, quản trị viên có thể gửi âm thanh đã ghi (không gửi video) tới OpenAI để chép lời và gửi văn bản tới OpenAI để tóm tắt. Giọng nói và nội dung phát biểu có thể nhận diện cá nhân. Nêu căn cứ xử lý, cách xin phép, quyền từ chối, điều khoản dịch vụ và biện pháp bảo vệ khi chuyển dữ liệu. Chỉ quản trị viên truy cập bản nháp trên hệ thống. Thời hạn lưu và cách xóa: [điền]; thời hạn giữ bản sao lưu: [điền]. Nêu rõ người nhận nếu có xuất và chia sẻ tài liệu. Xem [hướng dẫn](ai-summary.vi.md).

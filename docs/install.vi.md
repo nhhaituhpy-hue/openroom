@@ -42,3 +42,7 @@ Mở [hướng dẫn sử dụng](usage.vi.md) để [lên lịch](usage.vi.md#s
 - **Cổng đang được dùng?** Dừng dịch vụ trùng cổng nếu bạn quản lý nó hoặc [đổi cổng](deployment.md#ports). Nếu chỉ đổi cổng web, trong shell POSIX chạy `HTTP_PORT=127.0.0.1:8090 docker compose up` rồi mở `http://localhost:8090`.
 
 Để mời người dùng thiết bị khác, hãy [cấu hình HTTPS và cổng truyền âm thanh, hình ảnh](deployment.md#trien-khai). Lấy liên kết và mã QR từ địa chỉ HTTPS chính thức, không lấy từ localhost.
+
+## Tóm tắt bằng OpenAI API (tùy chọn)
+
+Không cần OpenAI để sử dụng OpenRoom. Nếu có sự đồng ý xử lý âm thanh qua dịch vụ bên ngoài, quản trị viên có thể nhập khóa riêng tại `/admin`, chọn giới hạn thời lượng, rồi mở **Thư viện bản ghi** để tóm tắt từng phiên học hoặc họp. Mặc định tắt, có phí API. [Cài đặt, sử dụng và xóa bản tóm tắt](ai-summary.vi.md).

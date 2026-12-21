@@ -2439,6 +2439,7 @@ dialog h2 {
 
 .config-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   font-size: 14.5px;
 }
 
@@ -2449,6 +2450,17 @@ dialog h2 {
   gap: 16px;
   padding: 11px 0;
   border-bottom: 1px solid var(--line);
+}
+
+/* Localized status chips can be wider than the space left by their label. */
+.config-row:has(.live-badge, .warn-badge) {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.config-row > :is(.live-badge, .warn-badge) {
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
 }
 
 .config-row:last-child {

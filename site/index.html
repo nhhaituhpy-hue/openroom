@@ -10,7 +10,7 @@
     <title>OpenRoom · Self-hosted classrooms</title>
     <meta
       name="description"
-      content="Self-host classes and meetings with OpenRoom. Plan a month of classes, publish selected sessions on a day or month schedule and send guest invitations separately."
+      content="Self-host classes and meetings with OpenRoom. Schedule sessions, manage recordings and turn recorded audio into lesson notes or meeting minutes with the optional OpenAI API integration."
     />
     <link rel="stylesheet" href="fonts/type.css" />
     <style>
@@ -315,6 +315,10 @@
         #agents dd { margin-bottom: .6rem; }
       }
       .credit { text-wrap: pretty; align-self: center; }
+      #ai-summaries { scroll-margin-top: 1rem; align-items: start; }
+      .ai-notes > div { padding: 1rem 1.25rem; border-top: 1px solid #dfcead; }
+      .ai-notes > div p { margin: 0; font-size: .97rem; }
+      #ai-summaries .first-task { margin-bottom: 0; }
       .roadmap .eyebrow { margin-bottom: .7rem; }
       .direction { margin-block: 1rem 1.4rem; text-wrap: pretty; }
       .roadmap a { font-weight: 600; }
@@ -547,6 +551,7 @@
             >
           </div>
           <div class="roadlinks">
+            <a href="#ai-summaries"><span lang="en">Summaries with the OpenAI API ↓</span><span lang="vi">Tóm tắt bằng OpenAI API ↓</span></a>
             <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/install.md">Five-minute install ↗</a>
             <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/install.vi.md">Cài trong 5 phút ↗</a>
             <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md">Usage guide ↗</a>
@@ -570,6 +575,33 @@
             Học viên xin phát biểu. Khi giáo viên duyệt, camera vẫn tắt cho đến khi người học tự bật.
           </figcaption>
         </figure>
+      </section>
+      <section class="roadmap" id="ai-summaries">
+        <div>
+          <p class="eyebrow">OpenAI API · <span lang="en">Optional</span><span lang="vi">Tùy chọn</span></p>
+          <h2 lang="en">From a recording to notes you can check.</h2>
+          <h2 lang="vi">Ghi chú bài học và biên bản họp từ bản ghi.</h2>
+          <p class="direction" lang="en">Choose a recorded session in the admin library. Ask for a lesson recap or meeting minutes in English or Vietnamese. Review, copy or download the draft.</p>
+          <p class="direction" lang="vi">Chọn một phiên trong thư viện bản ghi. Tạo tóm tắt bài học hoặc biên bản họp bằng tiếng Việt hay tiếng Anh. Đọc lại, sao chép hoặc tải xuống bản nháp.</p>
+          <div class="roadlinks">
+            <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/ai-summary.md">Setup &amp; walkthrough ↗</a>
+            <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/ai-summary.vi.md">Cài đặt và sử dụng ↗</a>
+            <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/server/src/openaiSummary.ts"><span lang="en">Source code ↗</span><span lang="vi">Mã nguồn ↗</span></a>
+            <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/server/test/summary-api.mjs"><span lang="en">Integration test ↗</span><span lang="vi">Kiểm thử tích hợp ↗</span></a>
+          </div>
+        </div>
+        <div>
+          <figure class="programme ai-notes">
+            <figcaption lang="en">Illustrative examples · Not live API output</figcaption>
+            <figcaption lang="vi">Minh họa · Không phải kết quả gọi API thật</figcaption>
+            <div lang="en"><h3>Recorded lesson · Physics</h3><p>Doubling the voltage doubles the current at constant resistance. For Friday, plot the three measurements on one graph.</p></div>
+            <div lang="vi"><h3>Bản ghi buổi học · Vật lý</h3><p>Khi điện trở không đổi, tăng hiệu điện thế gấp đôi thì cường độ dòng điện cũng tăng gấp đôi. Bài tập thứ Sáu: vẽ đồ thị từ ba lần đo.</p></div>
+            <div lang="en"><h3>Staff meeting · Follow-up</h3><p>The team chose the library for the workshop. Linh will confirm the booking by Thursday. The start time is still open.</p></div>
+            <div lang="vi"><h3>Họp tổ chuyên môn · Việc cần làm</h3><p>Tổ đã chọn thư viện để tổ chức buổi thực hành. Linh xác nhận đặt chỗ trước thứ Năm. Giờ bắt đầu chưa chốt.</p></div>
+          </figure>
+          <p class="first-task" lang="en"><strong>Off by default. Your key, your decision.</strong>After consent and an administrator’s confirmation, the server sends audio to OpenAI for transcription, then text to the Responses API. No video is sent to OpenAI. Drafts are saved on your server for administrators. API charges apply. Check the draft against the recording.</p>
+          <p class="first-task" lang="vi"><strong>Mặc định tắt. Bạn quyết định khi nào dùng.</strong>Sau khi có sự đồng ý và quản trị viên xác nhận, máy chủ gửi âm thanh đến OpenAI để chuyển thành chữ, rồi gửi văn bản đến Responses API. Không gửi video cho OpenAI. Bản nháp lưu trên máy chủ của bạn, chỉ dành cho quản trị viên. API có tính phí. Hãy đối chiếu với bản ghi.</p>
+        </div>
       </section>
       <section class="guide" id="try">
         <div>
