@@ -1,0 +1,86 @@
+/* A little ink drawing on the join card. No spinner or implied countdown. */
+#waiting-status { text-align: center; }
+.waiting-door { display: block; margin: 18px auto 6px; color: var(--ink-2); }
+#waiting-status strong { display: block; font: 600 22px/1.25 var(--font-display); text-wrap: balance; }
+#waiting-status p { margin: 8px 0 22px; font-size: 14px; color: var(--ink-2); }
+.waiting-dots { display: flex; justify-content: center; gap: 6px; margin: 10px 0 14px; }
+.waiting-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.waiting-dots i:nth-child(2) { animation-delay: 120ms; }
+.waiting-dots i:nth-child(3) { animation-delay: 240ms; }
+
+/* Keep the counts visible after the notice expires. */
+.cue-symbol, .mic-symbol { display: inline-flex; flex: none; }
+#waiting-badge .cue-symbol { transform-origin: 50% 15%; }
+:is(#raise-hand-btn, #hands-badge) .cue-symbol { transform-origin: 60% 88%; }
+#toggle-people .notify-badge { gap: 4px; height: 24px; font-size: 12px; }
+#toggle-people .notify-badge svg { width: 14px; height: 14px; }
+#hands-badge { background: var(--warn-soft); color: var(--ink); }
+#share-badge { background: var(--ok-soft); color: var(--ok); }
+#waiting-header { color: var(--accent-ink); font: 600 18px var(--font-display); }
+#waiting-list { background: var(--surface-2); }
+#waiting-requests > div + div { border-top: 1px dashed var(--line-strong); }
+#waiting-requests button:disabled { cursor: wait; opacity: .58; }
+#mic-btn { position: relative; }
+.mic-halo {
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--ok);
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* Pinned paper slips over the stage. Only the action button can act. */
+.toast[data-cue] {
+  --stamp: var(--accent-ink);
+  --wash: var(--accent-soft);
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 3px 0 var(--line), var(--shadow-2);
+}
+.toast[data-cue='hand'] { --stamp: var(--warn); --wash: var(--warn-soft); }
+.toast:is([data-cue='share'], [data-cue='admitted'], [data-cue='speak']) {
+  --stamp: var(--ok);
+  --wash: var(--ok-soft);
+}
+.toast[data-cue] .toast-ico {
+  flex: none;
+  padding: 7px;
+  border-radius: 50%;
+  background: var(--wash);
+  color: var(--stamp);
+}
+.toast[data-cue] .toast-action { color: var(--stamp); background: var(--wash); min-height: 44px; }
+.toast[data-cue] .toast-action:hover { color: var(--surface); background: var(--stamp); }
+.toast[data-cue] .toast-close { color: var(--ink-2); width: 44px; min-height: 44px; }
+.toast[data-cue] .toast-close:hover { background: var(--surface-2); }
+.toast[data-cue] button:focus-visible { outline-color: var(--accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .waiting-dots i { animation: waiting-hop 950ms ease-in-out 3; }
+  .toast[data-cue] { animation: slip-in 240ms var(--room-ease); }
+  .toast[data-cue='admitted'] .toast-ico { animation: check-in 360ms var(--room-ease); }
+  @keyframes waiting-hop {
+    0%, 65%, 100% { transform: translateY(0); opacity: 1; }
+    32% { transform: translateY(-5px); opacity: .55; }
+  }
+  @keyframes slip-in { from { transform: translateY(-8px) scale(.98); opacity: 0; } }
+  @keyframes check-in { from { transform: scale(.72) rotate(-10deg); opacity: .3; } }
+}
+@media (min-width: 721px) {
+  .meeting-body.has-panel .toasts { width: min(440px, calc(100% - 384px)); }
+}
+@media (max-width: 720px) {
+  .meeting-screen #toggle-people { gap: 3px; padding-inline: 5px; }
+  #toggle-people .notify-badge { padding-inline: 5px; gap: 2px; }
+  .toast[data-cue] { gap: 6px; padding-left: 8px; font-size: 13px; }
+  .toast[data-cue] .toast-action { padding-inline: 10px; }
+  .meeting-body:has(#people-panel:not(.hidden)) .toasts { top: auto; bottom: 10px; }
+}
+@media (max-width: 480px) {
+  .meeting-screen .topbar:has(#toggle-people .notify-badge:not([hidden])) { flex-wrap: wrap; }
+  .meeting-screen #toggle-people { margin-left: auto; }
+}

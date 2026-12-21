@@ -8,7 +8,8 @@ import { showInviteQR, closeInviteQR } from './invite-qr-dialog';
 import { api } from './api';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
-import { toast, dismissToast, clearToasts } from './toast';
+import { signal, micHalo, watchMotion } from './attention';
+import { toast, updateToast, dismissToast, clearToasts } from './toast';
 import { fold, galleryPage, gridCapacity, gridRects, layerFor, spotlightPlan, toneOf, type Rect } from './stage';
 import './style.css';
 import './session.css';
@@ -16,6 +17,7 @@ import './guest-controls.css';
 import { ScreenShare } from './screen-share';
 import './gallery.css';
 import './record-guard.css';
+import './attention.css';
 import { RecordingGuardView } from './record-guard-view';
 import { guardCopy } from './record-guard-strings';
 import {Intermission,type Clock} from './intermission';
@@ -101,6 +103,7 @@ class App {
   private selfRole: 'host' | 'guest' = 'guest';
   private selfCanSpeak = false;
   private selfHandRaised = false;
+  private quickHand?: { id: string; at: number };
 
   private hostEmail = '';
   private hostRoomId = '';
@@ -179,10 +182,13 @@ class App {
 
   constructor() {
     initI18n();
+    watchMotion();
     // Re-render dynamic labels (people list, controls) when the language changes.
     document.addEventListener('openroom:lang', () => {
       this.resetRoster();
       this.renderWaiting();
+      this.requestNotice('hand');
+      this.requestNotice('share');
       this.render();
     });
     this.bindUI();
@@ -328,7 +334,6 @@ class App {
       if (act === 'approve') this.approveSpeak(id);
       else if (act === 'revoke') this.revokeSpeak(id);
       else if (act === 'approve-share' || act === 'decline-share' || act === 'stop-share') {
-        dismissToast('share');
         const shareId = btn.dataset.shareId;
         this.socket.emit(act === 'approve-share' ? act : 'stop-share', { peerId: id, shareId });
       }
@@ -648,7 +653,8 @@ class App {
       const joinSentAt = this.recordGuard.now();
       let ack = await socket.timeout(12500).emitWithAck('join',payload);
       if (epoch !== this.epoch) return;
-      if (ack?.waiting === true) {
+      const waited = ack?.waiting === true;
+      if (waited) {
         this.showJoinScreen();
         this.showJoinError('');
         dismissToast('conn');
@@ -701,14 +707,17 @@ class App {
         history.replaceState(null,'','/?invite='+encodeURIComponent(this.inviteCode));
         sessionStorage.setItem('openroom:guest',this.inviteCode);
       }
-      this.renderWaiting();
+      this.renderWaiting(!retry && this.requests.size > 0);
       this.rest.update(ack.clock,host);
+      if (waited && !host) {
+        toast(t('waiting.admitted'), { key: 'admitted', messageKey: 'waiting.admitted', cue: 'admitted', tone: 'ok', ms: 3600 });
+      }
       this.render();
       if (!this.rest.paused) await this.openMedia();
       if (this.socket!==socket || !socket.connected) return;
       this.retryCount=0;
       dismissToast('conn');
-      if (retry) toast(t('break.joined'),{key:'joined',tone:'ok'});
+      if (retry && !waited) toast(t('break.joined'),{key:'joined',tone:'ok'});
     } catch (err) {
       if (epoch!==this.epoch) return;
       socket.close();
@@ -724,41 +733,78 @@ class App {
     if (active) $('#waiting-cancel').focus();
   }
 
-  private renderWaiting(): void {
+  private renderWaiting(arrival = false): void {
     const list = $('#waiting-requests');
-    const hadFocus = list.contains(document.activeElement);
-    list.replaceChildren();
+    // The server appends single-use IDs in arrival order. Never detach a
+    // surviving row: its focus and pending decision belong to that ID.
+    const rows = new Map(Array.from(list.children, el => [(el as HTMLElement).dataset.id, el]));
+    for (const [id, row] of rows) {
+      if (id && this.requests.has(id)) continue;
+      if (row.contains(document.activeElement)) $('#people-search').focus();
+      row.remove();
+    }
     $('#waiting-list').classList.toggle('hidden', !this.requests.size);
     for (const [id, name] of this.requests) {
-      const row = document.createElement('div');
-      const label = document.createElement('span');
-      label.textContent = name;
-      row.append(label);
-      for (const admit of [true, false]) {
-        const button = document.createElement('button');
-        button.className = admit ? 'tonal compact' : 'ghost compact';
-        button.textContent = t(admit ? 'waiting.admit' : 'waiting.reject');
-        button.setAttribute('aria-label', `${button.textContent}: ${name}`);
-        button.onclick = async () => {
-          const socket = this.socket;
-          if (!socket.connected) return;
-          for (const b of row.querySelectorAll('button')) b.disabled = true;
-          try {
-            const result = await socket.timeout(5000).emitWithAck('waiting:decide', { id, admit });
-            if (result.error) toast(this.humanizeError(result.error), { tone: 'warn' });
-          } catch { toast(t('err.unreachable'), { tone: 'warn' }); }
-          finally { for (const b of row.querySelectorAll('button')) b.disabled = false; }
-        };
-        row.append(button);
+      let row = rows.get(id);
+      if (!row) {
+        row = this.waitingRow(id);
+        list.append(row);
       }
-      list.append(row);
+      const [label, admit, reject] = row.children;
+      if (label.textContent !== name) label.textContent = name;
+      for (const button of [admit, reject]) {
+        const text = t(button === admit ? 'waiting.admit' : 'waiting.reject');
+        if (button.textContent !== text) button.textContent = text;
+        button.setAttribute('aria-label', `${text}: ${name}`);
+      }
     }
-    if (hadFocus) $('#people-search').focus();
-    if (!this.requests.size) return dismissToast('admission');
-    toast(t('waiting.count', { n: String(this.requests.size) }), {
-      key: 'admission', sticky: true,
-      action: { label: t('toast.view'), run: () => this.togglePanel('people-panel', true) },
-    });
+    const count = this.requests.size;
+    const badge = $('#waiting-badge');
+    this.renderBadges();
+    if (!count) return dismissToast('admission');
+    const text = t('waiting.count', { n: String(count) });
+    const action = { label: t('toast.view'), run: () => {
+      if (!this.requests.size || !this.socket.connected) return;
+      this.togglePanel('people-panel', true);
+      $('#waiting-list').scrollTop = 0;
+    } };
+    if (!updateToast('admission', text, action, arrival) && arrival) {
+      toast(text, { key: 'admission', cue: 'admission', action });
+    }
+    if (arrival) signal(badge, 'bell');
+  }
+
+  private waitingRow(id: string): HTMLElement {
+    const row = document.createElement('div');
+    row.dataset.id = id;
+    row.append(document.createElement('span'));
+    const socket = this.socket;
+    const current = () => row.isConnected && this.requests.has(id) && socket === this.socket && socket.connected;
+    for (const admit of [true, false]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = admit ? 'tonal compact' : 'ghost compact';
+      button.onclick = async () => {
+        if (!current() || button.disabled || this.selfRole !== 'host') return;
+        const busy = (value: boolean) => {
+          row.setAttribute('aria-busy', String(value));
+          for (const b of row.querySelectorAll('button')) b.disabled = value;
+        };
+        busy(true);
+        try {
+          const result = await socket.timeout(5000).emitWithAck('waiting:decide', { id, admit });
+          // A successful decision removes the row via waiting:remove.
+          if (result.ok || !current()) return;
+          toast(this.humanizeError(result.error), { tone: 'warn' });
+        } catch {
+          if (!current()) return;
+          toast(t('err.unreachable'), { tone: 'warn' });
+        }
+        busy(false);
+      };
+      row.append(button);
+    }
+    return row;
   }
 
   private confirmRemoval(id: string): void {
@@ -830,6 +876,13 @@ class App {
   }
 
   private releaseMedia(): void {
+    if (!this.socket?.connected) {
+      this.requests.clear();
+      this.renderWaiting();
+      dismissToast('hand');
+      dismissToast('admitted');
+      dismissToast('speak');
+    }
     dismissToast('share');
     $<HTMLDialogElement>('#remove-dialog').close();
     $<HTMLDialogElement>('#record-consent').close();
@@ -892,7 +945,10 @@ class App {
       this.render();
     });
     this.socket.on('peerLeft', (peerId: string) => {
+      const departed = this.peers.get(peerId);
       this.peers.delete(peerId);
+      if (departed?.handRaised) this.requestNotice('hand');
+      if (departed?.shareId) this.requestNotice('share');
       if (this.recRun?.active) this.recordGuard.check(this.hasGuests());
       this.render();
     });
@@ -907,14 +963,19 @@ class App {
           if (!p.shareApproved) this.screen.reset();
           else if (!previous.shareApproved || previous.shareId !== p.shareId) this.screen.allow(p.shareId);
         }
-      } else if (this.selfRole === 'host' && p.shareId !== previous.shareId) {
-        if (p.shareId) {
-          toast(t('share.asked', { name: p.displayName }), {
-            key: 'share', action: { label: t('toast.view'), run: () => this.togglePanel('people-panel', true) },
-          });
-        }
       }
       this.render();
+      if (p.id === this.selfId && p.shareId && p.shareId !== previous.shareId && !p.shareApproved) {
+        signal($('#share-btn'), 'share');
+      }
+      // hand-raised precedes peerUpdated. Use just the authoritative delta
+      // for both queues, so the toast can never act on an unconfirmed hand.
+      if (p.handRaised !== previous.handRaised || p.handRaisedAt !== previous.handRaisedAt) {
+        this.requestNotice('hand', p.handRaised);
+      }
+      if (p.shareId !== previous.shareId || p.shareApproved !== previous.shareApproved) {
+        this.requestNotice('share', !!p.shareId && !p.shareApproved);
+      }
     });
     this.socket.on('speakers', (data: { peerIds: string[] }) => {
       this.speakerIds = data.peerIds;
@@ -937,8 +998,9 @@ class App {
     if (this.selfRole === 'host') {
       this.socket.on('invite:changed', () => void this.refreshInvite());
       this.socket.on('waiting:add', ({ id, displayName }) => {
+        if (this.requests.has(id)) return;
         this.requests.set(id, displayName);
-        this.renderWaiting();
+        this.renderWaiting(true);
       });
       this.socket.on('waiting:remove', ({ id }) => {
         this.requests.delete(id);
@@ -947,23 +1009,6 @@ class App {
     }
 
     // Raise-hand / speak permission.
-    this.socket.on('hand-raised', (data: { peerId: string; displayName: string }) => {
-      if (this.rest.paused) return;
-      if (this.selfRole !== 'host') return;
-      // One toast for the whole queue: the newest request replaces the last.
-      const waiting = [...this.peers.values()].filter((p) => p.handRaised && p.id !== data.peerId).length + 1;
-      if (waiting > 1) {
-        toast(t('toast.hands', { n: String(waiting) }), {
-          key: 'hand',
-          action: { label: t('toast.view'), run: () => this.togglePanel('people-panel', true) },
-        });
-      } else {
-        toast(t('toast.hand', { name: data.displayName }), {
-          key: 'hand',
-          action: { label: t('approve'), run: () => this.approveSpeak(data.peerId) },
-        });
-      }
-    });
     this.socket.on('hand-lowered', () => {
       this.selfHandRaised = false;
       toast(t('toast.lowered'), { key: 'speak', tone: 'warn' });
@@ -1021,10 +1066,47 @@ class App {
     });
   }
 
+  private requestNotice(kind: 'hand' | 'share', arrival = false): void {
+    if (this.selfRole !== 'host' || this.rest.paused || !this.socket?.connected) return;
+    const hand = kind === 'hand';
+    const queue = [...this.peers.values()].filter(p => hand ? p.handRaised : p.shareId && !p.shareApproved);
+    const first = queue[0];
+    if (!first) return dismissToast(kind);
+    const text = queue.length === 1
+      ? t(hand ? 'toast.hand' : 'share.asked', { name: first.displayName })
+      : t(hand ? 'toast.hands' : 'share.count', { n: String(queue.length) });
+    const review = { label: t('toast.view'), run: () => {
+      if (!this.socket.connected || this.rest.paused) return;
+      this.rosterQuery = $<HTMLInputElement>('#people-search').value = '';
+      this.togglePanel('people-panel', true);
+      $('#people-list').querySelector(hand ? '[data-sec="queue"]' : '[data-act="approve-share"]')
+        ?.scrollIntoView({ block: 'nearest' });
+    } };
+    // Retain the intentional one-hand shortcut, never turn a focused View
+    // button into a grant when a group shrinks, or retarget an old grant.
+    if (hand && queue.length > 1) this.quickHand = undefined;
+    const approve = { label: t('approve'), run: () => {
+      const current = this.peers.get(first.id);
+      if (this.socket.connected && !this.rest.paused && current?.handRaised &&
+          current.handRaisedAt === first.handRaisedAt) this.approveSpeak(first.id);
+    } };
+    const quick = hand && this.quickHand?.id === first.id && this.quickHand.at === first.handRaisedAt;
+    if (!updateToast(kind, text, quick ? approve : review, arrival) && arrival) {
+      const single = hand && queue.length === 1;
+      if (single) this.quickHand = { id: first.id, at: first.handRaisedAt };
+      toast(text, { key: kind, cue: kind, action: single ? approve : review });
+    }
+    if (arrival) signal($(hand ? '#hands-badge' : '#share-badge'), kind);
+  }
+
   private async onSpeakApproved(): Promise<void> {
+    if (this.selfCanSpeak) return;
     this.selfCanSpeak = true;
     this.selfHandRaised = false;
-    toast(t('toast.approved'), { key: 'speak', tone: 'ok' });
+    dismissToast('admitted');
+    toast(t('toast.approved'), { key: 'speak', messageKey: 'toast.approved', tone: 'ok', cue: 'speak' });
+    this.renderControls();
+    micHalo($('#mic-btn'));
     try {
       await this.ensureSendTransport();
       // Granting permission never starts capture for another participant.
@@ -1248,15 +1330,18 @@ class App {
   // ---- controls ----------------------------------------------------------
 
   private raiseHand(): void {
+    if (!this.socket.connected || this.selfCanSpeak || this.rest.paused) return;
+    dismissToast('speak');
+    dismissToast('admitted');
     if (this.selfHandRaised) this.socket.emit('lower-hand', {});
     else this.socket.emit('raise-hand');
     this.selfHandRaised = !this.selfHandRaised;
     this.render();
+    if (this.selfHandRaised) signal($('#raise-hand-btn'), 'hand');
   }
 
   private approveSpeak(peerId: string): void {
     this.socket.emit('approve-speak', { peerId });
-    dismissToast('hand');
   }
 
   private revokeSpeak(peerId: string): void {
@@ -1664,7 +1749,7 @@ class App {
     const raiseBtn = $<HTMLButtonElement>('#raise-hand-btn');
     raiseBtn.classList.toggle('hidden', !isListener);
     raiseBtn.classList.toggle('waiting', this.selfHandRaised);
-    raiseBtn.innerHTML = `${icon('hand', 18)}<span>${t(this.selfHandRaised ? 'raise.lower' : 'raise.hand')}</span>`;
+    raiseBtn.querySelector('.cue-label')!.textContent = t(this.selfHandRaised ? 'raise.lower' : 'raise.hand');
     for (const id of ['#mic-btn', '#cam-btn', '#share-btn']) {
       $<HTMLButtonElement>(id).classList.toggle('hidden', isListener);
     }
@@ -1689,7 +1774,7 @@ class App {
     // Show what is actually being sent: no producer means the device is off.
     const micOff = this.micMuted || !this.micProducer;
     const camOff = this.camOff || !this.webcamProducer;
-    $<HTMLButtonElement>('#mic-btn').innerHTML = icon(micOff ? 'mic-off' : 'mic');
+    $('#mic-btn').querySelector('.mic-symbol')!.innerHTML = icon(micOff ? 'mic-off' : 'mic');
     $<HTMLButtonElement>('#cam-btn').innerHTML = icon(camOff ? 'video-off' : 'video');
     $<HTMLButtonElement>('#mic-btn').classList.toggle('off', micOff);
     $<HTMLButtonElement>('#cam-btn').classList.toggle('off', camOff);
@@ -1704,7 +1789,9 @@ class App {
     share.classList.toggle('on', !!this.screen.producer);
     share.classList.toggle('guest-share', guestSpeaker);
     share.classList.toggle('pending', shareLabel === 'share.cancel');
-    share.innerHTML = icon('monitor', 18) + (guestSpeaker ? `<span>${share.title}</span>` : '');
+    const shareText = share.querySelector<HTMLElement>('.cue-label')!;
+    shareText.hidden = !guestSpeaker;
+    shareText.textContent = guestSpeaker ? share.title : '';
     share.disabled = !this.sendTransport;
 
     const recBtn = $<HTMLButtonElement>('#record-btn');
@@ -1722,11 +1809,29 @@ class App {
   private renderBadges(): void {
     $<HTMLSpanElement>('#people-count').textContent = String(this.peers.size);
 
-    const hands = this.selfRole === 'host' ? [...this.peers.values()].filter((p) => p.handRaised || (p.shareId && !p.shareApproved)).length : 0;
-    const handsBadge = $<HTMLElement>('#hands-badge');
-    handsBadge.hidden = hands === 0;
-    handsBadge.innerHTML = `${icon('hand', 12)}${hands}`;
-
+    let hands = 0, shares = 0;
+    if (this.selfRole === 'host' && this.socket?.connected) {
+      for (const peer of this.peers.values()) {
+        if (peer.handRaised) hands++;
+        if (peer.shareId && !peer.shareApproved) shares++;
+      }
+    }
+    const people = [t('toggle.people'), String(this.peers.size)];
+    for (const [id, count, key] of [
+      ['#waiting-badge', this.requests.size, 'waiting.count'],
+      ['#hands-badge', hands, 'hand.count'],
+      ['#share-badge', shares, 'share.count'],
+    ] as const) {
+      const badge = $(id);
+      badge.hidden = !count;
+      if (!count) continue;
+      const number = badge.querySelector('.cue-count')!;
+      if (number.textContent !== String(count)) number.textContent = String(count);
+      const label = t(key, { n: String(count) });
+      badge.title = label;
+      people.push(label);
+    }
+    $('#toggle-people').setAttribute('aria-label', people.join(', '));
     const unread = $<HTMLElement>('#chat-unread');
     unread.hidden = this.chatUnread === 0;
     unread.textContent = this.chatUnread > 9 ? '9+' : String(this.chatUnread);

@@ -1,0 +1,303 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+
+// Exercise the real signaling handlers, controls and toast stack, without starting
+// a device, joining a room or requiring a browser in the Node test suite.
+const [bundle] = await build({
+  root: fileURLToPath(new URL('..', import.meta.url)), configFile: false, envFile: false, logLevel: 'silent',
+  plugins: [{
+    name: 'meeting-test', enforce: 'pre', transform(source, id) {
+      if (id.endsWith('/src/main.ts')) return source.replace('new App();', 'export { App, initI18n };');
+    },
+    resolveId(id) { if (id === 'socket.io-client') return 'test-socket'; },
+    load(id) { if (id === 'test-socket') return 'export const io = () => globalThis.testSocket;'; },
+  }],
+  build: { write: false, lib: { entry: 'src/main.ts', formats: ['es'] } },
+});
+globalThis.localStorage = { getItem: () => 'en', removeItem() {}, setItem() {} };
+const { App, initI18n } = await import(`data:text/javascript;base64,${Buffer.from(bundle.output[0].code).toString('base64')}`);
+
+class Element {
+  children = [];
+  dataset = {};
+  classList = { toggle() {}, add() {}, remove() {}, contains: () => false };
+  isConnected = true;
+  animate() { this.plays = (this.plays ?? 0) + 1; }
+  getAttribute(k) { return k === 'data-i18n' ? this.dataset.i18n : this[k]; }
+  setAttribute(k, v) { this[k] = v; }
+  addEventListener(k, fn) { this['on' + k] = fn; }
+  focus() { document.activeElement = this; }
+  contains(el) { return el === this || this.children.some(c => c.contains(el)); }
+  remove() {
+    if (this.contains(document.activeElement)) document.activeElement = null;
+    this.parent.children.splice(this.parent.children.indexOf(this), 1);
+    this.isConnected = false;
+  }
+  append(...items) { for (const el of items) { el.parent = this; this.children.push(el); } }
+  appendChild(el) { this.append(el); }
+  prepend(el) { el.parent = this; this.children.unshift(el); }
+  replaceChildren() { for (const child of [...this.children]) child.remove(); }
+  querySelectorAll(tag) { return this.children.filter(c => c.tag === tag); }
+  querySelector(selector) { return this.children.find(c => '.' + c.className === selector); }
+  set innerHTML(html) {
+    this.replaceChildren();
+    for (const match of html.matchAll(/<span class="([^"]+)"/g)) this.append(Object.assign(new Element(), { className: match[1] }));
+  }
+}
+
+function setup() {
+  if (globalThis.document) document.querySelector('#toasts').isConnected = false;
+  const nodes = new Map(), events = {}, writes = [];
+  const get = id => {
+    if (!nodes.has(id)) nodes.set(id, new Element());
+    return nodes.get(id);
+  };
+  globalThis.document = { querySelector: get, createElement: tag => Object.assign(new Element(), { tag }) };
+  const timers = new Set();
+  globalThis.window = { setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); },
+    matchMedia: () => ({ matches: false }) };
+  const expire = () => { for (const fn of [...timers]) fn(); };
+  for (const id of ['#waiting-badge', '#hands-badge', '#share-badge']) {
+    get(id).innerHTML = '<span class="cue-symbol"></span><span class="cue-count"></span>';
+    get(id).classList.contains = key => key === 'notify-badge';
+  }
+  for (const id of ['#raise-hand-btn', '#share-btn']) get(id).innerHTML = '<span class="cue-symbol"></span><span class="cue-label"></span>';
+  get('#mic-btn').innerHTML = '<span class="mic-symbol"></span><span class="mic-halo"></span>';
+  const pending = Promise.withResolvers();
+  const app = Object.assign(Object.create(App.prototype), {
+    selfId: 'self', selfRole: 'host', peers: new Map(), requests: new Map(), rest: { paused: false },
+    socket: { connected: true, on(k, fn) { events[k] = fn; }, timeout() { return this; },
+      emit(...args) { writes.push(args); }, emitWithAck(...args) { writes.push(args); return pending.promise; } },
+    render() { this.renderBadges(); },
+  });
+  app.bindSignaling();
+  const add = id => events['waiting:add']({ id, displayName: '<guest>' });
+  const remove = id => events['waiting:remove']({ id });
+  return { get, app, events, add, remove, writes, pending, expire };
+}
+
+test('unrelated arrivals preserve focused controls, pending locks and the original decision', async () => {
+  const { get, add, remove, writes, pending, app } = setup();
+  add('one');
+  const list = get('#waiting-requests');
+  const first = list.children[0];
+  const [, admit, reject] = first.children;
+  reject.focus();
+  add('two');
+  assert.ok(first === list.children[0], 'kept the original row');
+  assert.ok(document.activeElement === reject);
+  const decision = admit.onclick();
+  remove('two');
+  app.renderWaiting(); // language change
+  assert.ok(first === list.children[0] && admit.disabled && reject.disabled);
+  await reject.onclick();
+  assert.deepEqual(writes, [['waiting:decide', { id: 'one', admit: true }]]);
+  remove('one');
+  pending.resolve({ ok: true });
+  await decision;
+  await admit.onclick();
+  assert.equal(writes.length, 1, 'removed row cannot act again');
+});
+
+test('one review action and one bell per burst; expiry, removal and redraw cannot replay it', () => {
+  const { get, add, remove, app, writes, expire } = setup();
+  const badge = get('#waiting-badge'), stack = get('#toasts');
+  const opened = [];
+  app.togglePanel = (...args) => opened.push(args);
+  get('#chat-input').focus();
+  add('a');
+  assert.equal(badge.hidden, false);
+  assert.ok(document.activeElement === get('#chat-input'));
+  const note = stack.children[0];
+  const view = note.querySelector('.toast-action');
+  view.focus();
+  add('b');
+  add('b');
+  app.renderWaiting();
+  assert.equal(stack.children.length, 1);
+  assert.ok(note === stack.children[0] && document.activeElement === view);
+  assert.match(note.querySelector('.toast-text').textContent, /2 waiting/);
+  assert.equal(badge.plays, 1);
+  view.onclick();
+  assert.deepEqual(opened, [['people-panel', true]]);
+  assert.deepEqual(writes, []);
+  remove('b');
+  app.renderWaiting();
+  assert.equal(stack.children.length, 0);
+  add('c');
+  expire();
+  assert.equal(stack.children.length, 0);
+  assert.equal(badge.hidden, false);
+  remove('c');
+  remove('a');
+  assert.equal(badge.hidden, true);
+  view.onclick();
+  assert.equal(opened.length, 1);
+});
+
+const guest = { id: 'a', displayName: 'An', role: 'guest', handRaised: false, shareId: null };
+test('hand and share cues follow request edges, never stale actions or unrelated peer updates', () => {
+  const { app, events, get, writes, expire } = setup();
+  const stack = get('#toasts');
+  const hands = get('#hands-badge'), screen = get('#share-badge');
+  const raised = { ...guest, handRaised: true, handRaisedAt: 12 };
+  events.peerJoined(guest);
+  events['hand-raised']?.({ peerId: guest.id, displayName: guest.displayName });
+  events.peerUpdated(raised);
+  events.peerUpdated({ ...raised, hasVideo: true });
+  assert.equal(hands.plays, 1);
+  assert.equal(stack.children.length, 1);
+  const old = stack.children[0].querySelector('.toast-action');
+  events.peerUpdated(guest);
+  assert.equal(stack.children.length, 0);
+  old.onclick();
+  assert.deepEqual(writes, []);
+  const sharing = { ...guest, canSpeak: true, shareId: 'first', shareApproved: false };
+  events.peerUpdated(sharing);
+  events.peerUpdated({ ...sharing, hasAudio: true });
+  assert.equal(screen.plays, 1);
+  assert.equal(hands.hidden, true);
+  assert.equal(stack.children[0].dataset.cue, 'share');
+  events.peerUpdated({ ...sharing, shareApproved: true });
+  assert.equal(stack.children.length, 0);
+  assert.equal(screen.hidden, true);
+  events.peerUpdated({ ...sharing, shareId: 'next' });
+  events.peerLeft('a');
+  assert.equal(stack.children.length, 0);
+  assert.deepEqual(writes, []);
+  expire();
+});
+
+test('a grouped hand action stays review-only even if one request remains', () => {
+  const { app, events, get, writes } = setup();
+  const opened = [];
+  app.togglePanel = (...args) => opened.push(args);
+  for (const id of ['a', 'b']) {
+    events.peerJoined({ ...guest, id });
+    events.peerUpdated({ ...guest, id, handRaised: true, handRaisedAt: 12 });
+  }
+  const stack = get('#toasts');
+  assert.equal(stack.children.length, 1);
+  const view = stack.children[0].querySelector('.toast-action');
+  events.peerLeft('a');
+  view.onclick();
+  assert.deepEqual(opened, [['people-panel', true]]);
+  assert.deepEqual(writes, []);
+  events.peerLeft('b');
+});
+
+test('guest waves once, can withdraw, and gets a muted microphone halo only on approval', async () => {
+  const { app, get, events, writes, expire } = setup();
+  Object.assign(app, { selfRole: 'guest', selfId: 'a', screen: { reset() {} },
+    recordGuard: { canStart: () => false }, ensureSendTransport: async () => {}, render() { this.renderControls(); } });
+  events.peerJoined(guest);
+  const hand = get('#raise-hand-btn').querySelector('.cue-symbol');
+  const halo = get('#mic-btn').querySelector('.mic-halo');
+  app.raiseHand();
+  events.peerUpdated({ ...guest, handRaised: true, handRaisedAt: 12 });
+  app.renderControls();
+  assert.equal(hand?.plays, 1, 'one wave on request');
+  app.raiseHand();
+  events.peerUpdated(guest);
+  assert.deepEqual(writes, [['raise-hand'], ['lower-hand', {}]]);
+  assert.equal(halo?.plays, undefined);
+  await app.onSpeakApproved();
+  await app.onSpeakApproved();
+  assert.equal(halo?.plays, 1, 'one approval halo');
+  assert.equal(get('#mic-btn')['aria-pressed'], 'false');
+  assert.equal(writes.length, 2);
+  expire();
+});
+
+test('reduced motion preserves the count and review action without playing a cue', () => {
+  const { add, remove, get } = setup();
+  window.matchMedia = () => ({ matches: true });
+  add('a');
+  assert.equal(get('#waiting-badge').plays, undefined);
+  assert.equal(get('#waiting-badge').querySelector('.cue-count').textContent, '1');
+  assert.ok(get('#toasts').children[0].querySelector('.toast-action'));
+  remove('a');
+});
+
+test('admission check waits for a valid admission, never appears on a wrong key or delays media setup', async () => {
+  for (const accepted of [false, true]) {
+    const { app, get, events, expire } = setup();
+    const waiting = Promise.withResolvers();
+    const stack = get('#toasts');
+    globalThis.history = { replaceState() {} };
+    globalThis.sessionStorage = { setItem() {} };
+    globalThis.testSocket = Object.assign(app.socket, {
+      once(k, fn) { events[k] = fn; }, off() {}, close() {},
+      emitWithAck: async () => ({ waiting: true }),
+    });
+    let opened = 0;
+    Object.assign(app, {
+      socket: undefined, epoch: 0, selfRole: 'guest', protectedMedia: { check: 'fixture' },
+      rest: { update() {} }, recordGuard: { now: () => 0 }, showJoinError() {}, leave() {},
+      openMedia: async () => { opened++; },
+    });
+    get('#waiting-cancel').focus = () => waiting.resolve();
+    const joined = app.connectAndJoin({ role: 'guest' }, true);
+    await waiting.promise;
+    assert.equal(stack.children.length, 0);
+    assert.equal(opened, 0);
+    events.admission({ ok: true, role: 'guest', e2ee: accepted ? 'fixture' : 'other' });
+    await joined;
+    assert.equal(opened, Number(accepted));
+    assert.equal(stack.children.filter(n => n.dataset.cue === 'admitted').length, Number(accepted));
+    expire();
+  }
+});
+
+test('a decision failure does not evict the focused review action from a full stack', async () => {
+  const { get, events, expire, add, remove, pending } = setup();
+  add('first');
+  const view = get('#toasts').children[0].querySelector('.toast-action');
+  view.focus();
+  events.peerJoined(guest);
+  events.peerUpdated({ ...guest, handRaised: true, handRaisedAt: 12 });
+  events.peerJoined({ ...guest, id: 'b' });
+  events.peerUpdated({ ...guest, id: 'b', shareId: 'screen', canSpeak: true });
+  const [, admit, reject] = get('#waiting-requests').children[0].children;
+  const decision = reject.onclick();
+  pending.reject(Error('offline'));
+  await decision;
+  assert.ok(!admit.disabled && !reject.disabled);
+  assert.ok(document.activeElement === view, 'keeps focus on the admission action');
+  remove('first');
+  expire();
+});
+
+test('missing Web Animations support cannot block admission or request review', () => {
+  const { get, add, remove } = setup();
+  get('#waiting-badge').animate = undefined;
+  add('a');
+  assert.equal(get('#waiting-badge').hidden, false);
+  remove('a');
+});
+
+test('changing language updates the approval in place without replaying it', async () => {
+  const { app, get, expire } = setup();
+  const toggle = new Element();
+  document.documentElement = {};
+  document.querySelectorAll = selector => {
+    if (selector === '[data-lang-toggle]') return [toggle];
+    if (selector === '[data-i18n]') return get('#toasts').children.flatMap(n => n.children.filter(c => c.dataset.i18n));
+    return [];
+  };
+  document.dispatchEvent = () => {};
+  initI18n();
+  Object.assign(app, { selfRole: 'guest', screen: {}, recordGuard: { canStart: () => false },
+    ensureSendTransport: async () => {} });
+  await app.onSpeakApproved();
+  const note = get('#toasts').children[0];
+  toggle.onclick();
+  app.renderControls();
+  assert.ok(note === get('#toasts').children[0]);
+  assert.match(note.querySelector('.toast-text').textContent, /Đã được duyệt/);
+  assert.equal(get('#mic-btn').querySelector('.mic-halo').plays, 1);
+  toggle.onclick();
+  expire();
+});

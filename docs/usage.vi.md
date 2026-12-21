@@ -43,7 +43,9 @@ Mở các đường dẫn dưới đây **trên máy chủ OpenRoom của bạn*
 - Hết hạn, thay hoặc thu hồi liên kết sẽ hủy yêu cầu đang chờ nhưng không ngắt người đã vào. Muốn ngắt kết nối của một người, mở [Mọi người](#classroom). [Quy định về lời mời](invites.md#tiếng-việt)
 
 <a id="classroom"></a>
-## Điều phối lớp học và phát biểu
+## Điều phối phòng và phát biểu
+
+**Đang chờ duyệt?** Ba chấm báo yêu cầu đang chờ, không phải đếm ngược. Bạn có thể hủy. Chủ phòng thấy biểu tượng chuông và số người chờ. Mở **Mọi người** để duyệt kể cả khi đã đóng thông báo. Quyền phát biểu và chia sẻ màn hình được duyệt riêng, không tự bật thiết bị. Khi bật chế độ giảm chuyển động trên thiết bị, bạn vẫn thấy thông báo và các nút thao tác.
 
 | Việc cần làm | Cách thực hiện |
 | --- | --- |
