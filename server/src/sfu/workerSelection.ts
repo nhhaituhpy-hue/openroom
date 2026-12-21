@@ -68,7 +68,8 @@ export class WorkerLoadSampler {
       const usage = await worker.getResourceUsage();
       if (worker.closed) return;
       const now = this.clock();
-      const cpuMs = (Number(usage.ru_utime) + Number(usage.ru_stime)) * 1000;
+      // mediasoup 3.x reports ru_utime/ru_stime already in milliseconds.
+      const cpuMs = Number(usage.ru_utime) + Number(usage.ru_stime);
       if (!Number.isFinite(cpuMs) || cpuMs < 0) return;
       const previous = this.samples.get(worker);
       const next: WorkerSample = {
