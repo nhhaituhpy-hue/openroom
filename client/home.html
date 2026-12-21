@@ -7,15 +7,18 @@
     <title>OpenRoom — Home</title>
   </head>
   <body>
-    <div id="home" class="home">
+    <div id="home" class="home" hidden>
       <header class="home-topbar">
         <div class="bar-inner">
           <button type="button" class="ghost" data-page-back><span class="ico" data-icon="arrow-left"></span><span data-i18n="page.back"></span></button>
           <a class="brand" href="/home"><span class="brand-mark" data-icon="video"></span>OpenRoom</a>
-          <label class="search-box">
-            <span class="ico" data-icon="search"></span>
-            <input id="search" type="search" data-i18n-placeholder="home.search.ph" autocomplete="off" />
-          </label>
+          <div class="host-search">
+            <label class="search-box">
+              <span class="ico" data-icon="search"></span>
+              <input id="search" type="search" data-i18n-placeholder="home.search.ph" data-i18n-title="home.search.ph" autocomplete="off" aria-describedby="search-hint" />
+            </label>
+            <small id="search-hint" data-host="searchHint"></small>
+          </div>
           <div class="bar-end">
             <a id="admin-link" class="ghost compact hidden" href="/admin"><span class="ico" data-icon="settings"></span><span data-i18n="home.admin"></span></a>
             <button class="lang-toggle" data-lang-toggle></button>
@@ -30,19 +33,36 @@
           <p class="eyebrow" id="today-line"></p>
           <h1 id="greeting"></h1>
           <p class="summary" id="summary-line"></p>
+          <div id="host-account" hidden>
+            <span class="ico" data-icon="users"></span>
+            <span id="host-department"></span>
+            <span id="host-role"></span>
+            <button type="button" class="ghost compact" id="host-change" aria-haspopup="dialog">
+              <span class="ico" data-icon="lock"></span><span data-host="change"></span>
+            </button>
+          </div>
         </section>
 
         <section class="quick">
           <button id="new-meeting" class="primary big"><span class="ico" data-icon="video"></span><span data-i18n="home.new"></span></button>
           <button id="schedule" class="ghost big"><span class="ico" data-icon="calendar"></span><span data-i18n="home.schedule"></span></button>
           <a id="calendar-link" href="/calendar" class="ghost big hidden"><span class="ico" data-icon="calendar"></span><span data-sched="calendar"></span></a>
-          <div class="join-by-code">
-            <span class="ico" data-icon="link"></span>
-            <input id="join-code" type="text" data-i18n-placeholder="home.join.ph" autocomplete="off" spellcheck="false" />
-            <button id="join-btn" class="tonal compact" data-i18n="home.join.btn"></button>
+          <div class="host-join">
+            <div class="join-by-code">
+              <span class="ico" data-icon="link"></span>
+              <input id="join-code" type="text" data-i18n-placeholder="home.join.ph" data-i18n-title="home.join.ph" autocomplete="off" spellcheck="false" aria-describedby="join-code-hint" />
+              <button id="join-btn" class="tonal compact" data-i18n="home.join.btn"></button>
+            </div>
+            <small id="join-code-hint" data-host="joinHint"></small>
           </div>
         </section>
 
+        <div id="host-scopes" role="group" aria-labelledby="host-scope-title" hidden>
+          <h2 id="host-scope-title" data-host="rooms"></h2>
+          <button class="ghost compact" data-scope="all" aria-pressed="true"><span data-host="all"></span><span class="host-count"></span></button>
+          <button class="ghost compact" data-scope="mine" aria-pressed="false"><span data-host="mine"></span><span class="host-count"></span></button>
+          <button class="ghost compact" data-scope="department" aria-pressed="false"><span data-host="department"></span><span class="host-count"></span></button>
+        </div>
         <div id="home-error" class="error hidden" role="alert"></div>
         <div id="rooms-container"></div>
       </main>
@@ -134,6 +154,43 @@
         </form>
       </dialog>
 
+      <dialog id="host-time-dialog" class="host-dialog" aria-labelledby="host-time-title host-time-name" aria-describedby="host-time-note">
+        <form id="host-time-form" method="post" novalidate autocomplete="off">
+          <div class="dialog-head">
+            <h2 id="host-time-title" data-host="reschedule"></h2>
+            <button type="button" class="lang-toggle" data-lang-toggle></button>
+          </div>
+          <strong id="host-time-name"></strong>
+          <p id="host-time-note" data-host="timeNote"></p>
+          <p id="host-zone"></p>
+          <div class="host-when">
+            <div class="host-field">
+              <label for="host-date" data-i18n="home.schedule.date"></label>
+              <input id="host-date" type="date" required aria-invalid="false" aria-describedby="host-date-hint" data-error="host-date-error" />
+              <small id="host-date-hint" data-sched="dateHint"></small>
+              <small id="host-date-error" class="host-error"></small>
+            </div>
+            <div class="host-field">
+              <label for="host-time" data-i18n="home.schedule.time"></label>
+              <input id="host-time" type="time" required aria-invalid="false" aria-describedby="host-time-hint" data-error="host-time-error" />
+              <small id="host-time-hint" data-sched="timeHint"></small>
+              <small id="host-time-error" class="host-error"></small>
+            </div>
+            <div class="host-field">
+              <label for="host-duration" data-sched="duration"></label>
+              <input id="host-duration" type="number" min="1" max="1440" step="1" inputmode="numeric" required aria-invalid="false" aria-describedby="host-duration-hint" data-error="host-duration-error" />
+              <small id="host-duration-hint" data-sched="durationHint"></small>
+              <small id="host-duration-error" class="host-error"></small>
+            </div>
+          </div>
+          <p class="host-error" id="host-time-status" role="status" tabindex="-1"></p>
+          <div class="dialog-actions">
+            <button type="button" id="host-time-cancel" class="ghost" data-i18n="home.cancel"></button>
+            <button type="submit" id="host-time-submit" class="primary"></button>
+          </div>
+        </form>
+      </dialog>
+
       <dialog id="access-dialog" aria-labelledby="access-title">
         <div class="dialog-head">
           <h2 id="access-title" data-i18n="access.title"></h2>
@@ -141,8 +198,10 @@
         </div>
         <strong id="access-name"></strong>
         <p class="muted note" data-i18n="access.hint"></p>
-        <label><span data-i18n="access.expiry"></span><input type="datetime-local" id="access-end" required /></label>
-        <label class="access-check"><input type="checkbox" id="access-wait" /><span data-i18n="access.waiting"></span></label>
+        <label><span data-i18n="access.expiry"></span><input type="datetime-local" id="access-end" required aria-describedby="access-end-hint" /></label>
+        <small id="access-end-hint" data-host="endHint"></small>
+        <label class="access-check"><input type="checkbox" id="access-wait" aria-describedby="access-wait-hint" /><span data-i18n="access.waiting"></span></label>
+        <small id="access-wait-hint" data-host="waitHint"></small>
         <div id="access-status" class="error" role="alert"></div>
         <div class="dialog-actions">
           <button id="access-revoke" class="ghost" data-i18n="access.revoke"></button>
@@ -160,6 +219,40 @@
         </div>
       </dialog>
     </div>
+
+    <dialog id="host-password-dialog" class="host-dialog" aria-labelledby="host-password-title" aria-describedby="host-password-note">
+      <form id="host-password-form" method="post" novalidate>
+        <div class="dialog-head">
+          <span class="brand"><span class="brand-mark" data-icon="video"></span>OpenRoom</span>
+          <button type="button" class="lang-toggle" data-lang-toggle></button>
+        </div>
+        <h2 id="host-password-title"></h2>
+        <p id="host-password-note"></p>
+        <div class="host-field" id="host-current-field">
+          <label for="host-current" data-host="current"></label>
+          <input id="host-current" type="password" autocomplete="current-password" required aria-invalid="false" aria-describedby="host-current-hint" data-error="host-current-error" />
+          <small id="host-current-hint" data-host="currentHint"></small>
+          <small id="host-current-error" class="host-error"></small>
+        </div>
+        <div class="host-field" id="host-password-field">
+          <label for="host-password" data-host="password"></label>
+          <input id="host-password" type="password" autocomplete="new-password" required aria-invalid="false" aria-describedby="host-password-hint" data-error="host-password-error" />
+          <small id="host-password-hint" data-host="passwordHint"></small>
+          <small id="host-password-error" class="host-error"></small>
+        </div>
+        <div class="host-field" id="host-repeat-field">
+          <label for="host-repeat" data-host="repeat"></label>
+          <input id="host-repeat" type="password" autocomplete="new-password" required aria-invalid="false" aria-describedby="host-repeat-hint" data-error="host-repeat-error" />
+          <small id="host-repeat-hint" data-host="repeatHint"></small>
+          <small id="host-repeat-error" class="host-error"></small>
+        </div>
+        <p id="host-password-status" class="host-error" role="status" tabindex="-1"></p>
+        <div class="dialog-actions">
+          <button id="host-password-cancel" type="button" class="ghost"><span class="ico" data-icon="arrow-left"></span><span id="host-password-back"></span></button>
+          <button id="host-password-submit" type="submit" class="primary"></button>
+        </div>
+      </form>
+    </dialog>
 
     <script type="module" src="/src/home.ts"></script>
   </body>

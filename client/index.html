@@ -69,20 +69,32 @@
           <!-- Host -->
           <div id="host-form" class="hidden">
             <a class="ghost block" id="owner-access" href="/admin" data-i18n="owner.access"></a>
-            <div id="host-step-email">
+            <form id="host-step-email" novalidate method="post">
               <label>
                 <span data-i18n="host.email.label"></span>
-                <input id="host-email" type="email" data-i18n-placeholder="host.email.ph" autocomplete="email" />
+                <input id="host-email" type="email" data-i18n-placeholder="host.email.ph" autocomplete="username" aria-describedby="host-email-hint host-email-error" required />
+                <small id="host-email-hint" class="muted" data-i18n="member.emailHint"></small>
+                <small id="host-email-error" role="alert" hidden></small>
               </label>
-              <button id="host-send-otp" class="primary block" data-i18n="host.sendOtp"></button>
-            </div>
+              <div id="member-password-fields" class="hidden">
+                <label>
+                  <span data-i18n="owner.password"></span>
+                  <input type="password" id="member-password" autocomplete="current-password" aria-describedby="member-password-hint member-password-error" maxlength="256" />
+                  <small id="member-password-hint" class="muted" data-i18n="member.passwordHint"></small>
+                  <small id="member-password-error" role="alert" hidden></small>
+                </label>
+                <button type="submit" id="member-login" class="primary block" data-i18n="owner.signin"></button>
+              </div>
+              <button type="button" id="host-send-otp" class="primary block" data-i18n="host.sendOtp"></button>
+            </form>
             <a id="oidc-login" class="ghost block hidden" href="/api/auth/oidc/start" referrerpolicy="no-referrer" data-i18n="oidc.login"></a>
 
             <div id="host-step-otp" class="hidden">
               <p class="muted note" data-i18n="host.otp.hint"></p>
               <label>
                 <span data-i18n="host.otp.label"></span>
-                <input id="host-otp" type="text" inputmode="numeric" autocomplete="one-time-code" data-i18n-placeholder="host.otp.ph" maxlength="6" />
+                <input id="host-otp" type="text" inputmode="numeric" autocomplete="one-time-code" data-i18n-placeholder="host.otp.ph" maxlength="6" aria-describedby="host-otp-hint" />
+                <small id="host-otp-hint" class="muted" data-i18n="member.otpHint"></small>
               </label>
               <button id="host-verify" class="primary block" data-i18n="host.verify"></button>
               <button id="host-resend" class="ghost block" data-i18n="host.resend"></button>

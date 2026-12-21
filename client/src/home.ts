@@ -1,3 +1,7 @@
+import { bindReschedule } from './host-reschedule';
+import { extractCode, takeActivation, roomScope, canReschedule, type HostAccount, type RoomOwnership } from './host-model';
+import { hostText, translateHost } from './host-copy';
+import { bindPassword } from './host-password';
 import { showInviteQR } from './invite-qr-dialog';
 import { api } from './api';
 import { bindLogout } from './logout';
@@ -9,20 +13,20 @@ import { icon } from './icons';
 import './style.css';
 import './session.css';
 import './schedule-form.css';
+import './host-home.css';
 import {dateText, type Clock} from './intermission';
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
 const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
-interface Room extends ScheduleRoom {
+interface Room extends ScheduleRoom, RoomOwnership {
   inviteCode: string;
   inviteRevoked?: boolean;
   waitingRoom?: boolean;
   hostEmail: string;
   createdAt: number;
   inviteUrl: string;
-  e2ee?: string;
   peers: number;
   clock?:Clock;
 }
@@ -31,6 +35,10 @@ type Status = 'paused' | 'live' | 'upcoming' | 'past';
 
 let email = '';
 let admin = false;
+let activating = false;
+let account: HostAccount | undefined;
+let scope: 'all' | 'mine' | 'department' = 'all';
+let openReschedule: ReturnType<typeof bindReschedule>;
 let openSchedule: ReturnType<typeof bindSchedule>;
 const calendarRequest = new URLSearchParams(location.search);
 
@@ -46,15 +54,6 @@ function showError(msg: string): void {
   const el = $<HTMLElement>('#home-error');
   el.textContent = msg;
   el.classList.toggle('hidden', !msg);
-}
-
-function extractCode(raw: string): string {
-  const s = raw.trim();
-  if (!s) return '';
-  const m = s.match(/[?&]invite=([A-Za-z0-9]+)/i);
-  if (m) return m[1].toUpperCase();
-  const parts = s.replace(/\/+$/, '').split('/');
-  return parts[parts.length - 1].replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 }
 
 function startOfDay(d: Date): number {
@@ -96,6 +95,7 @@ function dateStamp(ts: number): string {
 }
 
 function displayName(): string {
+  if (account) return account.name;
   const local = email.split('@')[0];
   return local.charAt(0).toUpperCase() + local.slice(1);
 }
@@ -110,6 +110,9 @@ function agendaItem(r: Room, status: Status): string {
   const joinLabel = status==='paused' ? t('break.enter') : status === 'past' ? t('home.open') : t('home.join');
   const joinIcon = status === 'past' ? 'video' : 'log-in';
   const name = esc(r.name);
+  const ownership = roomScope(account, r);
+  const owner = ownership === 'mine' ? hostText('mineLabel')
+    : ownership ? [hostText('departmentLabel'), r.ownerName].filter(Boolean).join(' · ') : '';
   const active = !r.inviteRevoked && (!r.inviteExpiresAt || r.inviteExpiresAt > Date.now());
   const expiration = r.inviteExpiresAt
     ? t('access.until', { date: new Date(r.inviteExpiresAt).toLocaleString(locale()) }) : t('access.legacy');
@@ -123,6 +126,7 @@ function agendaItem(r: Room, status: Status): string {
           ${status==='paused' ? `<span class="pause-tag">${t('break.round',{n:String(r.clock?.round)})}</span>` : ''}
           ${status === 'live' ? `<span class="live-badge" title="${t('home.live.people', { n: String(r.peers) })}"><span class="dot"></span>${t('home.live.badge')}${icon('users', 13)}${r.peers}</span>` : ''}
         </div>
+        ${owner ? `<div class="host-owner" data-owner="${ownership}">${esc(owner)}</div>` : ''}
         <div class="room-meta">
           <span class="ico">${icon(r.scheduledAt ? 'clock' : 'video', 14)}${esc(when)}</span>
           <span class="code-chip" title="${t('home.code')}">${active ? esc(r.inviteCode) : t('access.closed')}</span>
@@ -133,6 +137,7 @@ function agendaItem(r: Room, status: Status): string {
       </div>
       <div class="room-actions">
         <button class="${joinClass} compact" data-join="${esc(r.roomId)}">${icon(joinIcon, 16)}<span>${joinLabel}</span></button>
+        ${canReschedule(account, r) ? `<button class="ghost icon-only" data-reschedule="${esc(r.roomId)}" aria-haspopup="dialog" title="${hostText('reschedule')}" aria-label="${hostText('reschedule')}: ${name}">${icon('edit', 18)}</button>` : ''}
         ${admin && r.scheduledAt ? `<button class="ghost icon-only" data-edit="${esc(r.roomId)}" aria-haspopup="dialog" title="${scheduleText('edit')}" aria-label="${scheduleText('edit')}: ${name}">${icon('edit', 18)}</button>` : ''}
         <button class="ghost icon-only" ${active ? '' : 'disabled'} data-qr="${esc(r.roomId)}" title="${t('qr.title')}" aria-label="${t('qr.title')}: ${name}" aria-haspopup="dialog">${icon('qr', 19)}</button>
         <button class="ghost icon-only" data-access="${esc(r.roomId)}" title="${t('access.title')}" aria-label="${t('access.title')}: ${name}">${icon('settings', 18)}</button>
@@ -143,6 +148,7 @@ function agendaItem(r: Room, status: Status): string {
 }
 
 function renderIntro(live: number, upcoming: number, paused:number): void {
+  if (account) $('#host-role').textContent = hostText(account.role);
   const now = new Date();
   const h = now.getHours();
   const part = h < 11 ? 'morning' : h < 13 ? 'noon' : h < 18 ? 'afternoon' : 'evening';
@@ -163,8 +169,19 @@ function renderIntro(live: number, upcoming: number, paused:number): void {
 function render(): void {
   const container = $('#rooms-container');
   const now = Date.now();
+  const visible = account ? allRooms.filter(r => roomScope(account, r)) : allRooms;
+  const scoped = scope === 'all' ? visible : visible.filter(r => roomScope(account, r) === scope);
+  if (account?.role === 'manager') {
+    $('#host-scopes').hidden = !loaded;
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-scope]')) {
+      const key = button.dataset.scope;
+      const n = key === 'all' ? visible.length : visible.filter(r => roomScope(account, r) === key).length;
+      button.querySelector('.host-count')!.textContent = String(n);
+      button.setAttribute('aria-pressed', String(scope === key));
+    }
+  }
   const counts = { live: 0, upcoming: 0, paused: 0 };
-  for (const r of allRooms) {
+  for (const r of scoped) {
     const s = statusOf(r, now);
     if (s !== 'past') counts[s]++;
   }
@@ -172,10 +189,11 @@ function render(): void {
   if (!loaded) return;
 
   const q = query.trim().toLowerCase();
-  const list = allRooms.filter(
+  const list = scoped.filter(
     (r) =>
       !q ||
       r.name.toLowerCase().includes(q) ||
+      (r.ownerName ?? '').toLowerCase().includes(q) ||
       (r.description ?? '').toLowerCase().includes(q) ||
       r.inviteCode.toLowerCase().includes(q),
   );
@@ -203,6 +221,12 @@ function render(): void {
            <p>${t('home.search.none', { q: esc(query.trim()) })}</p>
            <button id="clear-search" class="ghost">${t('home.search.clear')}</button>
          </div>`
+      : scope === 'department'
+      ? `<div class="empty-state">
+           <div class="empty-icon">${icon('users', 30)}</div>
+           <p>${hostText('none')}</p>
+           <button id="host-show-all" class="ghost">${hostText('showAll')}</button>
+         </div>`
       : `<div class="empty-state">
            <div class="empty-icon">${icon('video', 30)}</div>
            <p>${t('home.empty')}</p>
@@ -221,6 +245,17 @@ function render(): void {
   container.querySelectorAll<HTMLButtonElement>('[data-join]').forEach((b) =>
     b.addEventListener('click', () => {
       location.href = `/?room=${b.dataset.join}`;
+    }),
+  );
+  $('#host-show-all')?.addEventListener('click', () => {
+    scope = 'all';
+    render();
+    $('[data-scope="all"]').focus();
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-reschedule]').forEach(b =>
+    b.addEventListener('click', () => {
+      const room = allRooms.find(r => r.roomId === b.dataset.reschedule);
+      if (room && canReschedule(account, room)) openReschedule(room);
     }),
   );
   container.querySelectorAll<HTMLButtonElement>('[data-edit]').forEach(b =>
@@ -266,6 +301,7 @@ async function loadRooms(): Promise<void> {
   container.innerHTML = `<div class="loading"><span class="spinner"></span>${t('home.loading')}</div>`;
   try {
     const r = await api<{ rooms?: Room[]; error?: string }>('/api/rooms');
+    if (activating) return;
     if (r.error === 'unauthorized') {
       location.replace('/?tab=host');
       return;
@@ -410,7 +446,19 @@ function closeOnBackdrop(dialog: HTMLDialogElement): void {
 }
 
 function bind(): void {
-  $('#avatar').textContent = email.charAt(0).toUpperCase();
+  $('#avatar').textContent = displayName().charAt(0).toUpperCase();
+  if (account) {
+    openReschedule = bindReschedule(account, async id => {
+      await loadRooms();
+      (document.querySelector<HTMLButtonElement>(`[data-reschedule="${CSS.escape(id)}"]`) ?? $('#schedule')).focus();
+    });
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-scope]')) {
+      button.onclick = () => {
+        scope = button.dataset.scope as typeof scope;
+        render();
+      };
+    }
+  }
   $('#avatar').title = email;
   bindLogout($('#logout'), '/');
   $('#new-meeting').addEventListener('click', () => void createInstant());
@@ -434,21 +482,45 @@ function bind(): void {
 }
 
 async function init(): Promise<void> {
+  const activation = takeActivation(location.hash, history);
   initI18n();
+  translateHost();
+  document.addEventListener('openroom:lang', translateHost);
+  const showPassword = bindPassword();
+  function activate(link: string | null) {
+    activating = true;
+    $('#home').hidden = true;
+    showPassword(link);
+  }
+  // Opening a second link in the same tab can be a fragment-only navigation.
+  window.addEventListener('hashchange', () => {
+    const link = takeActivation(location.hash, history);
+    if (link !== undefined) activate(link);
+  });
+  if (activation !== undefined) return activate(activation);
   try {
-    const me = await api<{ role?: string; email?: string }>('/api/auth/me');
+    const me = await api<{ role?: string; email?: string; account?: HostAccount }>('/api/auth/me');
+    if (activating) return;
     if (!me.email) return location.replace('/?tab=host');
     email = me.email;
     admin = me.role === 'admin';
+    account = me.account;
+    if (account) {
+      $('#host-department').textContent = account.departmentName;
+      $('#host-account').hidden = false;
+    }
     if (admin) {
       $('#admin-link').classList.remove('hidden');
       $('#calendar-link').classList.remove('hidden');
     }
     document.addEventListener('openroom:lang', () => render());
     bind();
+    $('#home').hidden = false;
     render();
     await loadRooms();
   } catch {
+    if (activating) return;
+    $('#home').hidden = false;
     showError(t('err.unreachable'));
   }
 }

@@ -2879,3 +2879,15 @@ dialog h2 {
 @media (max-width: 480px) {
   #dash-view .agenda-links a { flex: 1 1 auto; padding-inline: 10px; }
 }
+
+#host-step-email small, #host-otp-hint {
+  display: block;
+  font-size: .8rem;
+  line-height: 1.5;
+  margin-top: .3rem;
+  overflow-wrap: anywhere;
+}
+#host-step-email small[hidden] { display: none; }
+#host-step-email [aria-invalid="true"] { border-color: var(--accent); }
+#host-step-email [role="alert"] { color: var(--ink); font-weight: 600; }
+#host-step-email .ghost { margin-top: .5rem; }
