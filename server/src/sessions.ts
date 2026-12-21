@@ -1,3 +1,4 @@
+import type { Session } from './auth.js';
 import { store } from './store.js';
 
 // One persistent room, multiple active intervals. Old rows keep their original events.
@@ -153,10 +154,48 @@ export function touchMeetingPeak(roomId: string, peerCount: number): void {
 // Closing a room stops the browser recorder asynchronously. Keep only the
 // upload identity for its final parts, never a meeting or attendance data.
 const tailGraceMs = 5 * 60_000;
-const recordingTails = new Map<string, { hostEmail: string; ownerId?: string; roomName: string; expires: number }>();
+export interface ManagerRecorder { session: Session; ownerId: string; departmentId: string }
+type ManagerGrants = WeakMap<Session, { departmentId: string; slots: number; sections: Set<string> }>;
+interface RecordingTail {
+  hostEmail: string;
+  ownerId?: string;
+  roomName: string;
+  expires: number;
+  managers?: ManagerGrants;
+}
+const recordingTails = new Map<string, RecordingTail>();
 
-function allowRecordingTail(roomId: string, hostEmail: string, roomName: string, ownerId?: string): void {
-  const tail = { hostEmail, ownerId, roomName, expires: Date.now() + tailGraceMs };
+export function preserveManagerTails(roomId: string, active: Iterable<ManagerRecorder | undefined>): void {
+  const m = store.data.meetings[roomId];
+  if (!m?.ownerId) return;
+  let managers: ManagerGrants | undefined;
+  for (const recorder of active) {
+    if (recorder?.ownerId !== m.ownerId || !recorder.session.active()) continue;
+    managers ??= new WeakMap();
+    const grant = managers.get(recorder.session);
+    if (grant) grant.slots++;
+    else managers.set(recorder.session, { departmentId: recorder.departmentId, slots: 1, sections: new Set() });
+  }
+  if (managers) allowRecordingTail(roomId, m.hostEmail, m.roomName, m.ownerId, managers);
+}
+
+export function managerTail(roomId: string, session: Session, ownerId: string | undefined,
+    departmentId: string, section: string): boolean {
+  const tail = recordingTails.get(roomId);
+  const grant = tail?.managers?.get(session);
+  if (!tail || tail.ownerId !== ownerId || Date.now() >= tail.expires || !session.active() ||
+      !grant || grant.departmentId !== departmentId) return false;
+  // The browser announces recording before generating the section UUID. Bind
+  // one section per active tab on first use; in-flight parts can recheck it.
+  if (grant.sections.has(section)) return true;
+  if (grant.sections.size >= grant.slots) return false;
+  grant.sections.add(section);
+  return true;
+}
+
+function allowRecordingTail(roomId: string, hostEmail: string, roomName: string, ownerId?: string,
+    managers?: ManagerGrants): void {
+  const tail = { hostEmail, ownerId, roomName, managers, expires: Date.now() + tailGraceMs };
   recordingTails.set(roomId, tail);
   setTimeout(() => {
     if (recordingTails.get(roomId) === tail) recordingTails.delete(roomId);
@@ -173,7 +212,7 @@ export function recordingRoom(roomId: string): { hostEmail: string; ownerId?: st
 export function closeMeeting(roomId: string): void {
   const m = store.data.meetings[roomId];
   if (m?.historyCleared) {
-    allowRecordingTail(roomId, m.hostEmail, m.roomName, m.ownerId);
+    if (!recordingTails.has(roomId)) allowRecordingTail(roomId, m.hostEmail, m.roomName, m.ownerId);
     delete store.data.meetings[roomId];
     store.save();
     return;

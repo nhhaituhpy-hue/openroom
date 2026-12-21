@@ -14,7 +14,7 @@ Choose host domains **after** setup. If no individual accounts exist, leave the 
 | --- | --- | --- |
 | Administrator | Email and password; OTP or OIDC if configured | Manage configuration, rooms, history and recordings. Can host any room. |
 | Host | Allowed email and OTP or configured OIDC | Create rooms and host their own rooms. Can grant or revoke publishing and take breaks. |
-| Department account | Single-use activation, then email and password | Host personal rooms. Never grants system administration. |
+| Department account | Single-use activation, then email and password | Host personal rooms and, for managers, ordinary rooms of their department. Never grants system administration. |
 | Guest | Invite and display name | Listen, watch, chat and request the floor. Publishing needs a grant. |
 
 A host may approve an existing hand or grant permission from the list. Approval never opens a microphone or camera. The guest chooses which device to start. Revocation closes guest producers. A new guest connection requires a new grant. A room invite is not proof of identity; share it as a private access link.

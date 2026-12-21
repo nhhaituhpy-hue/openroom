@@ -19,8 +19,9 @@ import {
 import { WaitingRoom } from './WaitingRoom.js';
 import { activeInvite, inviteEvents } from '../invites.js';
 import { sameOrigin, sessionCookie } from '../browserSession.js';
-import { validateSession, watchSession } from '../auth.js';
-import { logMeetingEvent, touchMeetingPeak, memberStatus, pause, resume, stop } from '../sessions.js';
+import { canHost, currentRoom } from '../roomAccess.js';
+import { validateSession, watchSession, type Session } from '../auth.js';
+import { preserveManagerTails, type ManagerRecorder, logMeetingEvent, touchMeetingPeak, memberStatus, pause, resume, stop } from '../sessions.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
 const ROOM_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -109,12 +110,17 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
   });
   const boundRooms = new Set<string>();
   // One recording host stopping must not hide another host's notice.
-  const recorders = new Map<string, Set<string>>();
-  function setRecording(id: string, peerId: string, active: boolean): void {
-    const peers = recorders.get(id) ?? new Set<string>();
+  const recorders = new Map<string, Map<string, ManagerRecorder | undefined>>();
+  function setRecording(id: string, peerId: string, session: Session | null): void {
+    const peers = recorders.get(id) ?? new Map<string, ManagerRecorder | undefined>();
     const before = peers.size > 0;
-    if (active) peers.add(peerId);
-    else peers.delete(peerId);
+    if (session) {
+      // The host middleware checked this session against the current room.
+      const room = currentRoom(id);
+      peers.set(peerId, session.role === 'host' && room?.ownerId && room.departmentId &&
+        room.hostEmail !== session.email && room.e2ee === undefined
+        ? { session, ownerId: room.ownerId, departmentId: room.departmentId } : undefined);
+    } else peers.delete(peerId);
     if (peers.size) recorders.set(id, peers);
     else recorders.delete(id);
     if (before !== (peers.size > 0)) io.to(id).emit('recording:state', !before);
@@ -166,8 +172,11 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       shields.get(room.id)?.silence();
       shields.delete(room.id);
       boundRooms.delete(room.id);
+      const active = recorders.get(room.id);
       recorders.delete(room.id);
       if (store.data.meetings[room.id]?.closedAt || !Object.values(store.data.rooms).some(r => r.roomId === room.id)) {
+        // HTTP closure removes the invite first; capture active recorders before disconnect.
+        if (active) preserveManagerTails(room.id, active.values());
         io.to(room.id).emit('meeting:ended');
         io.in(room.id).disconnectSockets(true);
       }
@@ -196,7 +205,10 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       socket.disconnect(true);
     };
     socket.use((_event, next) => {
-      if (peer?.role === 'host' && !session?.active()) return endSession();
+      if (peer?.role === 'host') {
+        const record = roomId && currentRoom(roomId);
+        if (!session?.active() || !record || !canHost(session, record)) return endSession();
+      }
       next();
     });
     let joining = false;
@@ -275,8 +287,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           if (!ROOM_ID_RE.test(rawRoomId)) return deny('invalid-room-id');
           const rec = Object.values(store.data.rooms).find((r) => r.roomId === rawRoomId);
           if (!rec) return deny('room-not-found');
-          if (session.role !== 'admin' && rec.hostEmail !== session.email)
-            return deny('forbidden');
+          if (!canHost(session, rec)) return deny('forbidden');
           if (data?.e2ee !== rec.e2ee) return ackErr(ack, 'e2ee-required');
           e2ee = rec.e2ee;
           targetRoomId = rawRoomId;
@@ -367,7 +378,13 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           if (entry?.paused || (entry?.revision ?? 0) !== entryRevision) return ackErr(ack, 'entry-paused');
         }
         const liveSession = role === 'host' ? session : null;
-        if (role === 'host' && !liveSession?.active()) return ackErr(ack, 'unauthorized');
+        if (role === 'host') {
+          if (!liveSession?.active()) return ackErr(ack, 'unauthorized');
+          // Ownership can change while an idle router is being created.
+          const current = currentRoom(targetRoomId!);
+          if (!current || !canHost(liveSession, current)) return ackErr(ack, 'forbidden');
+          if (current.e2ee !== e2ee) return ackErr(ack, 'e2ee-required');
+        }
         if (room.peerCount >= config.maxPeersPerRoom) {
           guestFailed(key);
           return ackErr(ack, 'room-full');
@@ -436,7 +453,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           typeof data?.active !== 'boolean' || (data.active && (onBreak() || !session?.active()))) {
         return ackErr(ack, 'forbidden');
       }
-      setRecording(roomId, peer.id, data.active);
+      setRecording(roomId, peer.id, data.active ? session : null);
       ack?.({ ok: true });
     });
 
@@ -745,7 +762,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       unwatch = undefined;
       if (roomId && peer) {
         const room = sfu.getRoom(roomId);
-        if (peer.role === 'host') setRecording(roomId, peer.id, false);
+        if (peer.role === 'host') setRecording(roomId, peer.id, null);
         room?.removePeer(peer.id);
         void socket.leave(roomId);
         if (peer.role === 'host' && room && !room.listPeers().some(p => p.role === 'host')) {

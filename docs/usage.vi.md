@@ -30,7 +30,7 @@ Mở các đường dẫn dưới đây **trên máy chủ OpenRoom của bạn*
 ## Lên lịch riêng hoặc công khai
 
 1. Trên `/home`, chọn **Lên lịch**. Quản trị viên cũng có thể mở **Lịch tháng** (`/calendar`) rồi chọn ngày để tạo buổi học. Nhập giờ bắt đầu trong tương lai theo giờ địa phương và thời lượng (1–1.440 phút, mặc định 60). Kiểm tra múi giờ. Phòng tức thời chưa có giờ hẹn không hiện trên lịch.
-2. Mỗi buổi mặc định riêng tư. Chỉ quản trị viên được sửa lịch hoặc công khai. Nếu hai buổi trùng giờ, ghi rõ đối tượng như “Học viên lớp A” và “Phụ huynh”. Có thể đánh dấu quan trọng. Khi chọn **Hiển thị trên lịch công khai**, mọi người, kể cả công cụ tìm kiếm, đều có thể xem tên buổi, đối tượng, mức độ quan trọng, giờ bắt đầu và thời lượng. Không điền tên cá nhân, liên kết hay mã mời vào các ô này. Mô tả là ghi chú nội bộ.
+2. Mỗi buổi mặc định riêng tư. Chủ phòng và người phụ trách được đổi giờ họp riêng thuộc phạm vi của mình trong bộ phận. Chỉ quản trị viên được công khai lịch qua giao diện này. Nếu hai buổi trùng giờ, ghi rõ đối tượng như “Học viên lớp A” và “Phụ huynh”. Có thể đánh dấu quan trọng. Khi chọn **Hiển thị trên lịch công khai**, mọi người, kể cả công cụ tìm kiếm, đều có thể xem tên buổi, đối tượng, mức độ quan trọng, giờ bắt đầu và thời lượng. Không điền tên cá nhân, liên kết hay mã mời vào các ô này. Mô tả là ghi chú nội bộ.
 3. Gửi `/schedule` để xem lịch công khai theo tháng hoặc ngày. Chọn ngày trên dải từ Thứ Hai đến Chủ nhật, dùng mũi tên để chuyển tuần hoặc chọn **Hôm nay**. Trạng thái tính theo giờ dự kiến trong múi giờ của người xem, không dựa vào số người trong phòng. Xem lịch không cấp quyền vào phòng. Hết giờ không ngắt cuộc họp. Hãy gửi lời mời riêng.
 4. Để gỡ lịch, bỏ chọn công khai rồi lưu. Việc này không hủy phòng và không thu hồi được bản sao người khác đã lưu. Chỉ đổi giờ bắt đầu hoặc thời lượng khi phòng trống, đồng hồ không chạy và phòng không tạm nghỉ. Nếu người khác vừa sửa, hãy tải lại. Đổi giờ **không** gia hạn lời mời. [Chi tiết về lịch](schedule.md#vi)
 
@@ -49,7 +49,7 @@ Mở các đường dẫn dưới đây **trên máy chủ OpenRoom của bạn*
 
 Trong **Mọi người**, bật **Ngưng nhận thêm người vào** để hủy yêu cầu đang chờ và tắt thông báo xin vào mà không ngắt người đang họp. Tắt nút này để nhận khách trở lại. Cả khách vào thẳng lẫn khách mất kết nối đều phải chờ mở lại. Chủ phòng vẫn vào được. Trạng thái này được giữ kể cả khi khởi động lại máy chủ hoặc đổi mã mời, cho đến khi chủ phòng tắt. Khách cần thử lại với mã còn hiệu lực, theo quy định phòng chờ như trước. Yêu cầu phát biểu và chia sẻ màn hình vẫn hoạt động. Nếu lộ liên kết, hãy đổi liên kết trước khi mở lại.
 
-[Tài khoản và bộ phận](departments.vi.md) — Cấp tài khoản cá nhân cho người tổ chức mà không chia sẻ mật khẩu quản trị. Không bắt buộc cấu hình email. Giao diện quản lý sẽ được bổ sung sau.
+[Tài khoản và bộ phận](departments.vi.md) — Chủ phòng quản lý phòng mình tạo. Người phụ trách có thể điều phối phòng thông thường của bộ phận, không được quản trị hệ thống. Giao diện quản lý sẽ được bổ sung sau.
 
 [Bảo vệ phòng](protection.vi.md) — Giới hạn lượt truy cập giúp giảm yêu cầu vào phòng dồn dập. Chế độ tự động dùng ALTCHA tự host. Có thể chọn Cloudflare Turnstile. Xem thống kê và cấu hình bảo vệ trong trang quản trị, hoặc yêu cầu xác minh mọi khách mới trong Mọi người.
 

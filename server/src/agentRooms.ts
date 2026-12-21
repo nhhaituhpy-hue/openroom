@@ -14,6 +14,7 @@ function managed(roomId: string): RoomRecord | undefined {
   if (meeting.roomId !== roomId || meeting.closedAt !== null || meeting.hostEmail !== admin.email) return;
   const room = rooms[meeting.inviteCode];
   if (room?.roomId === roomId && room.inviteCode === meeting.inviteCode &&
+      room.departmentId === undefined && room.ownerId === undefined &&
       room.hostEmail === admin.email && room.e2ee === undefined) return room;
 }
 

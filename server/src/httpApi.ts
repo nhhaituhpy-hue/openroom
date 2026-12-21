@@ -30,6 +30,7 @@ import { allowInvite } from './joinLimit.js';
 import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './invites.js';
 import { LegacyDriveLocked, disconnectDrive, effectiveDrive, applyDriveSettings, saveRefreshToken } from './driveVault.js';
 import { store, validPolicy, type StoragePolicy } from './store.js';
+import { canHost, currentRoom, transferRoom } from './roomAccess.js';
 import { activeAccount } from './departmentAccounts.js';
 import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
 import { closeMeeting, createMeeting, reportClock, status } from './sessions.js';
@@ -453,7 +454,7 @@ export async function handleApi(
       const existing = Object.values(store.data.rooms).find((r) => r.e2ee === e2ee);
       if (existing) {
         // A lost response can be retried, but a public commitment is not authorization.
-        if (existing.hostEmail !== s.email || existing.name !== name ||
+        if (existing.hostEmail !== s.email || !canHost(s, existing) || existing.name !== name ||
             activeInvite(existing.inviteCode) !== existing || !!existing.waitingRoom !== (b?.waitingRoom === true) ||
             (b?.inviteExpiresAt !== undefined && existing.inviteExpiresAt !== inviteExpiresAt) ||
             (existing.description ?? '') !== fields.description || existing.scheduledAt !== scheduledAt ||
@@ -503,11 +504,17 @@ export async function handleApi(
   if (method === 'GET' && path === '/api/rooms') {
     const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const owners = new Map(directory().accounts.map(a => [a.id, a]));
     const rooms = Object.values(store.data.rooms)
-      .filter((r) => s.role === 'admin' || r.hostEmail === s.email)
+      .filter((r) => canHost(s, r))
       .sort((a, b) => b.createdAt - a.createdAt)
       .map((r) => ({
         ...r,
+        ...(r.ownerId && {
+          ownerName: owners.get(r.ownerId)?.name,
+          mine: r.hostEmail === s.email,
+          scheduleRevision: r.scheduleRevision ?? 0,
+        }),
         clock: store.data.meetings[r.roomId] ? status(r.roomId) : null,
         inviteUrl: `/?invite=${r.inviteCode}`,
         peers: sfu.getRoom(r.roomId)?.peerCount ?? 0,
@@ -515,13 +522,39 @@ export async function handleApi(
     return sendJson(res, 200, { rooms });
   }
 
-  if (method === 'POST' && path.startsWith('/api/rooms/') && path.endsWith('/schedule')) {
+  if (method === 'POST' && path.startsWith('/api/rooms/') && path.endsWith('/transfer')) {
     const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
     if (s.role !== 'admin') return sendJson(res, 403, { error: 'forbidden' });
-    const b = await body(req);
+    const input = await body(req);
     if (validateSession(sessionCookie(req)) !== s) return sendJson(res, 401, { error: 'unauthorized' });
+    if (!onlyFields(input, ['ownerId', 'expectedOwnerId', 'revision']) ||
+        typeof input.ownerId !== 'string' || typeof input.expectedOwnerId !== 'string' || !Number.isSafeInteger(input.revision)) {
+      return sendJson(res, 400, { error: 'invalid-input' });
+    }
+    const roomId = path.slice('/api/rooms/'.length, -'/transfer'.length);
+    const failure = transferRoom(roomId, input, sfu);
+    if (failure) return sendJson(res, failure.status, { error: failure.error });
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (method === 'POST' && path.startsWith('/api/rooms/') && path.endsWith('/schedule')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
     const roomId = path.slice('/api/rooms/'.length, -'/schedule'.length);
+    let b = await body(req);
+    if (validateSession(sessionCookie(req)) !== s) return sendJson(res, 401, { error: 'unauthorized' });
+    if (s.role !== 'admin') {
+      const room = currentRoom(roomId);
+      if (!room?.departmentId || room.publicSchedule !== false || !canHost(s, room)) {
+        return sendJson(res, 403, { error: 'forbidden' });
+      }
+      if (!onlyFields(b, ['scheduledAt', 'durationMinutes', 'scheduleRevision']) || Object.keys(b).length !== 3) {
+        return sendJson(res, 400, { error: 'invalid-input' });
+      }
+      const { name, description, audience, important, publicSchedule } = room;
+      b = { ...b, name, description, audience, important, publicSchedule };
+    }
     try {
       const changes = editSchedule(roomId, b, sfu);
       return sendJson(res, 200, { ok: true, ...changes });
@@ -538,7 +571,7 @@ export async function handleApi(
     const roomId = path.slice('/api/rooms/'.length, -'/access'.length);
     const room = Object.values(store.data.rooms).find(r => r.roomId === roomId);
     if (!room) return sendJson(res, 404, { error: 'not-found' });
-    if (s.role !== 'admin' && room.hostEmail !== s.email) return sendJson(res, 403, { error: 'forbidden' });
+    if (!canHost(s, room)) return sendJson(res, 403, { error: 'forbidden' });
     if (b?.inviteCode !== room.inviteCode) return sendJson(res, 409, { error: 'stale-invite' });
     const next = { ...room };
     if (b.action === 'revoke') {
@@ -564,7 +597,7 @@ export async function handleApi(
     const roomId = path.slice('/api/rooms/'.length);
     const rec = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
     if (!rec) return sendJson(res, 404, { error: 'not-found' });
-    if (s.role !== 'admin' && rec.hostEmail !== s.email) return sendJson(res, 403, { error: 'forbidden' });
+    if (!canHost(s, rec)) return sendJson(res, 403, { error: 'forbidden' });
     delete store.data.rooms[rec.inviteCode];
     store.save();
     inviteEvents.emit('changed', roomId);
@@ -581,10 +614,11 @@ export async function handleApi(
     const roomId = path.slice('/api/rooms/'.length, -'/invite'.length);
     const rec = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
     if (!rec) return sendJson(res, 404, { error: 'not-found' });
-    if (s.role !== 'admin' && rec.hostEmail !== s.email) return sendJson(res, 403, { error: 'forbidden' });
+    if (!canHost(s, rec)) return sendJson(res, 403, { error: 'forbidden' });
     const b = await body(req);
     if (validateSession(sessionCookie(req)) !== s) return sendJson(res, 401, { error: 'unauthorized' });
     if (b === null) return sendJson(res, 400, { error: 'invalid-json' });
+    if (!canHost(s, rec)) return sendJson(res, 403, { error: 'forbidden' });
     if (activeInvite(rec.inviteCode) !== rec) return sendJson(res, 409, { error: 'invalid-invite' });
     const emails = (Array.isArray(b.emails) ? b.emails : [])
       .map((e: unknown) => String(e).trim().toLowerCase())
@@ -607,7 +641,7 @@ export async function handleApi(
     if (!rec) return sendJson(res, 404, { error: 'not-found' });
     if (rec.waitingRoom) {
       const session = validateSession(sessionCookie(req));
-      if (!session || (session.role !== 'admin' && session.email !== rec.hostEmail)) {
+      if (!session || !canHost(session, rec)) {
         return sendJson(res, 200, { valid: true, waitingRoom: true, e2ee: rec.e2ee });
       }
     }
@@ -948,6 +982,11 @@ export async function handleApi(
     if (validateSession(sessionCookie(req)) !== s) {
       await fs.promises.rm(filePath, { force: true });
       return sendJson(res, 401, { error: 'unauthorized' });
+    }
+    // A room transfer can invalidate authority without revoking the login.
+    if (recordingMeta(req.headers['x-openroom-part'], s).error) {
+      await fs.promises.rm(filePath, { force: true });
+      return sendJson(res, 403, { error: 'invalid-recording-part' });
     }
     const size = fs.statSync(filePath).size;
     const uploadedAt = Date.now();
