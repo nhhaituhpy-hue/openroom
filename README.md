@@ -1,6 +1,6 @@
 # OpenRoom
 
-[Tiếng Việt](README.vi.md) · [Project site](https://nhhaituhpy-hue.github.io/openroom/?lang=en) · [Five-minute install](docs/install.md) · [Schedules](#class-and-meeting-schedules) · [Connect an AI agent](docs/mcp.md) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
+[Tiếng Việt](README.vi.md) · [Project site](https://nhhaituhpy-hue.github.io/openroom/?lang=en) · [Five-minute install](docs/install.md) · [Usage guide](docs/usage.md) · [Schedules](#class-and-meeting-schedules) · [Connect an AI agent](docs/mcp.md) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
 
 OpenRoom is an open-source (MIT) WebRTC classroom and meeting app you host on your own server. Create a room in Admin or ask an AI agent to schedule it through MCP. Guests follow a link or scan a QR code, enter a name and wait for admission if the waiting room is on. No student accounts needed.
 
@@ -10,7 +10,7 @@ OpenRoom is an open-source (MIT) WebRTC classroom and meeting app you host on yo
 
 Students can listen, watch, chat and raise a hand. When the teacher approves a speaking request, the student decides when to turn on their microphone or camera.
 
-Use the same link after lunch or the next morning. A break stops the meeting clock, recording and media connections. Everyone sees the return time in their own time zone. Only a host can resume, and devices stay off until each person turns them on.
+Use the same link after lunch or the next morning while it remains valid. A break stops the meeting clock, recording and media connections. Everyone sees the return time in their own time zone. Only a host can resume, and devices stay off until each person turns them on.
 
 ![OpenRoom during a break: the host can resume, and the microphone and camera are off](assets/break.png)
 
@@ -34,6 +34,19 @@ docker compose up
 3. Open the link in a private window on the **same computer**. Enter a guest name and admit the guest as host. Try raising a hand, approving it and switching on the guest microphone.
 
 Press `Ctrl+C` to stop; keep `./data` for your next sign-in. [Five-minute guide and troubleshooting](docs/install.md) · [Upgrading an existing server](docs/auth.md#upgrading-an-existing-installation)
+
+## What can I do in OpenRoom?
+
+[Browse the usage guide](docs/usage.md) or jump to a task. In a self-hosted dashboard, **About OpenRoom & guides** opens the project site in a new tab.
+
+| Task | Controls and limits |
+| --- | --- |
+| [Join a class](docs/usage.md#join) | Enter a code, follow a guest link or scan a QR. Wait for admission if required. You start as a listener. |
+| [Manage invitations](docs/usage.md#invites) | Find rooms on `/home`, copy a code or a full link, print a QR, require admission, replace an expiring link or revoke it. Revocation doesn’t disconnect admitted guests. |
+| [Moderate](docs/usage.md#classroom) | Chat, pin a tile, switch to Spotlight or page through admitted guests. Approve speaking and screen sharing separately. Guests can finish a turn; hosts can remove a guest without banning them. [Breaks](docs/usage.md#breaks) support a return time and a private one-line message. |
+| [Record with consent](docs/usage.md#record) | The host browser saves numbered WebM parts. Watch for two-hour, last-guest and sign-in warnings. Recording never restarts automatically. |
+| [Manage recordings](docs/usage.md#library) | Administrators can filter sessions, play parts in order, download from either source, retry uploads and free server space. [Storage options](docs/usage.md#drive): server, both, Drive only or Drive with a temporary server copy. Removing an entry doesn’t delete a Google file. |
+| [Administer access](docs/usage.md#accounts) | Password login, optional SMTP or Resend, host domains and optional organization sign-in (OIDC). Review activity, session history and media requests. [History retention](docs/usage.md#privacy) does not delete recordings. |
 
 ## Class and meeting schedules
 
@@ -101,7 +114,7 @@ OpenRoom runs on one server. By default, the mediasoup selective forwarding unit
 
 Private files store settings, invitations, room history, API key hashes and recent agent activity. The server keeps OTPs and login sessions in memory only. Both expire on restart. [Back up the store and keys before upgrading](docs/auth.md#upgrading-an-existing-installation).
 
-Recordings are optional and stored on disk. Optional mail uses SMTP or Resend; connecting Google Drive sends recording copies to Google. By default WebRTC encrypts media only as far as the SFU. For scheduled meetings, see [optional end-to-end media encryption (beta)](docs/e2ee.md): Chromium-based browsers, audio and video only. Chat is not end-to-end encrypted, there is no forward secrecy, and the recording ban and wrong-key check are enforced by the client only, not the server. An invite is a bearer link: keep it out of public channels.
+Recordings are optional. Each part goes to the server first; enabled Drive exports send copies to Google. After verified local cleanup, Drive may hold the only copy. Optional mail uses SMTP or Resend. By default WebRTC encrypts media only as far as the SFU. For scheduled meetings, see [optional end-to-end media encryption (beta)](docs/e2ee.md): recent desktop Chromium, audio and video only (including screen sharing). Chat is not end-to-end encrypted, there is no forward secrecy, and the recording ban and wrong-key check are enforced by the client only, not the server. An invite is a bearer link: keep it out of public channels.
 
 ## Development
 

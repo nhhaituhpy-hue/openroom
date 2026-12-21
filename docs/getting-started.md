@@ -2,6 +2,8 @@
 
 Start with the [five-minute install](install.md) · [Tiếng Việt](install.vi.md). Use [server deployment](deployment.md) for other devices. A localhost invite works only on the same computer.
 
+[Usage guide](usage.md) · [Hướng dẫn sử dụng](usage.vi.md)
+
 ## Run two browser sessions
 
 1. **Teacher:** as administrator, sign in at `/admin` with your email and password and create a room. Leave the waiting room on. For scheduling, use `/home`. A schedule is not an access restriction. Other hosts use `/?tab=host` with [configured OTP or organization login](auth.md); guests need neither.

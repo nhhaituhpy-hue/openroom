@@ -266,7 +266,13 @@
         grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
         gap: clamp(2rem, 5vw, 4.5rem);
       }
-      #schedule { border-top: 0; align-items: start; }
+      #guides { border-top: 0; align-items: start; }
+      #schedule { align-items: start; }
+      .topics { margin: 0; }
+      .topics > div { padding-block: .9rem; border-top: 1px solid #c4b089; }
+      .topics > div:first-child { padding-top: 0; border: 0; }
+      .topics dt a { display: inline-block; padding-block: .5rem; font-size: 1.06rem; }
+      .topics dd { margin: 0; color: #58442e; font-size: .96rem; text-wrap: pretty; }
       #schedule code { color: #803600; font-weight: 600; }
       .programme { margin: 0; background: #fffaf0; border: 1px solid #c4b089; border-radius: 16px; }
       .programme figcaption { padding: 1rem 1.25rem; color: #624c32; font-size: .9rem; font-weight: 600; }
@@ -531,18 +537,20 @@
           </p>
           <p class="lead" lang="vi">
             Mở lớp hoặc tổ chức cuộc họp trên máy chủ của bạn. Khách mở liên kết hoặc quét mã QR, không cần tài khoản.
-            Bạn duyệt khách từ phòng chờ và dùng lại liên kết cũ sau giờ nghỉ.
+            Bạn duyệt khách từ phòng chờ và dùng lại liên kết còn hạn sau giờ nghỉ.
           </p>
           <div class="actions">
             <a href="#try" class="btn primary"
               ><span lang="en">Try locally</span><span lang="vi">Dùng thử</span> ↓</a
-            ><a class="btn" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/deployment.md"
-              ><span lang="en">Deploy on a VPS</span><span lang="vi">Cài trên VPS</span></a
+            ><a class="btn" href="#guides"
+              ><span lang="en">Features &amp; guides</span><span lang="vi">Tính năng và hướng dẫn</span> ↓</a
             >
           </div>
           <div class="roadlinks">
-            <a href="#schedule"><span lang="en">Calendar &amp; public schedule</span><span lang="vi">Lịch tháng và lịch công khai</span> ↓</a>
-            <a href="#agents"><span lang="en">Schedule with an AI agent</span><span lang="vi">Lên lịch với AI Agent</span>&nbsp;· MCP ↓</a>
+            <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/install.md">Five-minute install ↗</a>
+            <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/install.vi.md">Cài trong 5 phút ↗</a>
+            <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md">Usage guide ↗</a>
+            <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md">Hướng dẫn sử dụng ↗</a>
           </div>
           <p lang="en" class="note">
             Beta: no independent penetration test yet. Pilot use only — read the limits before deploying
@@ -586,6 +594,8 @@ docker compose up</code></pre>
           <div class="roadlinks">
             <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/install.md">Five-minute install ↗</a>
             <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/install.vi.md">Cài trong 5 phút ↗</a>
+            <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/deployment.md">Deploy on a VPS ↗</a>
+            <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/deployment.md#trien-khai">Cài trên VPS ↗</a>
           </div>
         </div>
         <div class="media">
@@ -598,11 +608,76 @@ docker compose up</code></pre>
             src="walkthrough.mp4"
             aria-label="OpenRoom tutorial"
           ></video>
-          <p class="note" lang="en">Create your administrator account with your name, email and password. Choose <strong>Skip, set up later</strong> for email. Create a room, join as host and open the guest link in a private window on the same computer. Use an HTTPS deployment to invite other devices.</p>
-          <p class="note" lang="vi">Tạo tài khoản quản trị bằng tên, email và mật khẩu. Chọn <strong>Bỏ qua, cấu hình sau</strong> ở bước email. Tạo phòng, vào với vai trò chủ phòng rồi mở liên kết khách trong cửa sổ ẩn danh trên cùng máy. Để mời người dùng thiết bị khác, hãy triển khai qua HTTPS.</p>
+          <p class="note" lang="en">Create your administrator account with your name, email and password. Choose <strong>Skip, set up later</strong> for email. Create a room, join as host and open the guest link in a private window on the same computer. Use HTTPS and reachable media ports for other devices. On restrictive networks, see <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/turn.md">optional TURN</a>.</p>
+          <p class="note" lang="vi">Tạo tài khoản quản trị bằng tên, email và mật khẩu. Chọn <strong>Bỏ qua, cấu hình sau</strong> ở bước email. Tạo phòng, vào với vai trò chủ phòng rồi mở liên kết khách trong cửa sổ ẩn danh trên cùng máy. Để mời người dùng thiết bị khác, hãy cấu hình HTTPS và mở cổng truyền âm thanh, hình ảnh. Nếu mạng hạn chế kết nối, xem <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/turn.vi.md">tùy chọn TURN</a>.</p>
           <p class="note" lang="en">The silent video shows an earlier build with simulated devices. Follow the commands on this page for setup.</p>
           <p class="note" lang="vi">Video không tiếng dùng phiên bản cũ và thiết bị mô phỏng. Khi cài đặt, hãy dùng lệnh trên trang này.</p>
         </div>
+      </section>
+      <section class="roadmap" id="guides">
+        <div>
+          <p class="eyebrow"><span lang="en">Features &amp; guides</span><span lang="vi">Tính năng và hướng dẫn</span></p>
+          <h2 lang="en">What would you like to do?</h2>
+          <h2 lang="vi">Bạn muốn làm gì?</h2>
+          <p class="direction" lang="en">Choose a task for step-by-step instructions. Open the controls on your own server. This page doesn’t connect to your rooms.</p>
+          <p class="direction" lang="vi">Chọn một việc để xem hướng dẫn từng bước. Hãy thao tác trên máy chủ của bạn. Trang này không kết nối đến phòng họp của bạn.</p>
+          <div class="roadlinks">
+            <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md">All instructions ↗</a>
+            <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md">Toàn bộ hướng dẫn ↗</a>
+            <a href="#schedule"><span lang="en">Calendar &amp; public schedule</span><span lang="vi">Lịch tháng và lịch công khai</span> ↓</a>
+            <a href="#agents"><span lang="en">Schedule with an AI agent</span><span lang="vi">Lên lịch với AI Agent</span>&nbsp;· MCP ↓</a>
+          </div>
+        </div>
+        <dl class="topics">
+          <div>
+            <dt>
+              <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#join">Join your first class ↗</a>
+              <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#join">Vào lớp lần đầu ↗</a>
+            </dt>
+            <dd lang="en">Enter a name and wait for admission if required. Start as a listener, chat or raise a hand. You decide when to turn on your mic or camera.</dd>
+            <dd lang="vi">Nhập tên và chờ duyệt nếu có phòng chờ. Bạn có thể nghe, xem, trò chuyện hoặc giơ tay. Bạn tự quyết định lúc bật mic hoặc camera.</dd>
+          </div>
+          <div>
+            <dt>
+              <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#invites">Invite a group ↗</a>
+              <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#invites">Mời cả nhóm ↗</a>
+            </dt>
+            <dd lang="en"><a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#rooms">Create or reopen a room</a>, then copy just the code, send the guest link or print a QR. Set an expiry, require approval or replace a leaked link. Revocation doesn’t disconnect guests already inside.</dd>
+            <dd lang="vi"><a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#rooms">Tạo hoặc mở lại phòng</a>, rồi sao chép riêng mã mời, gửi liên kết khách hoặc in QR. Đặt hạn, yêu cầu duyệt hoặc đổi liên kết đã lộ. Thu hồi không ngắt người đã vào.</dd>
+          </div>
+          <div>
+            <dt>
+              <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#classroom">Run the room ↗</a>
+              <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#classroom">Điều phối buổi học ↗</a>
+            </dt>
+            <dd lang="en">Page through guests, approve speaking and screen sharing separately, or remove a guest. Speakers can finish their turn and stay. Leave a return time and message during <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#breaks">a break</a>.</dd>
+            <dd lang="vi">Xem khách theo trang, duyệt riêng quyền phát biểu và chia sẻ màn hình hoặc mời khách ra. Học viên tự kết thúc lượt và ở lại nghe. Khi <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#breaks">tạm nghỉ</a>, có thể hẹn giờ và để lại lời nhắn.</dd>
+          </div>
+          <div>
+            <dt>
+              <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#record">Record with consent ↗</a>
+              <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#record">Ghi hình sau khi xin phép ↗</a>
+            </dt>
+            <dd lang="en">The host browser saves WebM parts. Watch the two-hour, last-guest and sign-in countdowns. Wait for saving before leaving. After a break, start recording again yourself.</dd>
+            <dd lang="vi">Trình duyệt chủ phòng lưu từng phần WebM. Chú ý cảnh báo hai giờ, khách cuối rời đi và sắp hết phiên đăng nhập. Chờ lưu xong rồi rời phòng. Sau giờ nghỉ phải tự bấm ghi lại.</dd>
+          </div>
+          <div>
+            <dt>
+              <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#library">Replay a lesson or free up space ↗</a>
+              <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#library">Xem lại bài hoặc dọn dung lượng ↗</a>
+            </dt>
+            <dd lang="en">Administrators can play parts in order, download from the server or Google Drive and retry exports. With <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#drive">optional Drive storage</a>, a verified Google file may become the only copy. Removing a library entry never deletes that file.</dd>
+            <dd lang="vi">Quản trị viên có thể phát liên tục, tải từ máy chủ hoặc Google Drive và gửi lại bản ghi. Nếu <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#drive">chọn lưu trên Drive</a>, tệp đã xác minh trên Google có thể là bản duy nhất. Gỡ mục khỏi thư viện không xóa tệp đó.</dd>
+          </div>
+          <div>
+            <dt>
+              <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#accounts">Manage access and data ↗</a>
+              <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#accounts">Quản trị truy cập và dữ liệu ↗</a>
+            </dt>
+            <dd lang="en">Choose host domains, optional SMTP, Resend or organization login. <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#privacy">Report retention</a> is separate from recording storage. Normal encryption ends at the SFU. <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#e2ee">E2EE beta</a> protects media only on desktop Chromium, not chat. No forward secrecy or built-in recording in this mode.</dd>
+            <dd lang="vi">Chọn tên miền chủ phòng, tùy chọn SMTP, Resend hoặc đăng nhập qua tổ chức. <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#privacy">Thời hạn lưu báo cáo</a> không áp dụng cho bản ghi. Mặc định chỉ mã hóa đến SFU. <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#e2ee">E2EE beta</a> trên Chromium máy tính chỉ bảo vệ tiếng và hình, không bảo vệ chat. Không có bảo mật chuyển tiếp hay chức năng ghi tích hợp ở chế độ này.</dd>
+          </div>
+        </dl>
       </section>
       <section class="roadmap" id="schedule">
         <div>
@@ -683,8 +758,8 @@ docker compose up</code></pre>
             <dd lang="en">Grant with <code>rooms:write</code>. To publish a new session, provide <code>scheduledAt</code> and set <code>publicSchedule: true</code>. Existing keys stay unchanged.</dd>
             <dd lang="vi">Cấp cùng <code>rooms:write</code>. Để công khai buổi mới, truyền <code>scheduledAt</code> và đặt <code>publicSchedule: true</code>. Khóa cũ không tự có thêm quyền.</dd>
           </dl>
-          <p class="note" lang="en">The key appears once. Store it in your client’s secret manager, not in chat. Revoke it anytime. For remote access, set <code>MCP_PUBLIC_ORIGIN</code> to your HTTPS origin and connect at <code>/mcp</code>.</p>
-          <p class="note" lang="vi">Khóa chỉ hiện một lần. Lưu trong trình quản lý bí mật của ứng dụng, không dán vào hội thoại. Bạn có thể thu hồi bất cứ lúc nào. Để kết nối từ xa, đặt <code>MCP_PUBLIC_ORIGIN</code> theo địa chỉ HTTPS của bạn rồi dùng đường dẫn <code>/mcp</code>.</p>
+          <p class="note" lang="en">Keys cover the administrator’s ordinary rooms only, not recordings, protected meetings or other hosts’ rooms. The key appears once. Store it in your client’s secret manager, not in chat. Revoke it anytime. For remote access, set <code>MCP_PUBLIC_ORIGIN</code> to your HTTPS origin and connect at <code>/mcp</code>.</p>
+          <p class="note" lang="vi">Khóa chỉ áp dụng cho phòng thường do quản trị viên làm chủ, không áp dụng cho bản ghi, phòng mã hóa hay phòng của chủ khác. Khóa chỉ hiện một lần. Lưu trong trình quản lý bí mật của ứng dụng, không dán vào hội thoại. Bạn có thể thu hồi bất cứ lúc nào. Để kết nối từ xa, đặt <code>MCP_PUBLIC_ORIGIN</code> theo địa chỉ HTTPS của bạn rồi dùng đường dẫn <code>/mcp</code>.</p>
         </div>
       </section>
       <section class="last">
@@ -818,6 +893,8 @@ docker compose up</code></pre>
         language.textContent = lang === "vi" ? "English" : "Tiếng Việt";
         language.lang = lang === "vi" ? "en" : "vi";
         statusText.textContent = "";
+        document.querySelector(".notebook img").alt =
+          lang === "vi" ? "OpenRoom · Lớp học minh họa" : "OpenRoom · sample lesson";
         document.querySelector("video").ariaLabel =
           lang === "vi" ? "Hướng dẫn dùng thử OpenRoom" : "OpenRoom tutorial";
       }
