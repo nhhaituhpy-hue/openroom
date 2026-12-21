@@ -29,15 +29,15 @@ test('sampler normalizes CPU deltas, averages three intervals and expires stale 
   await sampler.sample();
   assert.equal(sampler.cpu(fake), null, 'first sample only establishes a baseline');
 
-  now = 2000; usage = 0.8;
+  now = 2000; usage = 800;
   await sampler.sample();
   assert.ok(Math.abs(sampler.cpu(fake) - 40) < 1e-9, '700+100 ms over 2000 ms is 40% of one core');
 
-  now = 4000; usage = 0.9;
+  now = 4000; usage = 900;
   await sampler.sample();
   assert.ok(Math.abs(sampler.cpu(fake) - 22.5) < 1e-9, 'recent intervals are averaged');
 
-  now = 6000; usage = 1.1;
+  now = 6000; usage = 1100;
   await sampler.sample();
   assert.ok(Math.abs(sampler.cpu(fake) - 55 / 3) < 1e-9, 'only the last three intervals are kept');
 
