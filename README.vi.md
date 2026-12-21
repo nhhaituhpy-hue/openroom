@@ -16,7 +16,7 @@ Tính năng mặc định tắt. Khi quản trị viên xác nhận đã có s�
 
 ## Trong lớp học
 
-Học viên có thể nghe, xem, nhắn tin và giơ tay. Khi giáo viên duyệt phát biểu, học viên tự quyết định lúc bật mic hoặc camera.
+Nút **Mọi người** báo khi có khách chờ vào phòng, xin phát biểu hoặc xin chia sẻ màn hình. Hiệu ứng ngắn giúp chủ phòng nhận ra yêu cầu mới. Khách tự bật thiết bị sau khi được duyệt.
 
 Khi nghỉ trưa hoặc học tiếp vào hôm sau, cả lớp dùng lại liên kết cũ nếu còn hiệu lực. Thao tác **Tạm nghỉ** dừng đồng hồ, ghi hình và kết nối âm thanh, hình ảnh. Giờ hẹn hiển thị theo múi giờ của từng người. Chỉ chủ phòng mới có thể tiếp tục buổi học. Mic và camera không tự bật lại.
 

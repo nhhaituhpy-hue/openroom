@@ -43,7 +43,9 @@ Use the addresses below **on your own OpenRoom server**, not on the project webs
 - Expiry, replacement and revocation cancel pending requests, not admitted connections. To disconnect someone, use [People](#classroom). [Invitation rules](invites.md)
 
 <a id="classroom"></a>
-## Manage the class and take turns
+## Manage the room and take turns
+
+**Waiting for approval?** The dots indicate a pending request, not a countdown. You can cancel. The host sees a bell and a count. Open **People** to review the queue even if the notification is gone. Approve speaking and screen sharing separately; neither starts capture. The controls and text still work with reduced motion enabled in your device settings.
 
 | Task | What to do |
 | --- | --- |

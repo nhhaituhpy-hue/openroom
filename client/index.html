@@ -104,7 +104,21 @@
           </div>
 
           <div id="waiting-status" class="hidden" role="status">
-            <p data-i18n="waiting.hint"></p>
+            <svg class="waiting-door" viewBox="0 0 152 94" width="152" height="94" aria-hidden="true"
+                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path fill="var(--surface-2)" stroke="none" d="M17 78a59 59 0 0 1 118 0Z"/>
+              <path d="M12 78h128M27 84h20m58 0h10"/>
+              <path fill="var(--surface)" d="M51 78V16a4 4 0 0 1 4-4h42a4 4 0 0 1 4 4v62Z"/>
+              <path fill="var(--warn-soft)" d="M57 78V18h38v60Z"/>
+              <path fill="var(--accent-soft)" d="M57 18l27 7v61l-27-8Z"/>
+              <path d="M63 27l15 4v14l-15-4Z"/><circle cx="77" cy="55" r="2" fill="currentColor"/>
+              <path d="M117 64V50m0 8q-11-1-10-11 10 1 10 11Zm0-5q0-12 11-13 0 11-11 13Z" fill="var(--ok-soft)"/>
+              <path d="M108 64h18l-3 14h-12Z" fill="var(--accent-soft)"/>
+              <path d="M33 32v12m-6-6h12m-3 16h5m-2.5-2.5v5" stroke="var(--accent)"/>
+            </svg>
+            <div class="waiting-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+            <strong data-i18n="waiting.hint"></strong>
+            <p data-i18n="waiting.safe"></p>
             <button id="waiting-cancel" class="ghost block" data-i18n="home.cancel"></button>
           </div>
           <div id="join-error" class="error hidden" role="status"></div>
@@ -145,7 +159,11 @@
         <span id="elapsed" data-i18n-title="break.duration"></span>
         <button id="toggle-layout" class="ghost compact" aria-pressed="false" data-i18n-title="layout.spotlight"><span class="ico" data-icon="spotlight"></span><span class="btn-label" data-i18n="layout.spotlight"></span></button>
         <button id="toggle-chat" class="ghost compact" aria-pressed="false" data-i18n-title="toggle.chat"><span class="ico" data-icon="message-square"></span><span class="btn-label" data-i18n="toggle.chat"></span><span id="chat-unread" class="notify-badge" hidden></span></button>
-        <button id="toggle-people" class="ghost compact" aria-pressed="false" data-i18n-title="toggle.people"><span class="ico" data-icon="users"></span><span class="btn-label" data-i18n="toggle.people"></span><span id="people-count" class="count-badge"></span><span id="hands-badge" class="notify-badge" hidden></span></button>
+        <button id="toggle-people" class="ghost compact" aria-pressed="false" data-i18n-title="toggle.people"><span class="ico" data-icon="users"></span><span class="btn-label" data-i18n="toggle.people"></span><span id="people-count" class="count-badge"></span>
+          <span id="waiting-badge" class="notify-badge" hidden><span class="cue-symbol" data-icon="bell"></span><span class="cue-count"></span></span>
+          <span id="hands-badge" class="notify-badge" hidden><span class="cue-symbol" data-icon="hand"></span><span class="cue-count"></span></span>
+          <span id="share-badge" class="notify-badge" hidden><span class="cue-symbol" data-icon="monitor"></span><span class="cue-count"></span></span>
+        </button>
         <button class="lang-toggle" data-lang-toggle></button>
       </header>
 
@@ -225,11 +243,11 @@
       <div id="listen-banner" class="stage-note hidden" role="status"></div>
 
       <footer class="controls">
-        <button id="raise-hand-btn" class="ctrl raise hidden"></button>
+        <button id="raise-hand-btn" class="ctrl raise hidden"><span class="cue-symbol" data-icon="hand"></span><span class="cue-label"></span></button>
         <button id="finish-speaking-btn" class="ctrl raise hidden" data-i18n="speak.finish"></button>
-        <button id="mic-btn" class="ctrl" data-i18n-title="mic.title"></button>
+        <button id="mic-btn" class="ctrl" data-i18n-title="mic.title"><span class="mic-symbol"></span><span class="mic-halo" aria-hidden="true"></span></button>
         <button id="cam-btn" class="ctrl" data-i18n-title="cam.title"></button>
-        <button id="share-btn" class="ctrl" data-icon="monitor"></button>
+        <button id="share-btn" class="ctrl"><span class="cue-symbol" data-icon="monitor"></span><span class="cue-label" hidden></span></button>
         <button id="record-btn" class="ctrl record hidden" aria-describedby="record-guard-label"></button>
         <button id="break-open" class="ctrl hidden" data-i18n-title="break.open"><span class="ico" data-icon="pause"></span><span class="btn-label" data-i18n="break.open"></span></button>
         <button id="leave-btn" class="ctrl danger" data-icon="phone-off" data-i18n-title="leave.title"></button>

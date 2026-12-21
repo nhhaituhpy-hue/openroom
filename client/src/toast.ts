@@ -8,6 +8,8 @@ import { t } from './i18n';
 
 export interface ToastOptions {
   key?: string;
+  messageKey?: string;
+  cue?: 'admission' | 'hand' | 'share' | 'admitted' | 'speak';
   tone?: 'info' | 'ok' | 'warn' | 'error';
   action?: { label: string; run: () => void };
   /** Stay until dismissed (connection lost, device errors). */
@@ -18,6 +20,7 @@ export interface ToastOptions {
 interface Live {
   key: string;
   el: HTMLElement;
+  action?: ToastOptions['action'];
   sticky: boolean;
   left: number;
   startedAt: number;
@@ -86,10 +89,14 @@ export function toast(text: string, opts: ToastOptions = {}): void {
   const tone = opts.tone ?? 'info';
   const el = document.createElement('div');
   el.className = `toast tone-${tone}`;
-  el.innerHTML = `<span class="toast-ico">${icon(ICONS[tone], 18)}</span><span class="toast-text"></span>`;
-  el.querySelector('.toast-text')!.textContent = text;
+  if (opts.cue) el.dataset.cue = opts.cue;
+  const symbol = opts.cue === 'admission' ? 'bell' : opts.cue === 'share' ? 'monitor' : ICONS[tone];
+  el.innerHTML = `<span class="toast-ico">${icon(symbol, opts.cue ? 20 : 18)}</span><span class="toast-text"></span>`;
+  const message = el.querySelector<HTMLElement>('.toast-text')!;
+  if (opts.messageKey) message.dataset.i18n = opts.messageKey;
+  message.textContent = text;
 
-  const item: Live = { key, el, sticky: !!opts.sticky, left: opts.ms ?? 6000, startedAt: 0, timer: null };
+  const item: Live = { key, el, action: opts.action, sticky: !!opts.sticky, left: opts.ms ?? 6000, startedAt: 0, timer: null };
 
   if (opts.action) {
     const btn = document.createElement('button');
@@ -97,7 +104,8 @@ export function toast(text: string, opts: ToastOptions = {}): void {
     btn.className = 'toast-action';
     btn.textContent = opts.action.label;
     btn.addEventListener('click', () => {
-      opts.action!.run();
+      if (!live.includes(item)) return;
+      item.action?.run();
       dismiss(item);
     });
     el.appendChild(btn);
@@ -105,6 +113,7 @@ export function toast(text: string, opts: ToastOptions = {}): void {
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'toast-close';
+  close.dataset.i18nTitle = 'toast.dismiss';
   close.setAttribute('aria-label', t('toast.dismiss'));
   close.innerHTML = icon('x', 16);
   close.addEventListener('click', () => dismiss(item));
@@ -113,11 +122,33 @@ export function toast(text: string, opts: ToastOptions = {}): void {
   live.push(item);
   host.prepend(el);
   while (live.length > MAX) {
-    const oldest = live.find((x) => !x.sticky) ?? live[0];
-    if (oldest === item) break;
+    const available = live.filter(x => !x.el.contains(document.activeElement));
+    const oldest = available.find(x => !x.sticky) ?? available[0];
+    if (oldest === item) return dismiss(item);
     dismiss(oldest);
   }
   arm(item);
+}
+
+// Change an existing notice without replacing a focused button, replaying its
+// entrance, or resurrecting a dismissed notice on removal/language changes.
+export function updateToast(key: string, text: string, action?: ToastOptions['action'], renew = false): boolean {
+  const item = live.find(x => x.key === key);
+  if (!item) return false;
+  const message = item.el.querySelector('.toast-text')!;
+  if (message.textContent !== text) message.textContent = text;
+  item.el.querySelector('.toast-close')!.setAttribute('aria-label', t('toast.dismiss'));
+  if (action) {
+    item.action = action;
+    const button = item.el.querySelector('.toast-action')!;
+    if (button.textContent !== action.label) button.textContent = action.label;
+  }
+  if (renew) {
+    hold(item);
+    item.left = 6000;
+    arm(item);
+  }
+  return true;
 }
 
 export function dismissToast(key: string): void {
