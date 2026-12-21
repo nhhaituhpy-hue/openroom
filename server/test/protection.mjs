@@ -87,6 +87,7 @@ function connect(t, cookie = '') {
     to: id => io.to(id),
   });
   socket.request.headers.cookie = cookie;
+  socket.request.headers.host = 'localhost';
   for (const listener of io.of('/').listeners('connection')) listener(socket);
   t.after(() => socket.disconnect());
   return socket;
@@ -116,6 +117,11 @@ test('only acknowledged attempts can enter the lobby; hard cap precedes enqueue,
 test('cancelled requests back off across fresh sockets, not other sessions or successful re-entry', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 61000 });
   const data = fixture('retry');
+  // Isolate backoff accounting from the independent adaptive verification layer.
+  const settings = await import('../dist/protectionSettings.js');
+  const { hasSecret, ...previous } = settings.publicProtection();
+  settings.saveProtection({ ...previous, mode: 'off' });
+  t.after(() => settings.saveProtection({ ...previous, revision: settings.readProtection().revision }));
   const cancel = async () => {
     const socket = connect(t);
     assert.deepEqual(await send(socket, data), { waiting: true });
@@ -266,7 +272,7 @@ test('same-socket proof continuation never charges the room or socket a second t
   protection.holdProofAttempt(socket, data.inviteCode, 0, key, 'proof', risk);
   const proof = { ...data, captchaId: 'proof', captchaToken: 'fixture' };
   assert.deepEqual(await send(connect(t), proof), { error: 'rate-limited' });
-  assert.deepEqual(await send(socket, proof), { waiting: true });
+  assert.deepEqual(await send(socket, proof), { error: 'captcha-failed' });
   socket.emit('leave');
   await Promise.resolve();
   assert.deepEqual(await send(socket, proof), { error: 'rate-limited' });

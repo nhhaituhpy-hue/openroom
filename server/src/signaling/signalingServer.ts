@@ -1,3 +1,5 @@
+import { discardCaptcha } from '../captcha.js';
+import { refreshAdmission, requiresCheck, syncAdmission, verifyGuest } from '../verifyGuest.js';
 import { randomUUID } from 'node:crypto';
 import type http from 'node:http';
 import { Server } from 'socket.io';
@@ -10,7 +12,7 @@ import { logger } from '../logger.js';
 import { store, type RoomRecord } from '../store.js';
 import { address, allowInvite } from '../joinLimit.js';
 import {
-  allowHandshake, allowRetry, guestFailed, guestRisk, guestSucceeded, reserveUnjoined, retryKey, takeProofAttempt,
+  allowHandshake, allowRetry, guestFailed, guestRisk, guestSucceeded, reserveUnjoined, retryKey, holdProofAttempt, takeProofAttempt,
 } from '../protection.js';
 import { WaitingRoom } from './WaitingRoom.js';
 import { activeInvite, inviteEvents } from '../invites.js';
@@ -35,6 +37,8 @@ type Ack = ((resp: unknown) => void) | undefined;
  *     approved before producing audio/video.
  */
 export function createSignalingServer(httpServer: http.Server, sfu: SfuManager): Server {
+  // A broken verification vault must not disable host access or silently admit guests.
+  try { refreshAdmission(); } catch { logger.error('Guest verification unavailable'); }
   const io = new Server(httpServer, {
     transports: ['websocket', 'polling'],
     maxHttpBufferSize: 4e6,
@@ -268,9 +272,33 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           targetRoomId = rec.roomId;
           if (rec.entry?.paused) return ackErr(ack, 'entry-paused');
           entryRevision = entryState(rec).revision;
+          syncAdmission();
           const risk = continuation ?? guestRisk(rec.roomId, key);
+          // The server-held attempt binds both the accounting credit and the proof
+          // to this socket, invitation, entry revision and tab. Never validate a
+          // proof after a pause/reopen, even if the widget answer is correct.
+          if (!continuation && (data?.captchaId !== undefined || data?.captchaToken !== undefined)) {
+            discardCaptcha(socket);
+            guestFailed(key);
+            return ackErr(ack, risk.allowed ? 'captcha-failed' : 'rate-limited');
+          }
           if (!risk.allowed) return ackErr(ack, 'rate-limited');
-          // CAPTCHA_GATE
+          if (requiresCheck(risk.suspicious, false, data?.captchaId, data?.captchaToken)) {
+            const current = () => socket.connected && generation === attempt && activeInvite(inviteCode) === rec &&
+              !rec.entry?.paused && entryState(rec).revision === entryRevision;
+            const response = await verifyGuest({
+              socket, inviteCode, roomId: rec.roomId, host: socket.request.headers.host ?? '',
+              suspicious: risk.suspicious, id: data?.captchaId, token: data?.captchaToken,
+              force: false, current,
+            });
+            if (!socket.connected || generation !== attempt) return;
+            if (!current()) return ackErr(ack, rec.entry?.paused ? 'entry-paused' : 'invalid-invite');
+            if (response) {
+              if (response.captcha) holdProofAttempt(socket, inviteCode, entryRevision, key, response.captcha.id, risk);
+              else if (response.error === 'captcha-failed') guestFailed(key);
+              return ack?.(response);
+            }
+          }
           if (rec.waitingRoom) {
             const pending = lobby.enqueue(rec.roomId, displayName, inviteCode);
             if (!pending) {
@@ -679,6 +707,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
     const onLeave = (): void => {
       generation++;
+      discardCaptcha(socket);
       cancelWaiting?.();
       unwatch?.();
       unwatch = undefined;

@@ -1,4 +1,3 @@
-import { guestSession } from './guest-session';
 import { partDay } from './record-day';
 import { copyCode } from './invite-copy';
 import { renewTurn } from './turn';
@@ -6,6 +5,9 @@ import { Device } from 'mediasoup-client';
 import { ProtectedMedia } from './protected-media';
 import { io, type Socket } from 'socket.io-client';
 import { showInviteQR, closeInviteQR } from './invite-qr-dialog';
+import { guestSession } from './guest-session';
+import { retryChallenge } from './captcha';
+import { solveCaptcha } from './captcha-view';
 import { api } from './api';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
@@ -628,9 +630,17 @@ class App {
       try {
         if (payload.role === 'guest') {
           payload.guestSession = guestSession();
-          const inv = await api<{ valid?: boolean; name?: string; e2ee?: string }>(`/api/invites/${encodeURIComponent(this.inviteCode)}`);
+          const inv = await api<{ valid?: boolean; name?: string; e2ee?: string; error?: string }>(`/api/invites/${encodeURIComponent(this.inviteCode)}`);
           if (!inv.valid) {
             this.joining = false;
+            if (inv.error === 'rate-limited') {
+              this.showJoinError(t('err.rate-limited'));
+              const message = $('#join-error');
+              message.dataset.i18n = 'err.rate-limited';
+              $('#guest-join').focus();
+              message.scrollIntoView({ block: 'nearest' });
+              return;
+            }
             return this.showJoinError(this.humanizeError('invalid-invite'));
           }
           this.roomName = inv.name ?? '';
@@ -662,6 +672,23 @@ class App {
       const joinSentAt = this.recordGuard.now();
       let ack = await socket.timeout(12500).emitWithAck('join',payload);
       if (epoch !== this.epoch) return;
+      const challenged = payload.role === 'guest' && ack?.error === 'captcha-required';
+      if (challenged) {
+        this.showJoinScreen();
+        this.showTab('guest');
+        dismissToast('conn');
+        const controller = new AbortController();
+        const cancel = () => controller.abort('cancelled');
+        this.cancelWait = cancel;
+        try {
+          ack = await retryChallenge(socket, payload, ack.captcha, controller,
+            (request, signal) => solveCaptcha(request, signal, cancel));
+        } finally {
+          if (this.cancelWait === cancel) this.cancelWait = undefined;
+        }
+        if (epoch !== this.epoch) return;
+        if (!socket.connected && ack?.ok) ack = { error: 'unreachable' };
+      }
       const waited = ack?.waiting === true;
       if (waited) {
         this.showJoinScreen();
@@ -680,10 +707,14 @@ class App {
         this.leave();
         if (ack?.error === 'cancelled') { this.showJoinError(''); $('#guest-join').focus(); return; }
         if (payload.role==='host') this.showTab('host');
-        if (ack?.error === 'entry-paused') {
-          this.showJoinError(t('err.entry-paused'));
+        if (challenged || ack?.error === 'entry-paused' || (payload.role === 'guest' &&
+          ['captcha-expired', 'captcha-failed', 'captcha-unavailable', 'rate-limited'].includes(ack?.error))) {
+          const reason = `err.${ack?.error}`;
+          const key = t(reason) === reason ? 'err.captcha-failed' : reason;
+          this.showJoinError(t(key));
           const message = $('#join-error');
-          message.dataset.i18n = 'err.entry-paused';
+          message.dataset.i18n = key;
+          if (payload.role === 'guest') $('#guest-join').focus();
           message.scrollIntoView({ block: 'nearest' });
           return;
         }
@@ -708,6 +739,7 @@ class App {
       this.dominantId = ack.dominant ?? null;
       this.bindSignaling();
       this.showMeeting();
+      if (challenged) $('#toggle-people').focus();
       $('#recording-notice').hidden = !ack.recording;
       const label=$<HTMLElement>('#room-label');
       label.textContent = label.title = this.roomName;
@@ -723,7 +755,7 @@ class App {
         if (!this.entry?.paused) for (const req of ack.waiting ?? []) this.requests.set(req.id, req.displayName);
       } else {
         history.replaceState(null,'','/?invite='+encodeURIComponent(this.inviteCode));
-        sessionStorage.setItem('openroom:guest',this.inviteCode);
+        try { sessionStorage.setItem('openroom:guest',this.inviteCode); } catch { /* storage blocked */ }
       }
       this.renderWaiting(!retry && this.requests.size > 0);
       this.rest.update(ack.clock,host);
@@ -1741,7 +1773,7 @@ class App {
     clearTimeout(this.inviteTimer);
     this.ticket=undefined; this.joining=false;
     clearTimeout(this.retry); this.retry=undefined; this.retryCount=0;
-    sessionStorage.removeItem('openroom:guest');
+    try { sessionStorage.removeItem('openroom:guest'); } catch { /* storage blocked */ }
     this.socket?.removeAllListeners(); this.socket?.close();
     this.releaseMedia(); this.rest.update(undefined,false);
     this.motion.drop($('#video-grid'));

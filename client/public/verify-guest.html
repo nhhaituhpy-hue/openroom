@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src https://challenges.cloudflare.com; style-src 'unsafe-inline'; img-src data: https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'">
+  <title>Cloudflare Turnstile</title>
+</head>
+<body style="margin:0;display:grid;justify-items:center">
+  <div id="widget"></div>
+  <script>
+    function render(event) {
+      if (window === parent || event.source !== parent || event.origin !== location.origin) return;
+      const {type, language, sitekey, cData} = event.data ?? {};
+      if (type !== 'openroom:render' || !['en','vi'].includes(language) ||
+          typeof sitekey !== 'string' || !/^[A-Za-z0-9_-]{20,30}$/.test(sitekey) ||
+          typeof cData !== 'string' || !/^[A-Za-z0-9_-]{1,255}$/.test(cData)) return;
+      window.removeEventListener('message', render);
+      document.documentElement.lang = language;
+      const finish = (token, error) => parent.postMessage({ type:'openroom:turnstile', token, error }, location.origin);
+      const fail = () => { finish(null, 'captcha-unavailable'); return true; };
+      const expired = () => finish(null, 'captcha-expired');
+      const api = document.createElement('script');
+      api.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      api.referrerPolicy = 'no-referrer';
+      api.onerror = fail;
+      api.onload = () => {
+        try {
+          turnstile.render('#widget', { sitekey, action:'openroom_join', cData, language, size:'compact', retry:'never',
+            'response-field':false, callback:token => finish(token), 'error-callback':fail,
+            'expired-callback':expired, 'timeout-callback':expired, 'unsupported-callback':fail });
+        } catch { fail(); }
+      };
+      document.head.append(api);
+    }
+    window.addEventListener('message', render);
+  </script>
+</body>
+</html>

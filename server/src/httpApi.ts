@@ -1,3 +1,5 @@
+import { publicProtection, saveProtection } from './protectionSettings.js';
+import { admissionStats, refreshAdmission } from './verifyGuest.js';
 import { createSummaryJobs } from './summaryJobs.js';
 import { extractAudio } from './summaryAudio.js';
 import { processSummary } from './openaiSummary.js';
@@ -561,6 +563,27 @@ export async function handleApi(
   }
 
   // --- Admin config (admin only) -----------------------------------------
+  if (path === '/api/admin/protection') {
+    const session = validateSession(sessionCookie(req));
+    if (session?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    try {
+      if (method === 'PUT') {
+        const input = await body(req);
+        if (!session.active()) return sendJson(res, 401, { error: 'unauthorized' });
+        saveProtection(input);
+        refreshAdmission();
+      } else if (method !== 'GET') return sendJson(res, 405, { error: 'invalid' });
+      return sendJson(res, 200, { settings: publicProtection(), stats: admissionStats() });
+    } catch (e) {
+      if (e instanceof Error && e.message === 'stale-protection') return sendJson(res, 409, { error: e.message });
+      if (e instanceof Error && e.message === 'invalid-protection') {
+        const field = 'field' in e && typeof e.field === 'string' ? e.field : undefined;
+        return sendJson(res, 400, { error: e.message, field });
+      }
+      return sendJson(res, 500, { error: 'storage' });
+    }
+  }
+
   if (path === '/api/admin/ai') {
     const s = validateSession(sessionCookie(req));
     if (s?.role !== 'admin') return sendJson(res,401,{error:'unauthorized'});

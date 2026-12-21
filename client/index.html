@@ -57,6 +57,13 @@
             </label>
             <button id="guest-join" class="primary block" data-i18n="guest.join"></button>
             <a class="ghost block" href="/schedule" referrerpolicy="no-referrer"><span class="ico" data-icon="calendar"></span><span data-i18n="agenda.board"></span></a>
+            <section id="captcha-panel" hidden aria-labelledby="captcha-heading">
+              <h3 id="captcha-heading" tabindex="-1" data-i18n="captcha.title" aria-describedby="captcha-hint captcha-time"></h3>
+              <p id="captcha-hint"></p>
+              <div id="captcha-widget"></div>
+              <p id="captcha-time" role="timer"></p>
+              <button type="button" class="ghost block" id="captcha-cancel" data-i18n="home.cancel"></button>
+            </section>
           </div>
 
           <!-- Host -->

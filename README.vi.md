@@ -20,7 +20,7 @@ Nút **Mọi người** báo khi có khách chờ vào phòng, xin phát biểu 
 
 Trong **Mọi người**, bật **Ngưng nhận thêm người vào** để hủy yêu cầu đang chờ và tắt thông báo xin vào mà không ngắt người đang họp. Tắt nút này để nhận khách trở lại.
 
-[Bảo vệ phòng](docs/protection.vi.md) — Giới hạn lượt truy cập giúp giảm yêu cầu vào phòng dồn dập.
+[Bảo vệ phòng](docs/protection.vi.md) — Giới hạn lượt truy cập giúp giảm yêu cầu vào phòng dồn dập. Chế độ tự động dùng ALTCHA tự host. Có thể chọn Cloudflare Turnstile.
 
 Khi nghỉ trưa hoặc học tiếp vào hôm sau, cả lớp dùng lại liên kết cũ nếu còn hiệu lực. Thao tác **Tạm nghỉ** dừng đồng hồ, ghi hình và kết nối âm thanh, hình ảnh. Giờ hẹn hiển thị theo múi giờ của từng người. Chỉ chủ phòng mới có thể tiếp tục buổi học. Mic và camera không tự bật lại.
 
