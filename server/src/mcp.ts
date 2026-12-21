@@ -24,22 +24,22 @@ function publicOrigin(host: string | undefined): string | undefined {
 const roomId = z.string().regex(/^[a-f0-9]{16}$/);
 const timestamp = z.iso.datetime({ offset: true }).describe('Future ISO 8601 timestamp with Z or an explicit UTC offset.');
 const room = z.strictObject({ roomId });
-const duration = z.int().min(1).max(1440).optional().describe('Planned minutes; does not disconnect a live meeting.');
+const duration = z.int().min(1).max(1440).optional().describe('Planned minutes; does not disconnect a live session.');
 const tools = [
   ['rooms_list', 'rooms:read', 'List ordinary rooms hosted by the administrator, without guest credentials.',
     z.strictObject({ offset: z.int().nonnegative().optional(), limit: z.int().min(1).max(100).optional() })],
   ['rooms_get', 'rooms:read', 'Read one room and its schedule, without credentials or participant identities.', room],
   ['rooms_status', 'rooms:read', 'Check schedule, activity, break state and occupancy.', room],
-  ['rooms_create', 'rooms:write', 'Create a class or meeting. Defaults: now, 60 minutes, waiting room on. Use invites_get separately. Private by default. Only publish with explicit approval and schedule:publish.',
+  ['rooms_create', 'rooms:write', 'Create a room now or schedule it for later. Defaults: now, 60 minutes, waiting room on. Use invites_get separately. Private by default. Only publish with explicit approval and schedule:publish.',
     z.strictObject({ name: z.string().min(1).max(120), scheduledAt: timestamp.optional(), durationMinutes: duration,
       description: z.string().max(500).optional().describe('Internal notes. Never listed on the schedule.'),
-      audience: z.string().max(160).optional().describe('Audience label, e.g. Class A. No personal information or links.'),
+      audience: z.string().max(160).optional().describe('Audience label, e.g. Project team. No personal information or links.'),
       important: z.boolean().optional(),
       publicSchedule: z.boolean().optional().describe('Publish title, audience, importance and times. Requires scheduledAt and schedule:publish.'),
       waitingRoom: z.boolean().optional(), inviteExpiresAt: timestamp.optional() })],
   ['rooms_reschedule', 'rooms:write', 'Change the planned start or duration. Does not extend invitations.',
     z.strictObject({ roomId, scheduledAt: timestamp, durationMinutes: duration })],
-  ['rooms_cancel', 'rooms:write', 'Cancel an idle or scheduled meeting. Confirm the room with the user first.', room],
+  ['rooms_cancel', 'rooms:write', 'Cancel an idle or scheduled room. Confirm the room with the user first.', room],
   ['invites_get', 'invites:write', 'Return the current guest invitation, link and PNG QR. Share only with intended guests.', room],
   ['invites_rotate', 'invites:write', 'Issue a new guest code, link and PNG QR. Invalidates the old link and pending requests.',
     z.strictObject({ roomId, inviteExpiresAt: timestamp.optional() })],

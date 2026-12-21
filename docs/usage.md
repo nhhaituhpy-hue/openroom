@@ -23,7 +23,7 @@ Use the addresses below **on your own OpenRoom server**, not on the project webs
 ## Create, reopen or close a room
 
 - **Administrator:** at `/admin`, give the room a name, keep the waiting room on and select **Create room**. Copy the guest link or download its QR, then **Join as host**. Try the invitation in a separate browser profile.
-- **Host:** open **Meeting rooms** (`/home`). **New meeting** starts an instant room without a waiting room. To screen guests, set [Guest access](#invites) before sharing, or choose **Schedule** and require admission. Search by name or invitation code to reopen a room. Only its owner or an administrator can join as host.
+- **Host:** open **Rooms** (`/home`). **Create room** starts an instant room without a waiting room. To screen guests, set [Guest access](#invites) before sharing, or choose **Schedule** and require admission. Search by name or invitation code to reopen a room. Only its owner or an administrator can join as host.
 - **Leave** ends your connection. The last host leaving stops the active clock, not the reusable invitation. **Delete** on Home disconnects everyone and invalidates the invitation. It cannot be undone. To pause instead, [take a break](#breaks). Closing a room does not delete its recording files.
 
 <a id="schedule"></a>

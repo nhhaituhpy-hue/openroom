@@ -11,7 +11,7 @@ const messages = {
   onServer: ['On server', 'Trên máy chủ'],
   saved: ['Server space saved', 'Dung lượng đã tiết kiệm'],
   search: ['Room or file name', 'Tên phòng hoặc tệp'],
-  searchExample: ['Example: Biology', 'Ví dụ: Sinh học'],
+  searchExample: ['Example: Planning', 'Ví dụ: Kế hoạch'],
   date: ['Recording date', 'Ngày ghi'],
   dateExample: ['Example: Nov 15, 2026', 'Ví dụ: 15/11/2026'],
   status: ['Storage status', 'Trạng thái lưu trữ'],
