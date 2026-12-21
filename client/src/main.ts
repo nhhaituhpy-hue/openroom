@@ -90,6 +90,8 @@ class App {
   private inviteTimer?: number;
   private inviteRevision = 0;
   private entry?: { paused: boolean; revision: number };
+  private protection?: { active: boolean; revision: number; allowed: boolean; required?: boolean; unavailable?: boolean };
+  private protectionBusy = false;
   private entryBusy = false;
   private requests = new Map<string, string>();
   private protectedMedia?: ProtectedMedia;
@@ -328,6 +330,7 @@ class App {
       else this.layoutStage();
     }).observe(grid);
 
+    $('#protect-room').addEventListener('click', () => void this.toggleProtection());
     $('#pause-entry').addEventListener('click', () => void this.toggleEntry());
 
     // Roster: search, paging and host actions, all delegated.
@@ -744,6 +747,8 @@ class App {
       const label=$<HTMLElement>('#room-label');
       label.textContent = label.title = this.roomName;
       const host = this.selfRole==='host';
+      this.protection = host ? ack.protection : undefined;
+      this.protectionBusy = false;
       this.entry = host ? ack.entry : undefined;
       this.entryBusy = false;
       if (host) this.recordGuard.join(ack.sessionRemainingMs, joinSentAt);
@@ -783,11 +788,54 @@ class App {
     if (active) $('#waiting-cancel').focus();
   }
 
+  private syncProtection(state: NonNullable<App['protection']>): void {
+    if (this.selfRole !== 'host' || (this.protection && state.revision < this.protection.revision)) return;
+    this.protection = state;
+    this.renderProtection();
+  }
+
+  private renderProtection(): void {
+    const state = this.protection;
+    const group = $('#room-protection');
+    group.hidden = !state || this.selfRole !== 'host';
+    if (!state || group.hidden) return;
+    const button = $('#protect-room');
+    button.setAttribute('aria-pressed', String(state.active));
+    button.setAttribute('aria-disabled', String(!state.allowed || this.protectionBusy));
+    const text = t(state.unavailable ? 'protect.unavailable' : this.protectionBusy ? 'entry.saving' : !state.allowed
+      ? (state.required ? 'protect.always' : 'protect.off') : state.active ? 'protect.on' : 'protect.auto');
+    const help = $('#protect-help');
+    if (help.textContent !== text) help.textContent = text;
+  }
+
+  private async toggleProtection(): Promise<void> {
+    const state = this.protection, socket = this.socket;
+    if (!state?.allowed || this.selfRole !== 'host' || this.protectionBusy || !socket?.connected) return;
+    this.protectionBusy = true;
+    this.renderProtection();
+    try {
+      const reply = await socket.timeout(5000).emitWithAck('protection:set', {
+        active: !state.active, revision: state.revision,
+      });
+      if (socket !== this.socket || !socket.connected) return;
+      if (reply?.protection) this.syncProtection(reply.protection);
+      if (!reply?.ok && !reply?.protection) throw Error();
+    } catch {
+      if (socket === this.socket && socket.connected) toast(t('entry.unknown'), { tone: 'warn' });
+    } finally {
+      if (socket === this.socket) {
+        this.protectionBusy = false;
+        this.renderProtection();
+      }
+    }
+  }
+
   private applyEntry(next: { paused: boolean; revision: number }): void {
     if (this.selfRole !== 'host' || (this.entry && next.revision < this.entry.revision)) return;
     this.entry = next;
     if (next.paused) {
       this.requests.clear();
+      dismissToast('protection');
       const bell = $('#waiting-badge');
       for (const el of [bell, bell.querySelector('.cue-symbol')]) {
         for (const animation of el?.getAnimations?.() ?? []) animation.cancel();
@@ -821,6 +869,7 @@ class App {
   }
 
   private renderEntry(): void {
+    this.renderProtection();
     const panel = $('#entry-control');
     const state = this.entry;
     panel.hidden = this.selfRole !== 'host' || !state || !this.socket?.connected;
@@ -982,6 +1031,7 @@ class App {
       this.requests.clear();
       this.renderWaiting();
       dismissToast('hand');
+      dismissToast('protection');
       dismissToast('admitted');
       dismissToast('speak');
     }
@@ -1099,6 +1149,12 @@ class App {
 
     if (this.selfRole === 'host') {
       this.socket.on('invite:changed', () => void this.refreshInvite());
+      this.socket.on('protection:state', state => this.syncProtection(state));
+      this.socket.on('protection:alert', ({ count }) => {
+        if (this.entry?.paused || this.selfRole !== 'host') return;
+        const message = t('protect.alert', { n: String(count) });
+        if (!updateToast('protection', message)) toast(message, { key: 'protection', tone: 'warn' });
+      });
       this.socket.on('entry:state', state => this.applyEntry(state));
       this.socket.on('waiting:add', ({ id, displayName }) => {
         if (this.entry?.paused || this.requests.has(id)) return;
@@ -1765,6 +1821,9 @@ class App {
 
   private leave(): void {
     closeInviteQR();
+    this.protection = undefined;
+    this.protectionBusy = false;
+    dismissToast('protection');
     this.entry = undefined;
     this.entryBusy = false;
     this.cancelWait?.();

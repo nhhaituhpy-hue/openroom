@@ -1,16 +1,36 @@
+import { EventEmitter } from 'node:events';
 import { discardCaptcha, issueCaptcha, verifyCaptcha } from './captcha.js';
 import { readProtection, type ProtectionSettings } from './protectionSettings.js';
 import { configureLimits, protectionStats } from './protection.js';
 
+export const admissionEvents = new EventEmitter();
 const counters = { challenged: 0, verified: 0, failed: 0 };
 export function admissionStats() { return { ...protectionStats(), ...counters }; }
 
 let appliedRevision: string | undefined;
+let appliedMode: ProtectionSettings['mode'] | undefined;
+let notifying = false;
+
+function apply(settings?: ProtectionSettings): void {
+  if (settings?.revision === appliedRevision) return;
+  appliedRevision = settings?.revision;
+  appliedMode = settings?.mode;
+  if (settings) {
+    const { enabled, burst, roomLimit, retrySeconds } = settings;
+    configureLimits({ enabled, burst, roomLimit, retrySeconds });
+  }
+  // Shield listeners read the published mode, never refresh recursively.
+  notifying = true;
+  try { admissionEvents.emit('settings'); } finally { notifying = false; }
+}
+
 export function refreshAdmission(): void {
-  const { revision, enabled, burst, roomLimit, retrySeconds } = readProtection();
-  if (revision === appliedRevision) return;
-  appliedRevision = revision;
-  configureLimits({ enabled, burst, roomLimit, retrySeconds });
+  let settings: ProtectionSettings;
+  try { settings = readProtection(); } catch (error) {
+    apply(undefined);
+    throw error;
+  }
+  apply(settings);
 }
 
 // Called before guestRisk. Retry via the shared, bounded settings snapshot;
@@ -20,7 +40,8 @@ export function syncAdmission(): void {
 }
 
 export function verificationMode(): ProtectionSettings['mode'] | undefined {
-  try { return readProtection().mode; } catch { return undefined; }
+  if (!notifying) syncAdmission();
+  return appliedMode;
 }
 
 type Attempt = {

@@ -2,6 +2,7 @@ import { initStoragePolicy } from './storage-policy';
 import { copyCode } from './invite-copy';
 import { initDriveSettings } from './drive-settings';
 import { initAdminRoom } from './admin-room';
+import { initProtection } from './protection';
 import { initApiKeys } from './api-keys';
 import { renderMailSettings } from './mail-settings';
 import { allowedDomain, mailbox, strongPassword } from './adminFields';
@@ -28,6 +29,7 @@ let lastRecordings: any[] = [];
 let dashboardVersion = 0;
 let downloads: { recordingId: string; email: string; ts: number }[] = [];
 const apiKeys = initApiKeys($('#api-keys'));
+const protection = initProtection($('#protection-settings'), api, sessionExpired);
 const storage = initStoragePolicy();
 const drive = initDriveSettings(cfg => {
   storage.load(cfg);
@@ -45,7 +47,7 @@ function showError(id: string, msg: string, isError = true): void {
 }
 
 function show(view: string): void {
-  if (view !== 'dash-view') { apiKeys.hide(); drive.clear(); storage.clear(); ai.clear(); }
+  if (view !== 'dash-view') { apiKeys.hide(); protection.clear(); drive.clear(); storage.clear(); ai.clear(); }
   for (const v of ['setup-view', 'login-view', 'dash-view']) {
     $<HTMLElement>(`#${v}`).classList.toggle('hidden', v !== view);
   }
@@ -248,6 +250,7 @@ async function loadDashboard(): Promise<void> {
     $('#owner-enroll').classList.toggle('hidden', !!cfg.hasPassword);
     void renderMailSettings();
     apiKeys.show();
+    void protection.show();
     ai.show();
     $('#privacy-section').hidden = !Number.isInteger(privacy.retentionDays) || !Array.isArray(privacy.downloads);
     daysInput.value = String(privacy.retentionDays ?? '');
@@ -524,6 +527,10 @@ $<HTMLButtonElement>('#config-edit').addEventListener('click', configEdit);
 $<HTMLButtonElement>('#config-save').addEventListener('click', () => void configSave());
 $<HTMLButtonElement>('#config-cancel').addEventListener('click', configCancel);
 bindLogout($('#dash-logout'), '/admin');
+window.addEventListener('pagehide', protection.clear);
+window.addEventListener('pageshow', event => {
+  if (event.persisted && !$('#dash-view').classList.contains('hidden')) void protection.show();
+});
 
 // Re-render the dashboard when the language changes.
 document.addEventListener('openroom:mail-changed', () => {

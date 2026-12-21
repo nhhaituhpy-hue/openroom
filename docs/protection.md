@@ -22,3 +22,9 @@ ALTCHA runs locally over HTTPS (or localhost for development), with no external 
 Cloudflare Turnstile is optional. Register the public hostname, use a dedicated widget and keep its secret on the server. Only when selected and a check is required does the browser contact Cloudflare. Cloudflare receives connection and browser information; review privacy requirements before enabling it. The server verifies the response with Siteverify. If verification is unavailable, entry requiring verification is denied; sign in as an administrator to select ALTCHA instead. Do not put keys in links, logs or screenshots.
 
 Use the real widget keys for the same hostname. Public Cloudflare test keys can render the widget, but their generic response lacks the hostname, action and challenge binding required for admission. Selecting Turnstile trusts a third-party script on this origin. Use ALTCHA if that is not acceptable. Back up the private `protection-settings.vault` and `protection-settings.key` together with the rest of `data/`.
+
+## Controls
+
+In Admin, open guest protection. Review aggregate totals since restart, then adjust the behavioral limits and verification mode. Start with the defaults. Test a group on a shared network before reducing thresholds. Set the room’s ten-second warning threshold below its one-minute ceiling. For Turnstile, enter the site key and secret together. A saved secret is never displayed. Save, then verify in a new private window before inviting people. Keep an admin session open to correct misconfiguration.
+
+In **Auto**, a host can enable **People → Verify every guest** for the current live room. It applies to new attempts, not guests already in the queue. Turning it off restores automatic checks. It does not override the administrator’s Off or Always policy. Alerts group unusual requests; they are not a verdict about a person. To stop all new guests, use **Stop admitting guests** instead.

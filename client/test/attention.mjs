@@ -321,3 +321,22 @@ test('entry pause clears admission prompts only, rejects late arrivals and ignor
   add('new');
   assert.deepEqual([...app.requests.keys()], ['new']);
 });
+
+test('protection alert is aggregated, scoped to hosts and quiet during an admission pause', () => {
+  const { app, get, events } = setup();
+  app.entry = { paused: false, revision: 0 };
+  assert.equal(typeof events['protection:state'], 'function');
+  events['protection:state']({ active: true, revision: 1, allowed: true });
+  assert.equal(get('#protect-room')['aria-pressed'], 'true');
+  events['protection:state']({ active: false, revision: 2, allowed: false, unavailable: true });
+  assert.match(get('#protect-help').textContent, /unavailable|Không thể xác minh/);
+  events['protection:state']({ active: true, revision: 3, allowed: true });
+  events['protection:alert']({ count: 4 });
+  events['protection:alert']({ count: 7 });
+  assert.equal(get('#toasts').children.length, 1);
+  events['entry:state']({ paused: true, revision: 1 });
+  events['protection:alert']({ count: 9 });
+  assert.equal(get('#toasts').children.length, 0);
+  events['protection:state']({ active: false, revision: 0, allowed: true });
+  assert.equal(get('#protect-room')['aria-pressed'], 'true');
+});

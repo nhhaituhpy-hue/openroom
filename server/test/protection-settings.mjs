@@ -83,6 +83,44 @@ test('startup read failure recovers persisted limits before guest risk without p
   assert.equal(reads.mock.callCount(), 0);
 });
 
+test('host shields report each storage transition once and recover the forced override', async t => {
+  const {saveProtection} = await reload();
+  saveProtection(defaults);
+  t.after(() => { for (const file of [key,vault]) fs.rmSync(file, {force:true}); });
+  const {publicProtection} = await import('../dist/protectionSettings.js');
+  const {admissionEvents, syncAdmission} = await import('../dist/verifyGuest.js');
+  const {RoomShield} = await import('../dist/roomShield.js');
+  publicProtection();
+  syncAdmission();
+  const states = [];
+  const shield = new RoomShield((event, state) => states.push({event, state}));
+  const notify = () => shield.configure();
+  admissionEvents.on('settings', notify);
+  t.after(() => admissionEvents.off('settings', notify));
+  assert.ok(shield.change(true, shield.state().revision));
+  const forced = shield.state();
+  states.length = 0;
+  const bytes = fs.readFileSync(vault);
+  fs.unlinkSync(vault);
+  assert.throws(publicProtection, storage);
+  const down = shield.state(); // a host may observe failure before the next poll
+  syncAdmission();
+  syncAdmission();
+  assert.equal(down.unavailable, true);
+  assert.equal(down.allowed, false);
+  assert.equal(down.revision, forced.revision + 1);
+  assert.equal(shield.change(false, down.revision), false);
+  fs.writeFileSync(vault, bytes);
+  const now = performance.now();
+  t.mock.method(performance, 'now', () => now + 5001);
+  syncAdmission(); // server's periodic refresh, without a join or admin write
+  syncAdmission();
+  const restored = {...forced, revision:down.revision + 1};
+  assert.deepEqual(states, [down, restored].map(state => ({event:'protection:state', state})));
+  assert.equal(shield.change(false, forced.revision), false);
+  assert.ok(shield.state().active);
+});
+
 test('strict full update, site-bound secret rotation, stale rejection and private persistence', async () => {
   const {saveProtection, publicProtection, readProtection} = await reload();
   function invalid(body, field) {
