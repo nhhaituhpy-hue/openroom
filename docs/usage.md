@@ -30,7 +30,7 @@ Use the addresses below **on your own OpenRoom server**, not on the project webs
 ## Schedule a class or publish a timetable
 
 1. On `/home` choose **Schedule**, or as administrator open **Monthly calendar** (`/calendar`), pick a date and schedule from there. Enter a future local start and duration (1–1,440 minutes, default 60). Check the time zone. Instant rooms without a planned start aren’t listed on the calendar.
-2. Sessions start private. Only an administrator can edit a schedule or publish it. For overlapping sessions, label the audience, e.g. “Class A” and “Parents”. Mark priority sessions as important. **Show on the public calendar** exposes the title, audience, importance, start and duration to anyone, including search engines. Keep names of individuals, links and codes out of these fields. The description is internal.
+2. Sessions start private. Hosts and managers can reschedule private department sessions they manage. Only administrators can publish from the web interface. For overlapping sessions, label the audience, e.g. “Class A” and “Parents”. Mark priority sessions as important. **Show on the public calendar** exposes the title, audience, importance, start and duration to anyone, including search engines. Keep names of individuals, links and codes out of these fields. The description is internal.
 3. Share `/schedule` for the public month or day view. Pick a date in the Monday–Sunday strip; arrows move by a week. **Today** returns to the current local date. Status follows the planned interval in the viewer’s time zone, not attendance. The schedule neither grants entry nor ends a call. Send invitations privately.
 4. To unlist, clear the visibility option and save. This doesn’t cancel the room or recall copies. Change the start or duration only while the room is empty and neither running nor paused. Reload after a conflicting edit. Rescheduling does **not** extend invitations; check expiry separately. [Schedule details](schedule.md)
 
@@ -49,7 +49,7 @@ Use the addresses below **on your own OpenRoom server**, not on the project webs
 
 In **People**, turn on **Stop admitting guests** to clear the queue and silence join requests without interrupting anyone already connected. Turn it off to accept guests again. This also blocks direct entry and guests trying to reconnect. Hosts can still rejoin. The setting stays in effect across restarts and invite changes until a host turns it off. Guests must retry with a valid invite; the original waiting policy still applies. Speaking and screen requests are unaffected. If a link has leaked, replace it before reopening.
 
-[Accounts and departments](departments.md) — Give each organizer a separate account without sharing the administrator password. Outgoing email is optional. The management interface is not included yet.
+[Accounts and departments](departments.md) — Hosts manage their own rooms. Department managers can run their team’s ordinary rooms without system administration rights. The management interface is not included yet.
 
 [Guest protection](protection.md) — Rate limits help keep guest entry available during bursts. Automatic verification uses local ALTCHA. Cloudflare Turnstile is optional. Review protection settings and totals in Admin, or verify every new guest from People.
 
