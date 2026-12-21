@@ -27,7 +27,7 @@ Khi chưa có tài khoản quản trị, trang `/` tự chuyển đến `/admin`
 
 Trong `/admin`, giữ phòng chờ đang bật rồi chọn **Tạo phòng**. Hệ thống tự tạo liên kết mời khách và mã QR. Chọn **Sao chép liên kết** hoặc **Tải ảnh PNG**, rồi **Vào với vai trò chủ phòng**. Mở cửa sổ ẩn danh trên cùng máy và dán **liên kết mời khách**, không sao chép địa chỉ của chủ phòng. Nếu quét mã QR chứa `localhost` bằng điện thoại, điện thoại sẽ tìm máy chủ trên chính nó.
 
-Nhập tên khách và xin vào phòng. Ở cửa sổ chủ phòng, kiểm tra số người chờ rồi mở **Mọi người** để duyệt. Bật camera của chủ phòng và kiểm tra xem khách có thấy hình không. Ban đầu khách chỉ nghe và xem. Khách giơ tay, chủ phòng duyệt phát biểu rồi khách tự bật mic. Nên dùng tai nghe để tránh tiếng vọng. [Điều khiển cuộc họp](usage.vi.md#classroom)
+Nhập tên khách và xin vào phòng. Ở cửa sổ chủ phòng, kiểm tra số người chờ rồi mở **Mọi người** để duyệt. Bật camera của chủ phòng và kiểm tra xem khách có thấy hình không. Nếu bật chế độ giảm chuyển động, hãy kiểm tra hình trực tiếp thay vì chờ hiệu ứng TV. Ban đầu khách chỉ nghe và xem. Khách giơ tay, chủ phòng duyệt phát biểu rồi khách tự bật mic. Nên dùng tai nghe để tránh tiếng vọng. [Điều khiển cuộc họp](usage.vi.md#classroom)
 
 Nhấn `Ctrl+C` trong cửa sổ lệnh để dừng. Chạy lại `docker compose up` trong cùng thư mục rồi đăng nhập tại `/admin` bằng email và mật khẩu. Giữ nguyên và bảo vệ thư mục `./data` chứa tài khoản quản trị và các phòng.
 

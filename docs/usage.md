@@ -56,6 +56,8 @@ Use the addresses below **on your own OpenRoom server**, not on the project webs
 | Follow the lesson | Switch between grid and **Spotlight**, or pin a tile. Hosts can page through admitted guests in **All participants** (up to six per page by default). Names stand in for missing cameras. This doesn’t turn on devices or show others’ desktops. |
 | Chat or remove someone | Chat isn’t archived; late arrivals won’t see earlier messages. In **People**, check the name and confirm **Remove from room** to disconnect one guest. This is not a ban: they can request entry again with a valid invite. |
 
+A thin line opens into the camera picture and closes when the camera turns off. A brief outline highlights the active speaker. During reconnection, follow the connection message, not the animation. These effects are local to the viewer and require no extra installation.
+
 <a id="breaks"></a>
 ## Pause for lunch or overnight
 
