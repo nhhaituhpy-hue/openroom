@@ -1,4 +1,6 @@
 import { discardCaptcha } from '../captcha.js';
+import { RoomShield } from '../roomShield.js';
+import { admissionEvents } from '../verifyGuest.js';
 import { refreshAdmission, requiresCheck, syncAdmission, verifyGuest } from '../verifyGuest.js';
 import { randomUUID } from 'node:crypto';
 import type http from 'node:http';
@@ -96,6 +98,15 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (p.role === 'host') io.to(p.id).emit('invite:changed');
     }
   });
+  const shields = new Map<string, RoomShield>();
+  const updateShields = () => { for (const shield of shields.values()) shield.configure(); };
+  admissionEvents.on('settings', updateShields);
+  const refreshTimer = setInterval(() => { if (shields.size) syncAdmission(); }, 5000);
+  refreshTimer.unref();
+  httpServer.once('close', () => {
+    clearInterval(refreshTimer);
+    admissionEvents.off('settings', updateShields);
+  });
   const boundRooms = new Set<string>();
   // One recording host stopping must not hide another host's notice.
   const recorders = new Map<string, Set<string>>();
@@ -111,6 +122,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
   function bindRoom(room: Room): void {
     if (boundRooms.has(room.id)) return;
+    shields.set(room.id, new RoomShield((event, data) => notifyHosts(room.id, event, data)));
     boundRooms.add(room.id);
 
     room.on('consumer:new', (peer: Peer, consumer, producer, ownerId: string) => {
@@ -151,6 +163,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       io.to(room.id).emit('chat', message);
     });
     room.on('closed', () => {
+      shields.get(room.id)?.silence();
+      shields.delete(room.id);
       boundRooms.delete(room.id);
       recorders.delete(room.id);
       if (store.data.meetings[room.id]?.closedAt || !Object.values(store.data.rooms).some(r => r.roomId === room.id)) {
@@ -188,6 +202,18 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     let joining = false;
     let cancelWaiting: (() => void) | undefined;
     let generation = 0;
+    socket.on('protection:set', (data: unknown, ack: Ack) => {
+      if (typeof ack !== 'function') return;
+      if (!roomId || peer?.role !== 'host' || !session?.active() ||
+          sfu.getRoom(roomId)?.getPeer(socket.id) !== peer) return ackErr(ack, 'forbidden');
+      const shield = shields.get(roomId);
+      if (!shield || !data || typeof data !== 'object' || !('active' in data) || typeof data.active !== 'boolean' ||
+          !('revision' in data) || typeof data.revision !== 'number' || !Number.isSafeInteger(data.revision)) {
+        return ackErr(ack, 'invalid-protection');
+      }
+      const ok = shield.change(data.active, data.revision);
+      ack({ ok, protection: shield.state() });
+    });
     socket.on('entry:set', (data: unknown, ack: Ack) => {
       if (typeof ack !== 'function') return;
       if (!roomId || peer?.role !== 'host' || !session?.active() ||
@@ -209,6 +235,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       }
       // Silence all hosts before removing pending rows. Existing peers and their media stay intact.
       notifyHosts(roomId, 'entry:state', record.entry);
+      if (record.entry.paused) shields.get(roomId)?.silence();
       if (record.entry.paused) lobby.invalidate(roomId, 'entry-paused');
       ack?.({ ok: true, entry: record.entry });
     });
@@ -283,16 +310,20 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
             return ackErr(ack, risk.allowed ? 'captcha-failed' : 'rate-limited');
           }
           if (!risk.allowed) return ackErr(ack, 'rate-limited');
-          if (requiresCheck(risk.suspicious, false, data?.captchaId, data?.captchaToken)) {
+          const shield = shields.get(rec.roomId);
+          const protection = shield?.state();
+          if (risk.suspicious && data?.captchaId === undefined) shield?.flag();
+          if (requiresCheck(risk.suspicious, protection?.active === true, data?.captchaId, data?.captchaToken)) {
             const current = () => socket.connected && generation === attempt && activeInvite(inviteCode) === rec &&
               !rec.entry?.paused && entryState(rec).revision === entryRevision;
             const response = await verifyGuest({
               socket, inviteCode, roomId: rec.roomId, host: socket.request.headers.host ?? '',
               suspicious: risk.suspicious, id: data?.captchaId, token: data?.captchaToken,
-              force: false, current,
+              force: protection?.active === true, current,
             });
             if (!socket.connected || generation !== attempt) return;
             if (!current()) return ackErr(ack, rec.entry?.paused ? 'entry-paused' : 'invalid-invite');
+            if (shield?.state().revision !== protection?.revision) return ackErr(ack, 'captcha-failed');
             if (response) {
               if (response.captcha) holdProofAttempt(socket, inviteCode, entryRevision, key, response.captcha.id, risk);
               else if (response.error === 'captcha-failed') guestFailed(key);
@@ -362,6 +393,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           selfId: peer.id,
           roomName: store.data.meetings[targetRoomId!].roomName,
           ...(liveSession ? {
+            protection: shields.get(targetRoomId!)?.state(),
             entry: entryState(store.data.rooms[store.data.meetings[targetRoomId!].inviteCode]),
             waiting: lobby.list(targetRoomId!),
             sessionRemainingMs: Math.max(0, liveSession.expiresAt - Date.now()),

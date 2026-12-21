@@ -146,12 +146,34 @@ try {
     if (answer.error === 'captcha-required') { challenged = true; break; }
   }
   assert.ok(challenged, 'auto verification after a burst');
+  const guardRoom = await api('rooms', { waitingRoom: true });
+  const guardHost = client(owner), cohost = client(owner);
+  const snapshot = await host(guardHost, guardRoom.roomId);
+  const startShield = snapshot.protection;
+  assert.equal(startShield.allowed, true);
+  assert.equal(startShield.active, false);
+  await host(cohost, guardRoom.roomId);
+  const sync = eventOnce(cohost, 'protection:state');
+  const set = (active, revision) => request(guardHost, 'protection:set', { active, revision });
+  const result = await set(true, startShield.revision);
+  assert.equal(result.ok, true);
+  assert.deepEqual((await sync)[0], result.protection);
+  assert.equal((await set(false, startShield.revision)).ok, false);
+  assert.equal((await request(applicant, 'protection:set', { active: false, revision: 1 })).error, 'forbidden');
+  assert.equal((await guest(client(), guardRoom.inviteCode)).error, 'captcha-required');
+  const previous = result.protection.revision;
+  assert.equal((await set(false, previous)).ok, true);
   const unmetered = await put({ ...settings, enabled: false, mode: 'auto', burst: 3, revision: auto.settings.revision });
   assert.equal(unmetered.status, 200);
   const unmeteredRoom = await api('rooms', { waitingRoom: true });
   for (let i = 0; i < 2; i++) assert.equal((await guest(client(), unmeteredRoom.inviteCode)).waiting, true);
   assert.equal((await guest(client(), unmeteredRoom.inviteCode)).error, 'captcha-required');
+  const disabled = eventOnce(guardHost, 'protection:state');
   const off = await put({ ...settings, mode: 'off', revision: unmetered.settings.revision });
+  const [disabledState] = await disabled;
+  assert.equal(disabledState.allowed, false);
+  assert.equal((await set(true, disabledState.revision)).ok, false);
+  console.log('PASS host override, stale revision, admin policy and synchronized state');
   assert.equal(off.status, 200);
   assert.equal((await guest(client(), direct.inviteCode)).ok, true);
   console.log('PASS private protection API, stale settings, CAPTCHA before admission, pause priority, adaptive and off');
