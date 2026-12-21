@@ -2,17 +2,25 @@ import * as mediasoup from 'mediasoup';
 import { config } from '../config.js';
 import { logger } from '../logger.js';
 import { Room } from './Room.js';
+import { WorkerLoadSampler, selectWorker } from './workerSelection.js';
 
 /**
  * Owns the pool of mediasoup workers (one per CPU core by default) and
- * distributes rooms across them round-robin. Each room lives on a single
- * worker; 500 participants in one room therefore need a single worker that
- * is sized to handle that many transports/producers — see docs/scaling-500.md.
+ * distributes rooms across them. Each room lives on a single worker; 500
+ * participants in one room therefore need a single worker that is sized to
+ * handle that many transports/producers — see docs/scaling-500.md.
+ *
+ * WORKER_SCHEDULER=round-robin keeps the historical assignment. least-load
+ * picks the worker with the lowest fresh CPU (within a 5-point band) and then
+ * the smallest current workload score. Rooms are never moved while active.
  */
 export class SfuManager {
   public readonly workers: mediasoup.types.Worker[] = [];
   private readonly rooms = new Map<string, Room>();
+  private readonly roomWorkers = new Map<string, mediasoup.types.Worker>();
+  private readonly pendingByWorker = new Map<mediasoup.types.Worker, number>();
   private nextWorkerIndex = 0;
+  private sampler?: WorkerLoadSampler;
 
   async init(): Promise<void> {
     for (let i = 0; i < config.numWorkers; i++) {
@@ -41,6 +49,10 @@ export class SfuManager {
       });
       this.workers.push(worker);
     }
+    if (config.workerScheduler === 'least-load') {
+      this.sampler = new WorkerLoadSampler(this.workers);
+      this.sampler.start();
+    }
     logger.info(`created ${this.workers.length} mediasoup worker(s)`);
   }
 
@@ -53,22 +65,72 @@ export class SfuManager {
     try { return await pending; } finally { this.creating.delete(roomId); }
   }
 
+  private workerLoad(worker: mediasoup.types.Worker): number {
+    // Reserve one router plus one participant for every room being created.
+    let load = 2 * (this.pendingByWorker.get(worker) ?? 0);
+    for (const [roomId, assigned] of this.roomWorkers) {
+      if (assigned !== worker) continue;
+      const room = this.rooms.get(roomId);
+      if (!room) continue;
+      load += 1 + room.peerCount;
+      for (const peer of room.listPeers()) {
+        load += peer.producers.size + peer.consumers.size;
+      }
+    }
+    return load;
+  }
+
+  private pickWorker(): mediasoup.types.Worker {
+    const live = this.workers.filter((worker) => !worker.closed);
+    if (!live.length) throw new Error('no mediasoup worker available');
+    const loads = new Map(live.map((worker) => [worker, this.workerLoad(worker)]));
+    const cpus = new Map(live.map((worker) => [worker, this.sampler?.cpu(worker) ?? null]));
+    const result = selectWorker({
+      workers: live,
+      scheduler: config.workerScheduler,
+      nextIndex: this.nextWorkerIndex % live.length,
+      loads,
+      cpus,
+    });
+    this.nextWorkerIndex = result.nextIndex;
+    return result.worker;
+  }
+
   private async initRoom(roomId: string): Promise<Room> {
-    let room = this.rooms.get(roomId);
-    if (!room) {
-      const worker = this.workers[this.nextWorkerIndex % this.workers.length];
-      this.nextWorkerIndex = (this.nextWorkerIndex + 1) % this.workers.length;
+    const existing = this.rooms.get(roomId);
+    if (existing) return existing;
+    const worker = this.pickWorker();
+    this.pendingByWorker.set(worker, (this.pendingByWorker.get(worker) ?? 0) + 1);
+    let room: Room | undefined;
+    try {
       room = new Room(roomId);
       await room.init(worker);
-      room.on('closed', () => this.rooms.delete(roomId));
+      room.on('closed', () => {
+        this.rooms.delete(roomId);
+        this.roomWorkers.delete(roomId);
+      });
       this.rooms.set(roomId, room);
+      this.roomWorkers.set(roomId, worker);
       logger.info(`[room:${roomId}] created on worker pid ${worker.pid}`);
+      return room;
+    } catch (err) {
+      if (room) {
+        try { room.close(); } catch { /* noop */ }
+      }
+      throw err;
+    } finally {
+      const remaining = (this.pendingByWorker.get(worker) ?? 1) - 1;
+      if (remaining > 0) this.pendingByWorker.set(worker, remaining);
+      else this.pendingByWorker.delete(worker);
     }
-    return room;
   }
 
   getRoom(roomId: string): Room | undefined {
     return this.rooms.get(roomId);
+  }
+
+  getWorkerForRoom(roomId: string): mediasoup.types.Worker | undefined {
+    return this.roomWorkers.get(roomId);
   }
 
   listRooms(): Room[] {

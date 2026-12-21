@@ -12,7 +12,14 @@ function bool(v: string | undefined, def: boolean): boolean {
   return v === undefined ? def : v === 'true' || v === '1';
 }
 
+function oneOf<T extends string>(value: string | undefined, allowed: readonly T[], fallback: T, name: string): T {
+  if (value === undefined || value === '') return fallback;
+  if ((allowed as readonly string[]).includes(value)) return value as T;
+  throw new Error(`Invalid ${name}="${value}"; expected one of: ${allowed.join(', ')}`);
+}
+
 export type ForwardPolicy = 'active-speakers' | 'all';
+export type WorkerScheduler = 'round-robin' | 'least-load';
 
 export const config = {
   // --- Signaling / HTTP ------------------------------------------------
@@ -27,6 +34,12 @@ export const config = {
   rtcMinPort: num(process.env.RTC_MIN_PORT, 40000),
   rtcMaxPort: num(process.env.RTC_MAX_PORT, 49999),
   mediaLogLevel: process.env.MEDIA_LOG_LEVEL || 'warn',
+  workerScheduler: oneOf<WorkerScheduler>(
+    process.env.WORKER_SCHEDULER,
+    ['round-robin', 'least-load'],
+    'round-robin',
+    'WORKER_SCHEDULER',
+  ),
 
   // --- Capacity / behaviour ---------------------------------------------
   maxPeersPerRoom: num(process.env.MAX_PEERS_PER_ROOM, 500),
