@@ -12,7 +12,7 @@ test('sender and domain fields reject a pasted name and address without brackets
   assert.ok(allowedDomain('school.edu.vn') && mailbox('admin@example.com'));
 });
 
-test('every admin and mail field has a localized example immediately below it', () => {
+test('admin fields keep localized descriptions, with the retention example inside the input', () => {
   const read = file => readFileSync(new URL(file, import.meta.url), 'utf8');
   const messages = read('../src/i18n.ts').split('  vi: {');
   assert.equal(messages.length, 2);
@@ -25,6 +25,12 @@ test('every admin and mail field has a localized example immediately below it', 
       assert.ok(tag.includes(`${id}-example`), id);
       assert.ok(next.includes(`id="${id}-example"`), id);
       const key = next.match(/data-i18n="([^"]+)"/)[1];
+      if (id === 'retention-days') {
+        assert.ok(tag.includes(`data-i18n-placeholder="${key}"`));
+        assert.ok(next.includes('hidden'));
+        assert.ok(tag.includes('privacy-help'));
+        assert.ok(html.includes('for="retention-days"'));
+      }
       assert.ok(messages[0].includes(`'${key}': 'Example:`));
       assert.ok(messages[1].includes(`'${key}': 'Ví dụ:`));
     }

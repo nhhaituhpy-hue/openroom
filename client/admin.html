@@ -435,10 +435,9 @@
             <div class="section-head"><h2 data-i18n="privacy.title"></h2></div>
             <p id="privacy-help" class="muted" data-i18n="privacy.help"></p>
             <form id="privacy-form" class="edit-form">
-              <label><span data-i18n="privacy.days"></span>
-                <input id="retention-days" type="number" min="0" max="3650" required aria-describedby="retention-days-example privacy-help" />
-                <small class="field-example" id="retention-days-example" data-i18n="example.days"></small>
-              </label>
+              <label for="retention-days" data-i18n="privacy.days"></label>
+              <input id="retention-days" type="number" min="0" max="3650" required data-i18n-placeholder="example.days" aria-describedby="retention-days-example privacy-help" />
+              <small id="retention-days-example" data-i18n="example.days" hidden></small>
               <button class="primary" data-i18n="admin.config.save"></button>
               <button id="purge-history" type="button" class="ghost danger" data-i18n="privacy.delete"></button>
             </form>
