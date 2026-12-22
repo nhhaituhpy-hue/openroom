@@ -89,6 +89,16 @@
   #home .join-by-code .ico { display: none; }
 }
 @media (max-width: 720px) {
-  .host-search { display: none; }
+  #home .bar-inner { padding-block: 6px 10px; gap: 6px; }
+  .host-search { order: 1; flex-basis: 100%; max-width: none; margin: 0; }
+  .host-search .search-box { max-width: none; min-height: 44px; }
+  .host-search input { font-size: 16px; }
   .host-join { flex-basis: 100%; }
+}
+@media (max-width: 512px) {
+  #home [data-page-back] { width: 44px; padding: 0; }
+  #home [data-page-back] > span:not(.ico) { display: none; }
+}
+@media (max-width: 450px) {
+  #home .brand-name { display: none; }
 }

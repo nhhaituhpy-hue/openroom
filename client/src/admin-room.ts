@@ -43,7 +43,7 @@ export function initAdminRoom(refresh: () => Promise<void>): void {
       <div class="edit-form">
         <label for="admin-room-name" data-room-text="name"></label>
         <input id="admin-room-name" type="text" autocomplete="off" aria-invalid="false" aria-describedby="admin-room-name-example">
-        <span id="admin-room-name-example" class="field-example" data-room-text="example"></span>
+        <span id="admin-room-name-example" data-room-text="example" hidden></span>
         <span id="admin-room-invalid" class="field-error" aria-live="polite"></span>
       </div>
       <label id="admin-room-wait-label"><input type="checkbox" id="admin-room-wait" checked><span data-room-text="wait"></span></label>
@@ -91,6 +91,7 @@ export function initAdminRoom(refresh: () => Promise<void>): void {
     root.querySelectorAll<HTMLElement>('[data-room-text]').forEach(el => {
       el.textContent = text[el.dataset.roomText as keyof typeof text];
     });
+    name.placeholder = text.example;
     create.querySelector('span')!.textContent = create.disabled ? t('creating.room') : text.create;
     get('invalid').textContent = name.getAttribute('aria-invalid') === 'true' ? text.invalid : '';
     canvas.setAttribute('aria-label', t('qr.scan'));

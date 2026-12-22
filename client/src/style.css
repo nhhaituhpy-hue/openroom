@@ -1186,6 +1186,8 @@ dialog .access-check input[type="checkbox"] {
   }
 }
 
+.empty-state p { overflow-wrap: anywhere; }
+
 .empty-state,
 .error-widget {
   display: flex;
@@ -2357,15 +2359,21 @@ dialog h2 {
 /* ---- admin -------------------------------------------------------------- */
 
 #privacy-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) auto 1fr;
+  align-items: center;
+  gap: 6px 12px;
   margin: 16px 0;
 }
 
-#privacy-form label { margin: 0; }
-#purge-history { margin-inline-start: auto; }
+#privacy-form label { grid-column: 1 / -1; margin: 0; }
+#retention-days { min-width: 0; }
+#privacy-form button { min-height: 44px; }
+#purge-history { justify-self: end; }
+@media (max-width: 560px) {
+  #privacy-form { grid-template-columns: minmax(0, 1fr) auto; }
+  #purge-history { grid-column: 1 / -1; margin-top: 6px; }
+}
 #privacy-section h3 { margin: 20px 0 6px; font-size: 16px; }
 #privacy-section .dialog-actions { flex-wrap: wrap; }
 #download-audit { max-height: 320px; overflow: auto; overflow-wrap: anywhere; }
@@ -2723,11 +2731,25 @@ dialog h2 {
   .ghost[data-page-back] { font-size: 13px; padding-inline: 9px; gap: 4px; }
 }
 
+@media (max-width: 900px) {
+  .agenda-item {
+    grid-template-columns: 60px minmax(0, 1fr);
+    gap: 12px 14px;
+    padding: 14px;
+  }
+  .room-actions {
+    grid-column: 1 / -1;
+  }
+  .room-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 @media (max-width: 720px) {
   .bar-inner {
     padding: 0 14px;
   }
-  .search-box,
   .home-topbar .avatar,
   #admin-link > span:not(.ico) {
     display: none;
@@ -2770,14 +2792,6 @@ dialog h2 {
     flex-basis: 100%;
     min-width: 0;
   }
-  .agenda-item {
-    grid-template-columns: 60px minmax(0, 1fr);
-    gap: 12px 14px;
-    padding: 14px;
-  }
-  .room-actions {
-    grid-column: 1 / -1;
-  }
   .room-actions > :first-child {
     flex: 1;
   }
@@ -2799,9 +2813,6 @@ dialog h2 {
   .room-row .r-name,
   .session-row .s-name {
     flex-basis: 100%;
-    white-space: normal;
-  }
-  .room-title {
     white-space: normal;
   }
   .meeting-screen .topbar {
