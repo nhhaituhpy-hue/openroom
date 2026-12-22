@@ -17,10 +17,10 @@
               <span class="ico" data-icon="search"></span>
               <input id="search" type="search" data-i18n-placeholder="home.search.ph" data-i18n-title="home.search.ph" autocomplete="off" aria-describedby="search-hint" />
             </label>
-            <small id="search-hint" data-host="searchHint"></small>
+            <small id="search-hint" data-host="searchHint" hidden></small>
           </div>
           <div class="bar-end">
-            <a id="admin-link" class="ghost compact hidden" href="/admin"><span class="ico" data-icon="settings"></span><span data-i18n="home.admin"></span></a>
+            <a id="admin-link" data-i18n-title="home.admin" class="ghost compact hidden" href="/admin"><span class="ico" data-icon="settings"></span><span data-i18n="home.admin"></span></a>
             <button class="lang-toggle" data-lang-toggle></button>
             <div class="avatar" id="avatar"></div>
             <button id="logout" class="ghost icon-only" data-icon="log-out" data-i18n-title="home.logout"></button>
@@ -53,7 +53,7 @@
               <input id="join-code" type="text" data-i18n-placeholder="home.join.ph" data-i18n-title="home.join.ph" autocomplete="off" spellcheck="false" aria-describedby="join-code-hint" />
               <button id="join-btn" class="tonal compact" data-i18n="home.join.btn"></button>
             </div>
-            <small id="join-code-hint" data-host="joinHint"></small>
+            <small id="join-code-hint" data-host="joinHint" hidden></small>
           </div>
         </section>
 

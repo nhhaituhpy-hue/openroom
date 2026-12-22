@@ -2,7 +2,7 @@ import { lang } from './i18n';
 
 const copy = {
   searchHint: ['Example: Weekly planning', 'Ví dụ: Kế hoạch tuần'],
-  joinHint: ['Example: ABC… or a guest link', 'Ví dụ: ABC… hoặc liên kết mời khách'],
+  joinHint: ['Example: ABC123', 'Ví dụ: ABC123'],
   endHint: ['Example: 5 May 2030, 17:00 (local time)', 'Ví dụ: 05/05/2030, 17:00 (giờ địa phương)'],
   waitHint: ['Example: Admit guests one at a time.', 'Ví dụ: Duyệt từng khách vào phòng.'],
   rooms: ['Rooms', 'Danh sách phòng'],

@@ -433,6 +433,22 @@ async function confirmDelete(): Promise<void> {
   }
 }
 
+// Use the input's actual width: admin links and translated buttons share its row.
+function bindToolbarHints(): void {
+  const fields = [$<HTMLInputElement>('#search'), $<HTMLInputElement>('#join-code')];
+  const update = () => {
+    for (const field of fields) {
+      const example = $(`#${field.id}-hint`).textContent ?? '';
+      // Reserve space for the longer English prompt and the native search clear button.
+      field.placeholder = field.clientWidth >= 320 ? `${field.title} · ${example}` : example;
+    }
+  };
+  const observer = new ResizeObserver(update);
+  fields.forEach(field => observer.observe(field));
+  document.addEventListener('openroom:lang', update);
+  update();
+}
+
 function joinByCode(): void {
   const code = extractCode($<HTMLInputElement>('#join-code').value);
   if (code) location.href = `/?invite=${code}`;
@@ -516,6 +532,7 @@ async function init(): Promise<void> {
     document.addEventListener('openroom:lang', () => render());
     bind();
     $('#home').hidden = false;
+    bindToolbarHints();
     render();
     await loadRooms();
   } catch {
