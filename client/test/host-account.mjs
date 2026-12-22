@@ -123,7 +123,7 @@ test('management retains the original admin editor and separates private timing 
   }
 });
 
-test('existing search, guest join and access fields also keep localized examples below the controls', () => {
+test('search, guest join and access fields keep localized descriptions', () => {
   const html = readFileSync(root + '/home.html', 'utf8');
   for (const key of ['search', 'join-code', 'access-end', 'access-wait']) {
     const input = html.match(new RegExp(`<input [^>]*id="${key}"[^>]*>`))?.[0];
@@ -143,4 +143,14 @@ test('activation fragments in the join field never become guest query strings', 
   }
   assert.ok(model.extractCode('https://example.com/?invite=abc') === 'ABC');
   assert.ok(model.extractCode('abc') === 'ABC');
+});
+
+test('home toolbar examples use input placeholders without a second row or loss of accessible names', () => {
+  const html = readFileSync(root + '/home.html', 'utf8');
+  for (const [id, hint, label] of [['search', 'searchHint', 'home.search.ph'], ['join-code', 'joinHint', 'home.join.ph']]) {
+    const input = html.match(new RegExp(`<input id="${id}"[^>]*>`))[0];
+    assert.ok(input.includes(`data-i18n-title="${label}"`));
+    assert.ok(input.includes(`data-i18n-placeholder="${label}"`));
+    assert.ok(html.includes(`<small id="${id}-hint" data-host="${hint}" hidden>`), `${id} example must not affect row height`);
+  }
 });

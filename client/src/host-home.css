@@ -68,15 +68,26 @@
 .host-search { flex: 1 1 12rem; max-width: 30rem; margin: .375rem auto; min-width: 0; }
 .host-join { flex: 1 1 17rem; min-width: 0; }
 #home .host-join .join-by-code { min-width: 0; }
-.host-search small, .host-join small, #access-dialog small {
+#access-dialog small {
   display: block;
   font-size: .75rem;
   line-height: 1.45;
-  margin: .25rem 0 0 .875rem;
+  margin: .25rem 0 .625rem;
   color: var(--ink-2);
 }
 #access-dialog label { margin-bottom: 0; }
-#access-dialog small { margin: .25rem 0 .625rem; }
+@media (min-width: 721px) and (max-width: 900px) {
+  #home #admin-link { width: 44px; padding: 0; }
+  #home #admin-link > span:not(.ico) { display: none; }
+  #home .bar-inner { gap: 6px; padding-inline: 12px; }
+  #home .bar-end { gap: 6px; }
+  #home .avatar { display: none; }
+  #home .ghost[data-page-back] { padding-inline: 8px; }
+}
+@media (max-width: 360px) {
+  #home .join-by-code { gap: 6px; padding-inline-start: 12px; }
+  #home .join-by-code .ico { display: none; }
+}
 @media (max-width: 720px) {
   .host-search { display: none; }
   .host-join { flex-basis: 100%; }

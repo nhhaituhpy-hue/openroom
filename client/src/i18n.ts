@@ -187,7 +187,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     tagline: 'Create a room now or schedule one for later.',
 
     // Home (host dashboard)
-    'home.search.ph': 'Search rooms…',
+    'home.search.ph': 'Search rooms',
     'join.headline': 'Video rooms on your own server.',
     'join.card.title': 'Join a room',
     'join.fact.1': 'Guests join without an account',
@@ -851,7 +851,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     tagline: 'Tạo phòng ngay hoặc lên lịch trước.',
 
     // Home (host dashboard)
-    'home.search.ph': 'Tìm phòng…',
+    'home.search.ph': 'Tìm phòng',
     'join.headline': 'Phòng trực tuyến trên máy chủ của bạn.',
     'join.card.title': 'Vào phòng',
     'join.fact.1': 'Khách tham gia không cần tài khoản',
@@ -945,7 +945,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'secure.failed': 'Không thể dùng chế độ mã hóa. Hãy thử Chromium mới qua HTTPS.',
     'err.e2ee-required': 'Không thể dùng chế độ mã hóa. Hãy thử Chromium mới qua HTTPS.',
     'home.schedule': 'Lên lịch',
-    'home.join.ph': 'Nhập mã hoặc link',
+    'home.join.ph': 'Nhập mã hoặc liên kết',
     'home.join.btn': 'Tham gia',
     'home.join': 'Tham gia',
     'home.copy': 'Sao chép liên kết',
