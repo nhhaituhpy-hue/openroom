@@ -5,7 +5,7 @@ Trong trang quản trị, tạo bộ phận và cấp tài khoản riêng cho t�
 ## Tổ chức buổi họp đầu tiên
 
 1. Đăng nhập `/admin`, mở **Tài khoản & Bộ phận**. Tạo bộ phận, ví dụ *Kỹ thuật*. Mỗi người có một tài khoản thuộc một bộ phận. Không dùng chung mật khẩu.
-2. Nhập họ tên, email đăng nhập và chọn vai trò. Chỉ chọn **Phụ trách bộ phận** nếu người đó cần điều phối phòng của đồng nghiệp. Sao chép liên kết kích hoạt và chuyển riêng cho đúng người qua kênh tin cậy. Không gửi vào nhóm, ảnh chụp hay lịch. OpenRoom không tự gửi thư kích hoạt.
+2. Nhập họ tên, email đăng nhập và chọn vai trò. Chỉ chọn **Phụ trách bộ phận** nếu người đó cần điều phối phòng của đồng nghiệp. Sao chép liên kết kích hoạt và chuyển riêng cho đúng người qua kênh tin cậy. Sau khi sao chép, bấm **Đóng**, dấu **×** hoặc phím **Esc**. Liên kết vẫn có hiệu lực nhưng không thể xem lại trong trang quản trị. Không gửi vào nhóm, ảnh chụp hay lịch. OpenRoom không tự gửi thư kích hoạt.
 3. Người nhận mở liên kết trong trình duyệt riêng, đặt mật khẩu duy nhất rồi đăng nhập ở thẻ **Chủ phòng** (`/?tab=host`). Trong `/home`, chọn **Tạo phòng** hoặc lên lịch. Chỉ chia sẻ liên kết khách hoặc QR, không gửi liên kết kích hoạt. Khách không cần tài khoản.
 4. Nếu muốn chỉ những người được cấp tài khoản mới có quyền tổ chức, bật chế độ giới hạn tài khoản. Trước khi bật, kiểm tra danh sách người đang dùng OTP/SSO: người chưa được cấp tài khoản sẽ mất quyền chủ phòng. Thử bằng hai bộ phận trước khi áp dụng rộng rãi.
 

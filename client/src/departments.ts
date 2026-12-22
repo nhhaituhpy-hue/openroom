@@ -366,6 +366,7 @@ export function initDepartments(root: HTMLElement, expired: () => void) {
       if (ticket === copyVersion) label(get('copy-status'), 'manual');
     }
   };
+  btn('close').onclick = clearSecret;
   btn('clear').onclick = clearSecret;
   result.oncancel = e => { e.preventDefault(); clearSecret(); };
   result.onclose = () => { if (!result.open && link.textContent) clearSecret(); };
