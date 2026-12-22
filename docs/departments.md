@@ -5,7 +5,7 @@ Create departments in Admin and give hosts individual accounts. Managers can run
 ## Run a first meeting
 
 1. Sign in at `/admin` and open **Accounts & Departments**. Add a department, such as *Engineering*. Each person has one account in one department. Never share a password.
-2. Enter a name and sign-in email. Choose **Department manager** only if they need to run colleagues’ rooms. Copy the activation link and deliver it privately to the right person through a trusted channel. Do not put it in a group, screenshot or calendar. OpenRoom does not send activation emails.
+2. Enter a name and sign-in email. Choose **Department manager** only if they need to run colleagues’ rooms. Copy the activation link and deliver it privately to the right person through a trusted channel. After copying, select **Close** or **×**, or press **Esc**. This hides the link permanently in Admin without revoking it. Do not put it in a group, screenshot or calendar. OpenRoom does not send activation emails.
 3. The recipient opens the link in a separate browser, sets a unique password and signs in on the **Host** tab (`/?tab=host`). Use `/home` to create or schedule a room. Share only a guest link or QR code. Guests need no account.
 4. To restrict hosting to provisioned accounts, enable managed-only access. Check current OTP and SSO users first: anyone without an account loses host access. Test with two departments before a wider rollout.
 

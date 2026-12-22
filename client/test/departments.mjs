@@ -202,3 +202,14 @@ test('activity log localizes account events and shows both owners without disclo
     assert.ok(!JSON.stringify(rows).includes('private-value'));
   }
 });
+
+test('activation dialog offers a named corner close and explains that closing does not revoke the link', async () => {
+  const { template, words } = await import('../src/departments-view.ts');
+  const dialog = template.match(/<dialog id="dir-result"[\s\S]*?<\/dialog>/)[0];
+  assert.ok(dialog.includes('id="dir-close"'), 'missing close control in activation header');
+  assert.match(dialog, /<button type="button" id="dir-close"[^>]*aria-labelledby="dir-clear"[^>]*>\s*<span data-icon="x"/);
+  assert.match(dialog, /id="dir-clear" data-dir="clear"/);
+  assert.deepEqual(words.clear, ['Close', 'Đóng']);
+  assert.match(words.private[0], /does not revoke the link/);
+  assert.match(words.private[1], /không làm mất hiệu lực liên kết/);
+});

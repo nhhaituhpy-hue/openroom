@@ -51,10 +51,10 @@ export const words = {
   noAccounts: ['No accounts yet.', 'Chưa có tài khoản.'], noMatches: ['No match. Try another search.', 'Không tìm thấy. Hãy thử từ khóa khác.'],
   noAudit: ['No activity yet.', 'Chưa có hoạt động.'],
   activation: ['One-time activation link', 'Liên kết kích hoạt dùng một lần'],
-  private: ['Verify the recipient before sharing. Anyone with this link can set the password. You cannot view it again after closing.',
-    'Kiểm tra đúng người nhận trước khi gửi. Ai có liên kết này cũng có thể đặt mật khẩu. Bạn không thể xem lại sau khi đóng.'],
+  private: ['Share only with the intended recipient. Anyone with this link can set the password. Closing this dialog does not revoke the link, but you cannot view it again.',
+    'Chỉ gửi cho đúng người nhận. Ai có liên kết này cũng có thể đặt mật khẩu. Đóng hộp thoại không làm mất hiệu lực liên kết, nhưng bạn sẽ không thể xem lại.'],
   expires: ['Expires', 'Hết hạn'], copy: ['Copy link', 'Sao chép liên kết'], copied: ['Link copied', 'Đã sao chép liên kết'],
-  manual: ['Select and copy the link manually.', 'Hãy chọn và sao chép liên kết thủ công.'], clear: ['Close and clear', 'Đóng và xóa liên kết'],
+  manual: ['Select and copy the link manually.', 'Hãy chọn và sao chép liên kết thủ công.'], clear: ['Close', 'Đóng'],
   loading: ['Loading…', 'Đang tải…'], saving: ['Saving…', 'Đang lưu…'], saved: ['Changes saved.', 'Đã lưu thay đổi.'],
   failed: ['Could not load the list. Please refresh.', 'Không tải được danh sách. Hãy làm mới.'],
   uncertain: ['Change not confirmed. Refresh and check the activity log before retrying.', 'Chưa xác nhận được thay đổi. Hãy làm mới và kiểm tra nhật ký trước khi thử lại.'],
@@ -120,7 +120,11 @@ export const template = `
     </form>
   </dialog>
   <dialog id="dir-result" aria-labelledby="dir-result-heading" aria-describedby="dir-private">
-    <h2 id="dir-result-heading" data-dir="activation"></h2><strong id="dir-recipient"></strong>
+    <div class="dialog-head">
+      <h2 id="dir-result-heading" data-dir="activation"></h2>
+      <button type="button" id="dir-close" class="ghost" aria-labelledby="dir-clear"><span data-icon="x"></span></button>
+    </div>
+    <strong id="dir-recipient"></strong>
     <p id="dir-private" data-dir="private"></p><p id="dir-expiry"></p>
     <code id="dir-link" tabindex="0"></code><p role="status" id="dir-copy-status"></p>
     <div class="dialog-actions"><button type="button" class="ghost" id="dir-clear" data-dir="clear"></button>

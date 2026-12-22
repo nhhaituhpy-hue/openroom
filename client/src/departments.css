@@ -32,6 +32,8 @@
 #departments dialog { overscroll-behavior: contain; width: min(490px, calc(100vw - 28px)); }
 #departments dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 #departments .dialog-actions { margin: 18px 0 0; }
+#departments #dir-close { flex: 0 0 44px; height: 44px; padding: 0; border-radius: 50%; }
+#dir-close span { display: inline-flex; }
 #dir-link { display: block; padding: 12px; background: var(--surface-2); margin-top: 10px; border-radius: var(--r-sm); user-select: all; }
 @media (max-width: 600px) {
   #departments dialog { padding: 16px; }
