@@ -238,7 +238,7 @@ button {
   transform: scale(0.98);
 }
 
-:is(.primary, .tonal, .ghost, .danger-solid, .mode-tab, .lang-toggle, .ctrl, .brand):focus-visible {
+:is(.primary, .tonal, .ghost, .danger-solid, .mode-tab, .lang-toggle, .client-version, .ctrl, .brand):focus-visible {
   outline: none;
   box-shadow: var(--ring);
 }
@@ -434,10 +434,35 @@ textarea {
   padding: 72px 20px 40px;
 }
 
-.join-screen > .lang-toggle {
+.join-screen > :is(.lang-toggle, .join-tools) {
   position: absolute;
   top: 20px;
   right: 24px;
+}
+
+.join-tools {
+  display: flex;
+  height: 36px;
+  align-items: center;
+  gap: 12px;
+}
+
+.client-version {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 4px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line-strong);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.client-version:is(:hover, :focus-visible) {
+  color: var(--accent-ink);
+  text-decoration-color: currentColor;
 }
 
 .join-shell {
@@ -2705,7 +2730,7 @@ dialog h2 {
   .join-screen {
     place-items: start center;
   }
-  .join-screen > .lang-toggle {
+  .join-screen > :is(.lang-toggle, .join-tools) {
     right: 20px;
   }
   .mode-tab {
@@ -2764,6 +2789,9 @@ dialog h2 {
   }
   .bar-end > a.ghost > span:not(.ico) {
     display: none;
+  }
+  .join-tools {
+    height: 44px;
   }
   .lang-toggle {
     min-height: 44px;
