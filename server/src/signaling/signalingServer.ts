@@ -139,6 +139,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         rtpParameters: consumer.rtpParameters,
         peerId: ownerId,
         appData: producer.appData,
+        paused: !!consumer.paused,
         producerPaused: consumer.producerPaused,
       });
     });
@@ -599,27 +600,88 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       ack?.({ ok: true });
     });
 
-    socket.on('setPreferredLayers', async (data: any) => {
-      if (!peer) return;
-      const consumer = peer.consumers.get(data?.consumerId);
-      if (!consumer || consumer.kind !== 'video') return;
+    const consumerSeq = new WeakMap<mediasoup.types.Consumer, number>();
+    const layerSeq = new WeakMap<mediasoup.types.Consumer, number>();
+    const lastKeyframeAt = new WeakMap<mediasoup.types.Consumer, number>();
+    const KEYFRAME_MIN_INTERVAL_MS = 1000;
+
+    const parseLayers = (data: any): { spatialLayer: number; temporalLayer?: number } | null => {
       const spatialLayer = Number(data?.spatialLayer);
-      const temporalLayer = Number(data?.temporalLayer);
-      if (!Number.isInteger(spatialLayer) || spatialLayer < 0 || spatialLayer > 2) return;
+      if (!Number.isInteger(spatialLayer) || spatialLayer < 0 || spatialLayer > 2) return null;
+      if (data?.temporalLayer === undefined) return { spatialLayer };
+      const temporalLayer = Number(data.temporalLayer);
+      if (!Number.isInteger(temporalLayer) || temporalLayer < 0 || temporalLayer > 2) return null;
+      return { spatialLayer, temporalLayer };
+    };
+
+    const priorityForLayer = (consumer: mediasoup.types.Consumer, spatialLayer: number): number =>
+      consumer.appData?.mediaType === 'screen' ? 3 : spatialLayer >= 2 ? 2 : 1;
+
+    socket.on('setPreferredLayers', async (data: any) => {
+      if (!peer || peer.closed) return;
+      const consumer = peer.consumers.get(data?.consumerId);
+      if (!consumer || consumer.closed || consumer.kind !== 'video') return;
+      const layers = parseLayers(data);
+      if (!layers) return;
+      const lseq = (layerSeq.get(consumer) ?? 0) + 1;
+      layerSeq.set(consumer, lseq);
       try {
-        await consumer.setPreferredLayers({
-          spatialLayer,
-          ...(Number.isInteger(temporalLayer) && temporalLayer >= 0 ? { temporalLayer } : {}),
-        });
+        await consumer.setPreferredLayers(layers);
+        if (!consumer.closed && layerSeq.get(consumer) === lseq && typeof consumer.setPriority === 'function') {
+          await consumer.setPriority(priorityForLayer(consumer, layers.spatialLayer));
+        }
+      } catch {
+        /* consumer closed while the request was in flight */
+      }
+    });
+
+    socket.on('pauseConsumer', async (data: any) => {
+      if (!peer || peer.closed) return;
+      const consumer = peer.consumers.get(data?.consumerId);
+      if (!consumer || consumer.closed || consumer.kind !== 'video') return;
+      const seq = (consumerSeq.get(consumer) ?? 0) + 1;
+      consumerSeq.set(consumer, seq);
+      try {
+        if (!consumer.paused) await consumer.pause();
+      } catch {
+        /* consumer closed while the request was in flight */
+      }
+    });
+
+    socket.on('resumeConsumer', async (data: any) => {
+      if (!peer || peer.closed) return;
+      const consumer = peer.consumers.get(data?.consumerId);
+      if (!consumer || consumer.closed || consumer.kind !== 'video') return;
+      const hasLayers = data?.spatialLayer !== undefined;
+      const layers = hasLayers ? parseLayers(data) : null;
+      if (hasLayers && !layers) return;
+      const seq = (consumerSeq.get(consumer) ?? 0) + 1;
+      consumerSeq.set(consumer, seq);
+      try {
+        if (layers) {
+          const lseq = (layerSeq.get(consumer) ?? 0) + 1;
+          layerSeq.set(consumer, lseq);
+          await consumer.setPreferredLayers(layers);
+          if (consumer.closed || consumerSeq.get(consumer) !== seq) return;
+          if (layerSeq.get(consumer) === lseq && typeof consumer.setPriority === 'function') {
+            await consumer.setPriority(priorityForLayer(consumer, layers.spatialLayer));
+          }
+          if (consumer.closed || consumerSeq.get(consumer) !== seq) return;
+        }
+        if (consumer.paused) await consumer.resume();
       } catch {
         /* consumer closed while the request was in flight */
       }
     });
 
     socket.on('requestConsumerKeyframe', async (data: any) => {
-      if (!peer) return;
+      if (!peer || peer.closed) return;
       const consumer = peer.consumers.get(data?.consumerId);
-      if (!consumer) return;
+      if (!consumer || consumer.closed || consumer.kind !== 'video' || consumer.paused) return;
+      const now = Date.now();
+      const prev = lastKeyframeAt.get(consumer) ?? 0;
+      if (now - prev < KEYFRAME_MIN_INTERVAL_MS) return;
+      lastKeyframeAt.set(consumer, now);
       try {
         await consumer.requestKeyFrame();
       } catch {

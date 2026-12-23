@@ -51,6 +51,11 @@ export class Room extends EventEmitter {
   // still in flight. Every peer has a current desired set so a late result
   // cannot resurrect a closed or revoked stream.
   private readonly desiredTargets = new WeakMap<Peer, Map<string, mediasoup.types.Producer>>();
+  // Producer IDs currently being consumed on a transport so concurrent recomputes
+  // do not launch duplicate worker consume() IPC calls for the same producer.
+  private readonly pendingConsume = new WeakMap<mediasoup.types.WebRtcTransport, Set<string>>();
+  // Steady-state forwarding snapshot per peer so unchanged recomputes skip scanning consumers.
+  private readonly appliedForwarding = new WeakMap<Peer, { key: string; receiver: mediasoup.types.WebRtcTransport; count: number }>();
 
   // Adaptive audio budget and the delayed expansion timer. null means all
   // eligible microphones are forwarded (rooms up to ten admitted peers).
@@ -159,19 +164,29 @@ export class Room extends EventEmitter {
       enableUdp: true,
       enableTcp: true,
       preferUdp: true,
-      initialAvailableOutgoingBitrate: 1_000_000,
+      initialAvailableOutgoingBitrate: 1_500_000,
     });
 
     if (epoch !== peer.mediaEpoch || peer.closed || (direction === 'send' ? peer.sendTransport : peer.recvTransport)) {
       transport.close();
       throw new Error('transport no longer needed');
     }
-    if (direction === 'send') peer.sendTransport = transport;
-    else peer.recvTransport = transport;
+    if (direction === 'send') {
+      peer.sendTransport = transport;
+      if (typeof transport.setMaxIncomingBitrate === 'function') {
+        transport.setMaxIncomingBitrate(5_000_000).catch(() => {});
+      }
+    } else {
+      peer.recvTransport = transport;
+      this.appliedForwarding.delete(peer);
+    }
 
     transport.on('@close', () => {
       if (peer.sendTransport === transport) peer.sendTransport = null;
-      if (peer.recvTransport === transport) peer.recvTransport = null;
+      if (peer.recvTransport === transport) {
+        peer.recvTransport = null;
+        this.appliedForwarding.delete(peer);
+      }
     });
 
     if (direction === 'recv') this.scheduleRecompute();
@@ -192,7 +207,10 @@ export class Room extends EventEmitter {
     if (!transport) throw new Error('transport not found');
     await transport.connect({ dtlsParameters });
     // Once the receiving side is connected we can start pushing consumers.
-    if (transport === peer.recvTransport) this.scheduleRecompute();
+    if (transport === peer.recvTransport) {
+      this.appliedForwarding.delete(peer);
+      this.scheduleRecompute();
+    }
   }
 
   async produce(
@@ -213,7 +231,12 @@ export class Room extends EventEmitter {
     if (guestScreen) this.startingScreens.add(peer);
     let producer: mediasoup.types.Producer;
     try {
-      producer = await transport.produce({ kind, rtpParameters, appData });
+      producer = await transport.produce({
+        kind,
+        rtpParameters,
+        appData,
+        ...(kind === 'video' ? { keyFrameRequestDelay: 500 } : {}),
+      });
     } catch (err) {
       if (guestScreen && peer.shareId === appData.shareId) {
         peer.clearShare();
@@ -228,6 +251,12 @@ export class Room extends EventEmitter {
         transport !== peer.sendTransport || transport.closed) {
       producer.close();
       throw new Error('send cancelled');
+    }
+    if (appData.mediaType === 'mic' || appData.mediaType === 'webcam') {
+      for (const existing of [...peer.producers.values()]) {
+        if (existing.closed || existing.appData.mediaType !== appData.mediaType) continue;
+        try { existing.close(); } catch { /* noop */ }
+      }
     }
     peer.producers.set(producer.id, producer);
     this.producerPeer.set(producer.id, peer.id);
@@ -312,19 +341,17 @@ export class Room extends EventEmitter {
   private updateStage(speakers: Peer[]): Peer[] {
     const max = config.activeSpeakerVideoCount;
     const hasCamera = (p: Peer | undefined): p is Peer =>
-      !!p && !!p.videoProducer && !p.videoProducer.closed;
+      !!p && !p.closed && !!p.videoProducer && !p.videoProducer.closed && !p.videoProducer.paused;
 
     this.stage = this.stage.filter((id) => hasCamera(this.peers.get(id)));
     const onStage = new Set(this.stage);
     const speaking = new Set(speakers.map((p) => p.id));
 
-    // 1. Someone off stage is speaking: give them a slot.
-    for (const sp of speakers) {
-      if (!hasCamera(sp) || onStage.has(sp.id)) continue;
+    const claimSlot = (candidateId: string): boolean => {
       if (this.stage.length < max) {
-        this.stage.push(sp.id);
-        onStage.add(sp.id);
-        continue;
+        this.stage.push(candidateId);
+        onStage.add(candidateId);
+        return true;
       }
       let victim = -1;
       let best = Infinity;
@@ -337,13 +364,28 @@ export class Room extends EventEmitter {
           victim = i;
         }
       });
-      if (victim === -1) break; // every slot is a host or someone who is talking
+      if (victim === -1) return false; // every slot is a host or someone who is talking
       onStage.delete(this.stage[victim]);
-      this.stage[victim] = sp.id;
-      onStage.add(sp.id);
+      this.stage[victim] = candidateId;
+      onStage.add(candidateId);
+      return true;
+    };
+
+    // 1. Someone off stage is speaking: give them a slot.
+    for (const sp of speakers) {
+      if (!hasCamera(sp) || onStage.has(sp.id)) continue;
+      if (!claimSlot(sp.id)) break;
     }
 
-    // 2. Fill free slots: hosts, then recent speakers, then join order.
+    // 2. An off-stage host with an active camera always gets priority over silent guests.
+    const offStageHosts = [...this.peers.values()]
+      .filter((p) => p.role === 'host' && hasCamera(p) && !onStage.has(p.id))
+      .sort((a, b) => a.joinedAt - b.joinedAt);
+    for (const host of offStageHosts) {
+      if (!claimSlot(host.id)) break;
+    }
+
+    // 3. Fill free slots: hosts, then recent speakers, then join order.
     const rest = [...this.peers.values()]
       .filter((p) => hasCamera(p) && !onStage.has(p.id))
       .sort(
@@ -490,7 +532,7 @@ export class Room extends EventEmitter {
 
     const videoList =
       config.forwardPolicy === 'all'
-        ? [...this.peers.values()].filter((p) => p.videoProducer && !p.videoProducer.closed)
+        ? [...this.peers.values()].filter((p) => p.videoProducer && !p.videoProducer.closed && !p.videoProducer.paused)
         : this.updateStage(speakers);
 
     const screenList = [...this.peers.values()].filter((p) => p.screenProducer);
@@ -515,9 +557,15 @@ export class Room extends EventEmitter {
     }
 
     const bench = config.forwardPolicy === 'all' ? null : this.stageBench;
+    const selectionKey = [
+      audioList.map((p) => (p.audioProducer && !p.audioProducer.closed && !p.audioProducer.paused ? p.audioProducer.id : '')).filter(Boolean).join(','),
+      videoList.map((p) => (p.videoProducer && !p.videoProducer.closed && !p.videoProducer.paused ? p.videoProducer.id : '')).filter(Boolean).join(','),
+      bench?.videoProducer && !bench.videoProducer.closed && !bench.videoProducer.paused ? bench.videoProducer.id : '',
+      screenList.map((p) => (p.screenProducer && !p.screenProducer.closed ? p.screenProducer.id : '')).filter(Boolean).join(','),
+    ].join('|');
     this.selection = { audio: audioList, video: videoList, screens: screenList, bench };
     for (const peer of this.peers.values()) {
-      void this.applyForwardingForPeer(peer, audioList, videoList, screenList, bench);
+      void this.applyForwardingForPeer(peer, audioList, videoList, screenList, bench, selectionKey);
     }
   }
 
@@ -535,6 +583,7 @@ export class Room extends EventEmitter {
     if (prior === null && ids === null) return true;
     if (prior && ids && prior.length === ids.length && prior.every((id, i) => id === ids[i])) return true;
     peer.gallery = ids === null ? null : [...ids];
+    this.appliedForwarding.delete(peer);
     const plan = this.selection;
     if (plan) void this.applyForwardingForPeer(peer, plan.audio, plan.video, plan.screens, plan.bench);
     return true;
@@ -546,8 +595,24 @@ export class Room extends EventEmitter {
     videoList: Peer[],
     screenList: Peer[],
     bench: Peer | null,
+    selectionKey = '',
   ): Promise<void> {
     if (!peer.recvTransport || !peer.rtpCapabilities || peer.closed) return;
+
+    const receiver = peer.recvTransport;
+    if (receiver.closed) return;
+    if (selectionKey && peer.gallery === null) {
+      const prev = this.appliedForwarding.get(peer);
+      if (
+        prev &&
+        prev.key === selectionKey &&
+        prev.receiver === receiver &&
+        prev.count === peer.consumers.size &&
+        !this.pendingConsume.get(receiver)?.size
+      ) {
+        return;
+      }
+    }
 
     const desired = new Map<string, mediasoup.types.Producer>();
 
@@ -568,11 +633,11 @@ export class Room extends EventEmitter {
         continue;
       }
       const p = vp.videoProducer;
-      if (p && !p.closed) desired.set(p.id, p);
+      if (p && !p.closed && !p.paused) desired.set(p.id, p);
     }
     if (onStage && bench) {
       const p = bench.videoProducer;
-      if (p && !p.closed) desired.set(p.id, p);
+      if (p && !p.closed && !p.paused) desired.set(p.id, p);
     }
     for (const sp of screenList) {
       if (sp.id === peer.id) continue;
@@ -582,7 +647,8 @@ export class Room extends EventEmitter {
 
     this.desiredTargets.set(peer, desired);
 
-    // Close consumers that are no longer desired.
+    // Close consumers that are no longer desired and index remaining producers.
+    const existing = new Set<string>();
     for (const [consumerId, consumer] of [...peer.consumers]) {
       if (!desired.has(consumer.producerId)) {
         peer.consumers.delete(consumerId);
@@ -592,49 +658,101 @@ export class Room extends EventEmitter {
           /* noop */
         }
         this.emit('consumer:closed', peer, consumerId);
+      } else {
+        existing.add(consumer.producerId);
       }
     }
 
-    const receiver = peer.recvTransport;
-    // Create missing consumers.
-    for (const [producerId, producer] of desired) {
-      const existing = [...peer.consumers.values()].find((c) => c.producerId === producerId);
-      if (existing) continue;
-      try {
-        if (receiver.closed) return;
-        if (!this.desiredTargets.get(peer)?.has(producerId)) continue;
-        const consumer = await receiver.consume({
-          producerId,
-          rtpCapabilities: peer.rtpCapabilities,
-          paused: false,
-        });
-        if (receiver !== peer.recvTransport || receiver.closed || peer.closed || producer.closed ||
-            !this.desiredTargets.get(peer)?.has(producerId) ||
-            [...peer.consumers.values()].some(c => c.producerId === producerId)) {
-          consumer.close();
-          continue;
-        }
-        peer.consumers.set(consumer.id, consumer);
+    let pending = this.pendingConsume.get(receiver);
+    if (!pending) {
+      pending = new Set<string>();
+      this.pendingConsume.set(receiver, pending);
+    }
 
-        consumer.on('@close', () => {
-          peer.consumers.delete(consumer.id);
-          this.emit('consumer:closed', peer, consumer.id);
-        });
-        consumer.on('producerclose', () => {
-          peer.consumers.delete(consumer.id);
-          this.emit('consumer:closed', peer, consumer.id);
-        });
-        consumer.on('producerpause', () => this.emit('consumer:paused', peer, consumer.id));
-        consumer.on('producerresume', () => this.emit('consumer:resumed', peer, consumer.id));
-
-        const ownerId = this.producerPeer.get(producer.id) ?? '';
-        this.emit('consumer:new', peer, consumer, producer, ownerId);
-      } catch (err) {
-        logger.warn(
-          `[room:${this.id}] failed to consume producer ${producerId} for peer ${peer.id}:`,
-          (err as Error).message,
-        );
+    const missing: [string, mediasoup.types.Producer][] = [];
+    for (const entry of desired) {
+      const [producerId] = entry;
+      if (existing.has(producerId) || pending.has(producerId)) continue;
+      pending.add(producerId);
+      missing.push(entry);
+    }
+    if (!missing.length) {
+      if (selectionKey && peer.gallery === null && !peer.closed && peer.recvTransport === receiver && !pending.size) {
+        this.appliedForwarding.set(peer, { key: selectionKey, receiver, count: peer.consumers.size });
+      } else {
+        this.appliedForwarding.delete(peer);
       }
+      return;
+    }
+
+    const rtpCapabilities = peer.rtpCapabilities;
+    let failed = false;
+    // Pipeline missing consume() requests concurrently so multi-camera pages
+    // subscribe without waiting on N sequential worker round-trips.
+    await Promise.all(
+      missing.map(async ([producerId, producer]) => {
+        try {
+          if (receiver.closed || !this.desiredTargets.get(peer)?.has(producerId)) return;
+          const isVideo = producer.kind === 'video';
+          const isWebcam = isVideo && producer.appData?.mediaType !== 'screen';
+          // Start video consumers paused so the client attaches its receiver and
+          // chooses the right simulcast layer before requesting a single keyframe.
+          const consumer = await receiver.consume({
+            producerId,
+            rtpCapabilities,
+            paused: isVideo,
+            appData: producer.appData,
+            ...(isWebcam ? { preferredLayers: { spatialLayer: 0, temporalLayer: 2 } } : {}),
+          });
+          if (receiver !== peer.recvTransport || receiver.closed || peer.closed || producer.closed ||
+              !this.desiredTargets.get(peer)?.has(producerId) ||
+              [...peer.consumers.values()].some(c => c.producerId === producerId)) {
+            consumer.close();
+            return;
+          }
+          peer.consumers.set(consumer.id, consumer);
+          if (isVideo && !isWebcam && typeof consumer.setPriority === 'function') {
+            consumer.setPriority(3).catch(() => {});
+          }
+
+          consumer.on('@close', () => {
+            this.appliedForwarding.delete(peer);
+            peer.consumers.delete(consumer.id);
+            this.emit('consumer:closed', peer, consumer.id);
+          });
+          consumer.on('producerclose', () => {
+            this.appliedForwarding.delete(peer);
+            peer.consumers.delete(consumer.id);
+            this.emit('consumer:closed', peer, consumer.id);
+          });
+          consumer.on('producerpause', () => this.emit('consumer:paused', peer, consumer.id));
+          consumer.on('producerresume', () => this.emit('consumer:resumed', peer, consumer.id));
+
+          const ownerId = this.producerPeer.get(producer.id) ?? '';
+          this.emit('consumer:new', peer, consumer, producer, ownerId);
+        } catch (err) {
+          failed = true;
+          logger.warn(
+            `[room:${this.id}] failed to consume producer ${producerId} for peer ${peer.id}:`,
+            (err as Error).message,
+          );
+        } finally {
+          pending.delete(producerId);
+        }
+      }),
+    );
+    if (
+      selectionKey &&
+      peer.gallery === null &&
+      !failed &&
+      !peer.closed &&
+      peer.recvTransport === receiver &&
+      this.desiredTargets.get(peer) === desired &&
+      !pending.size
+    ) {
+      this.appliedForwarding.set(peer, { key: selectionKey, receiver, count: peer.consumers.size });
+    } else {
+      this.appliedForwarding.delete(peer);
     }
   }
 
@@ -680,6 +798,11 @@ export class Room extends EventEmitter {
           id: c.id,
           producerId: c.producerId,
           kind: c.kind,
+          paused: c.paused,
+          producerPaused: c.producerPaused,
+          preferredLayers: c.preferredLayers ?? null,
+          currentLayers: c.currentLayers ?? null,
+          score: c.score ?? null,
         })),
       });
     }

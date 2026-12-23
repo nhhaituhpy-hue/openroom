@@ -93,19 +93,20 @@ export const config = {
   inviteCodeLength: num(process.env.INVITE_CODE_LENGTH, 8),
 };
 
-// WebRTC codecs. VP9/VP8 enable simulcast + SVC (the foundation of the
-// active-speaker forwarding that lets one room hold 500 people).
+// WebRTC codecs. VP8 is listed first so 3-layer webcam simulcast runs with
+// broad browser compatibility and lower software-encode CPU; VP9 and H264
+// remain available for negotiation.
 export const mediaCodecs: mediasoup.types.RouterRtpCodecCapability[] = [
   { kind: 'audio', mimeType: 'audio/opus', clockRate: 48000, channels: 2 },
   {
     kind: 'video',
-    mimeType: 'video/VP9',
+    mimeType: 'video/VP8',
     clockRate: 90000,
     parameters: { 'x-google-start-bitrate': 1000 },
   },
   {
     kind: 'video',
-    mimeType: 'video/VP8',
+    mimeType: 'video/VP9',
     clockRate: 90000,
     parameters: { 'x-google-start-bitrate': 1000 },
   },
