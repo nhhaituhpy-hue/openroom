@@ -82,12 +82,13 @@ socket.io events. Request/response pairs use socket.io acknowledgement callbacks
 | C→S | `pauseProducer` / `resumeProducer` | `{ producerId }` |
 | C→S | `closeProducer` | `{ producerId }` |
 | C→S | `setPreferredLayers` | `{ consumerId, spatialLayer, temporalLayer }` |
-| C→S | `requestConsumerKeyframe` | `{ consumerId }` |
+| C→S | `pauseConsumer` / `resumeConsumer` | `{ consumerId }` / `{ consumerId, spatialLayer?, temporalLayer? }` — pauses hidden video tiles/tabs and resumes visible video at the target layer |
+| C→S | `requestConsumerKeyframe` | `{ consumerId }` (rate-limited per video consumer) |
 | C→S | `chat` | `{ text }` |
 | C→S | `meeting:pause` / `meeting:resume` | Host only. Pause accepts `{ until }` in epoch milliseconds or `null`. |
 | S→C | `meeting:state` | Authoritative room clock, including any active break. |
 | C→S | `leave` | — |
-| S→C | `newConsumer` | `{ consumerId, producerId, kind, rtpParameters, peerId, appData, producerPaused }` |
+| S→C | `newConsumer` | `{ consumerId, producerId, kind, rtpParameters, peerId, appData, paused, producerPaused }` (video consumers start `paused: true`) |
 | S→C | `consumerClosed` / `consumerPaused` / `consumerResumed` | `{ consumerId }` |
 | S→C | `producerClosed` | `{ peerId, producerId }` |
 | S→C | `peerJoined` / `peerLeft` | `PeerPublic` / `peerId` |
@@ -102,7 +103,7 @@ See [Peer.publicInfo](../server/src/sfu/Peer.ts) for the roster fields and [auth
 
 [Optional E2EE](e2ee.md) uses encoded transforms and limits protected video to single-layer VP8. Ordinary rooms use the following defaults.
 
-`VP9` (SVC-capable), `VP8` (simulcast), `H264` (compatibility), and `audio/opus`. Simulcast is enabled on webcam producers (3 spatial layers), which lets the SFU send a low-res layer to thumbnail tiles and full-res to the active speaker — the bandwidth saver that pairs with active-speaker forwarding.
+`VP8` (preferred for cross-browser 3-layer simulcast with lower software-encode CPU), `VP9`, `H264` (compatibility), and `audio/opus`. Simulcast is enabled on webcam producers (3 scaled spatial layers: `4x`, `2x`, `1x` downscaling with `L1T3`), which lets the SFU send a low-res layer to thumbnail tiles and full-res to the active speaker — the bandwidth saver that pairs with active-speaker forwarding.
 
 ## Monitoring
 

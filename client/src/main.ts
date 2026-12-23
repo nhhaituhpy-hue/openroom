@@ -15,7 +15,8 @@ import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
 import { signal, micHalo, watchMotion } from './attention';
 import { toast, updateToast, dismissToast, clearToasts } from './toast';
-import { fold, galleryPage, gridCapacity, gridRects, layerFor, spotlightPlan, toneOf, type Rect } from './stage';
+import { fold, galleryPage, gridCapacity, gridRects, spotlightPlan, toneOf, type Rect } from './stage';
+import { cameraConstraints, cameraEncodings, planVideoConsumerUpdates, selectSpatialLayer, setTrackContentHint } from './video-stream';
 import './style.css';
 import './session.css';
 import './guest-controls.css';
@@ -56,6 +57,7 @@ interface RemoteVideo {
   appData: { mediaType?: string };
   track: MediaStreamTrack;
   paused: boolean;
+  clientPaused: boolean;
 }
 
 /** One rectangle on the stage: a person (camera or avatar) or a shared screen. */
@@ -66,7 +68,7 @@ interface TileModel {
   name: string;
   label: string;
   track: MediaStreamTrack | null;
-  /** Remote camera consumer, used to ask the SFU for a layer that fits the tile. */
+  /** Remote video consumer, used for pause/resume and camera simulcast layer selection. */
   consumerId: string | null;
   micOff: boolean;
   speaking: boolean;
@@ -74,11 +76,6 @@ interface TileModel {
 
 type RosterKind = 'queue' | 'presenter' | 'listener';
 
-const CAM_ENCODINGS = [
-  { maxBitrate: 100_000, scalabilityMode: 'S1T3' },
-  { maxBitrate: 300_000, scalabilityMode: 'S1T3' },
-  { maxBitrate: 900_000, scalabilityMode: 'S1T3' },
-];
 const LISTENER_PAGE = 50;
 const collator = new Intl.Collator('vi', { sensitivity: 'base', numeric: true });
 
@@ -125,6 +122,8 @@ class App {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private sendTransport: any = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private sendTransportPromise: Promise<any> | null = null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private recvTransport: any = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private micProducer: any = null;
@@ -166,6 +165,9 @@ class App {
   private readonly tiles = new Map<string, HTMLElement>();
   private moreTile: HTMLButtonElement | null = null;
   private readonly layerByConsumer = new Map<string, number>();
+  private readonly visibleVideoWidths = new Map<string, number>();
+  private readonly tileTrackCleanup = new WeakMap<HTMLElement, () => void>();
+  private resizeFrame: number | null = null;
 
   // Roster + chat.
   private rosterQuery = '';
@@ -347,9 +349,18 @@ class App {
       this.renderStage();
     });
     new ResizeObserver(() => {
-      if (this.galleryIndex !== null) this.renderStage();
-      else this.layoutStage();
+      if (this.resizeFrame !== null) return;
+      this.resizeFrame = requestAnimationFrame(() => {
+        this.resizeFrame = null;
+        if (this.galleryIndex !== null) this.renderStage();
+        else this.layoutStage();
+      });
     }).observe(grid);
+    document.addEventListener('visibilitychange', () => {
+      if (this.rest.paused || !this.socket?.connected) return;
+      if (document.hidden) this.syncVideoConsumers();
+      else this.layoutStage();
+    });
 
     $('#protect-room').addEventListener('click', () => void this.toggleProtection());
     $('#pause-entry').addEventListener('click', () => void this.toggleEntry());
@@ -1124,10 +1135,13 @@ class App {
     this.stopLocalMedia();
     this.sendTransport?.close(); this.recvTransport?.close();
     this.sendTransport=this.recvTransport=null;
+    this.sendTransportPromise=null;
     this.consumers.clear(); this.pendingConsumers.clear();
     for (const track of this.remoteAudioStream.getTracks()) this.remoteAudioStream.removeTrack(track);
     $<HTMLAudioElement>('#remote-audio').srcObject=null;
     this.remoteVideos.clear();this.remoteAudioTracks.clear();this.layerByConsumer.clear();
+    this.visibleVideoWidths.clear();
+    if (this.resizeFrame !== null) { cancelAnimationFrame(this.resizeFrame); this.resizeFrame = null; }
     this.speakerIds=[]; this.dominantId=null;
     this.galleryIndex = null;
     this.galleryRequest = null;
@@ -1390,13 +1404,8 @@ class App {
           appData: data.appData ?? {},
           track: consumer.track,
           paused: !!data.producerPaused,
+          clientPaused: !!data.paused,
         });
-        try {
-          consumer.requestKeyFrame();
-        } catch {
-          /* noop */
-        }
-        this.socket.emit('requestConsumerKeyframe', { consumerId: data.consumerId });
         this.render();
       }
     } catch (err) {
@@ -1414,6 +1423,7 @@ class App {
       this.remoteAudioTracks.delete(consumerId);
     }
     this.layerByConsumer.delete(consumerId);
+    this.visibleVideoWidths.delete(consumerId);
     if (this.remoteVideos.delete(consumerId)) this.render();
   }
 
@@ -1433,7 +1443,14 @@ class App {
 
   private async ensureSendTransport(): Promise<void> {
     if (this.sendTransport) return;
-    this.sendTransport = await this.createTransport('send');
+    if (!this.sendTransportPromise) {
+      const pending = this.createTransport('send');
+      this.sendTransportPromise = pending;
+      void pending.finally(() => {
+        if (this.sendTransportPromise === pending) this.sendTransportPromise = null;
+      });
+    }
+    await this.sendTransportPromise;
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1483,6 +1500,10 @@ class App {
         transport.on('connectionstatechange',state=>{
           if (state==='failed' && epoch===this.epoch) this.reconnect(true);
         });
+        // Assign synchronously before resolve so queued newConsumer events in the
+        // same packet batch immediately observe this.recvTransport.
+        if (direction === 'send') this.sendTransport = transport;
+        else this.recvTransport = transport;
         resolve(transport);
       });
     });
@@ -1502,12 +1523,13 @@ class App {
     if (epoch !== this.speakEpoch || !this.sendTransport || !this.selfCanSpeak) return track.stop();
     const mic = track.kind === 'audio';
     const source = mic ? 'mic' : 'webcam';
+    if (!mic) setTrackContentHint(track, 'motion');
     this.pendingTrack = track;
     try {
       const producer = await this.sendTransport.produce({
         track,
         ...(mic ? { codecOptions: { opusStereo: true, opusDtx: true } } : {
-          encodings: this.protectedMedia ? [{ maxBitrate: 900_000 }] : CAM_ENCODINGS,
+          encodings: cameraEncodings(!!this.protectedMedia),
           codecOptions: { videoGoogleStartBitrate: 1000 },
         }),
         ...this.protectedOptions(source),
@@ -1524,6 +1546,15 @@ class App {
       } else {
         this.webcamProducer = producer;
         this.camOff = false;
+        track.addEventListener('ended', () => {
+          if (this.webcamProducer !== producer) return;
+          this.webcamProducer = null;
+          try { producer.close(); } catch { /* noop */ }
+          if (this.socket?.connected) this.socket.emit('closeProducer', { producerId: producer.id });
+          this.localStream?.removeTrack(track);
+          this.camOff = true;
+          this.render();
+        }, { once: true });
       }
       this.setLocalTrack(mic ? 'audio' : 'video', track);
       dismissToast('media');
@@ -1623,7 +1654,7 @@ class App {
     try {
       if (!this.webcamProducer) {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: cameraConstraints(),
         });
         await this.publishDevice(stream.getVideoTracks()[0], epoch);
       } else {
@@ -1631,7 +1662,10 @@ class App {
         this.webcamProducer = null;
         producer.close();
         this.socket.emit('closeProducer', { producerId: producer.id });
-        this.localStream?.getVideoTracks().forEach((x) => x.stop());
+        this.localStream?.getVideoTracks().forEach((x) => {
+          x.stop();
+          this.localStream?.removeTrack(x);
+        });
         this.camOff = true;
       }
     } catch {
@@ -1661,13 +1695,16 @@ class App {
 
     const started = this.screen.start(
       async () => (await navigator.mediaDevices.getDisplayMedia({ video: true })).getVideoTracks()[0],
-      (track, shareId) => this.sendTransport.produce({
-        track,
-        encodings: [{ maxBitrate: 3_000_000 }],
-        codecOptions: { videoGoogleStartBitrate: 1000 },
-        ...this.protectedOptions('screen'),
-        appData: { mediaType: 'screen', shareId },
-      }),
+      (track, shareId) => {
+        setTrackContentHint(track, 'detail');
+        return this.sendTransport.produce({
+          track,
+          encodings: [{ maxBitrate: 3_000_000 }],
+          codecOptions: { videoGoogleStartBitrate: 1000 },
+          ...this.protectedOptions('screen'),
+          appData: { mediaType: 'screen', shareId },
+        });
+      },
       (shareId, producerId) => {
         if (socket !== this.socket || !socket.connected) return;
         if (shareId) socket.emit('stop-share', { shareId });
@@ -1765,7 +1802,7 @@ class App {
         }
       };
 
-      // Composite: draw every video tile into a grid.
+      // Composite: draw every live video tile into a grid, reusing visible stage decoders when available.
       const draw = (): void => {
         if (!ctx || !this.recCanvas) return;
         ctx.fillStyle = '#0f1117';
@@ -1774,16 +1811,27 @@ class App {
         const tracks: MediaStreamTrack[] = [];
         const lt = this.localStream?.getVideoTracks()[0];
         if (lt && lt.readyState==='live') tracks.push(lt);
-        if (this.screen.producer?.track) tracks.push(this.screen.producer.track);
-        for (const v of this.remoteVideos.values()) tracks.push(v.track);
-        for (const [key, video] of this.recVideos) if (!tracks.some(track=>track.id===key)) {
+        if (this.screen.producer?.track && this.screen.producer.track.readyState === 'live') {
+          tracks.push(this.screen.producer.track);
+        }
+        for (const v of this.remoteVideos.values()) {
+          if (!v.paused && v.track.readyState === 'live') tracks.push(v.track);
+        }
+        const stageVideos = new Map<string, HTMLVideoElement>();
+        for (const tile of this.tiles.values()) {
+          const trackId = tile.dataset.track;
+          if (!trackId || tile.hidden) continue;
+          const v = tile.querySelector('video');
+          if (v && !v.paused && v.videoWidth > 0) stageVideos.set(trackId, v);
+        }
+        for (const [key, video] of this.recVideos) if (stageVideos.has(key) || !tracks.some(track=>track.id===key)) {
           video.srcObject=null; this.recVideos.delete(key);
         }
         const cols = Math.ceil(Math.sqrt(Math.max(tracks.length, 1)));
         const cellW = canvas.width / cols;
         const cellH = canvas.height / cols;
         tracks.forEach((track, i) => {
-          const el = this.videoElFor(track);
+          const el = stageVideos.get(track.id) ?? this.videoElFor(track);
           if (el && el.videoWidth > 0) {
             const x = (i % cols) * cellW;
             const y = Math.floor(i / cols) * cellH;
@@ -1802,6 +1850,7 @@ class App {
       this.recRun={section:crypto.randomUUID(),roomId:this.hostRoomId,active:true,pending:0,failed:false,part:0,stream,
         name:new Date().toISOString().slice(0,19).replace(/[:T]/g,'-'),
         room:this.roomName||'Recording'};
+      this.syncVideoConsumers();
       this.beginPart();
       this.setRecStatus('recording');
     } catch {
@@ -1890,6 +1939,7 @@ class App {
     this.recRun?.stream.getTracks().forEach(track=>track.stop());
     if(this.recAudioCtx) void this.recAudioCtx.close().catch(()=>{});
     this.recAudioCtx=null;
+    if (!this.rest.paused && this.socket?.connected) this.syncVideoConsumers();
   }
 
   private async stopRecording():Promise<void> {
@@ -2021,12 +2071,22 @@ class App {
     // Show what is actually being sent: no producer means the device is off.
     const micOff = this.micMuted || !this.micProducer;
     const camOff = this.camOff || !this.webcamProducer;
-    $('#mic-btn').querySelector('.mic-symbol')!.innerHTML = icon(micOff ? 'mic-off' : 'mic');
-    $<HTMLButtonElement>('#cam-btn').innerHTML = icon(camOff ? 'video-off' : 'video');
-    $<HTMLButtonElement>('#mic-btn').classList.toggle('off', micOff);
-    $<HTMLButtonElement>('#cam-btn').classList.toggle('off', camOff);
-    $<HTMLButtonElement>('#mic-btn').setAttribute('aria-pressed', String(!micOff));
-    $<HTMLButtonElement>('#cam-btn').setAttribute('aria-pressed', String(!camOff));
+    const micBtn = $<HTMLButtonElement>('#mic-btn');
+    const camBtn = $<HTMLButtonElement>('#cam-btn');
+    const micIcon = micOff ? 'mic-off' : 'mic';
+    const camIcon = camOff ? 'video-off' : 'video';
+    if (micBtn.dataset.icon !== micIcon) {
+      micBtn.dataset.icon = micIcon;
+      micBtn.querySelector('.mic-symbol')!.innerHTML = icon(micIcon);
+    }
+    if (camBtn.dataset.icon !== camIcon) {
+      camBtn.dataset.icon = camIcon;
+      camBtn.innerHTML = icon(camIcon);
+    }
+    micBtn.classList.toggle('off', micOff);
+    camBtn.classList.toggle('off', camOff);
+    micBtn.setAttribute('aria-pressed', String(!micOff));
+    camBtn.setAttribute('aria-pressed', String(!camOff));
     const share = $<HTMLButtonElement>('#share-btn');
     const shareLabel = this.screen.busy ? 'share.stop' : !guestSpeaker || self?.shareApproved ? 'share.title'
       : self?.shareId ? 'share.cancel' : 'share.request';
@@ -2047,7 +2107,11 @@ class App {
     // Every state has an icon, so the button still reads when the label is hidden on phones.
     const recIcons = { idle: 'circle', recording: 'square', saving: 'refresh-cw', saved: 'check', failed: 'alert-triangle' };
     const recKey = this.recStatus === 'recording' ? 'stop' : this.recStatus === 'idle' ? 'start' : this.recStatus;
-    recBtn.innerHTML = `${icon(recIcons[this.recStatus], 16)}<span class="btn-label">${t(`record.${recKey}`)}</span>`;
+    const recSig = `${this.recStatus}|${lang()}`;
+    if (recBtn.dataset.sig !== recSig) {
+      recBtn.dataset.sig = recSig;
+      recBtn.innerHTML = `${icon(recIcons[this.recStatus], 16)}<span class="btn-label">${t(`record.${recKey}`)}</span>`;
+    }
     recBtn.title = t(`record.${recKey}`);
     recBtn.disabled = this.recStatus === 'saving' || (this.recStatus !== 'recording' && !this.recordGuard.canStart());
     recBtn.setAttribute('aria-label',recBtn.title);
@@ -2105,7 +2169,7 @@ class App {
           name,
           label: t('tile.screen', { name }),
           track: v.track,
-          consumerId: null,
+          consumerId: v.consumerId,
           micOff: false,
           speaking: false,
         });
@@ -2251,6 +2315,8 @@ class App {
 
     const trackId = m.track?.id ?? '';
     if (el.dataset.track !== trackId) {
+      this.tileTrackCleanup.get(el)?.();
+      this.tileTrackCleanup.delete(el);
       el.dataset.track = trackId;
       let video = el.querySelector('video');
       if (m.track) {
@@ -2265,6 +2331,14 @@ class App {
           el.prepend(video);
         }
         video.srcObject = new MediaStream([m.track]);
+        if (m.kind !== 'self') {
+          const track = m.track;
+          const onUnmute = () => {
+            if (!el.hidden && video && video.paused) void video.play().catch(() => {});
+          };
+          track.addEventListener('unmute', onUnmute);
+          this.tileTrackCleanup.set(el, () => track.removeEventListener('unmute', onUnmute));
+        }
         void video.play().catch(() => {});
         el.querySelector('.tile-avatar')?.remove();
       } else if (video) {
@@ -2281,6 +2355,8 @@ class App {
   }
 
   private dropTile(el: HTMLElement): void {
+    this.tileTrackCleanup.get(el)?.();
+    this.tileTrackCleanup.delete(el);
     this.motion.drop(el);
     const video = el.querySelector('video');
     if (video) video.srcObject = null;
@@ -2294,7 +2370,10 @@ class App {
     const H = grid.clientHeight;
     const models = this.models;
     const toggle = $<HTMLButtonElement>('#toggle-layout');
-    if (!W || !H) return;
+    if (!W || !H) {
+      if (document.hidden || this.recRun?.active) this.syncVideoConsumers();
+      return;
+    }
     const gap = W < 600 ? 8 : 12;
 
     const keys = new Set(models.map((m) => m.key));
@@ -2358,11 +2437,17 @@ class App {
     }
 
     const place = (el: HTMLElement, r: Rect): void => {
-      el.style.transform = `translate(${Math.round(r.x)}px, ${Math.round(r.y)}px)`;
-      el.style.width = `${Math.round(r.w)}px`;
-      el.style.height = `${Math.round(r.h)}px`;
+      const x = Math.round(r.x), y = Math.round(r.y), w = Math.round(r.w), h = Math.round(r.h);
+      const pos = `${x},${y},${w},${h}`;
+      if (el.dataset.pos !== pos) {
+        el.dataset.pos = pos;
+        el.style.transform = `translate(${x}px, ${y}px)`;
+        el.style.width = `${w}px`;
+        el.style.height = `${h}px`;
+      }
     };
 
+    this.visibleVideoWidths.clear();
     for (const m of models) {
       const el = this.tiles.get(m.key)!;
       const r = placed.get(m.key);
@@ -2377,22 +2462,20 @@ class App {
       pin.setAttribute('aria-pressed', String(pinned));
       pin.setAttribute('aria-label', pinLabel);
       pin.title = pinLabel;
+      const video = el.querySelector('video');
       if (r) {
         place(el, r);
         if (el.classList.contains('is-new')) {
           void el.offsetWidth; // commit the first position without animating from 0,0
           el.classList.remove('is-new');
         }
-      }
-      // Ask the SFU for the simulcast layer this tile can actually show.
-      if (m.consumerId) {
-        const layer = r ? layerFor(r.w) : 0;
-        if (this.layerByConsumer.get(m.consumerId) !== layer) {
-          this.layerByConsumer.set(m.consumerId, layer);
-          this.socket.emit('setPreferredLayers', { consumerId: m.consumerId, spatialLayer: layer, temporalLayer: 2 });
-        }
+        if (video && video.paused) void video.play().catch(() => {});
+        if (m.consumerId) this.visibleVideoWidths.set(m.consumerId, r.w);
+      } else if (video && !video.paused) {
+        video.pause();
       }
     }
+    this.syncVideoConsumers();
 
     if (moreRect && hidden) {
       if (!this.moreTile) {
@@ -2402,12 +2485,59 @@ class App {
       }
       const more = this.moreTile;
       if (!more.isConnected) grid.appendChild(more);
-      more.innerHTML = `<span class="more-num">+${hidden}</span><span class="more-label">${t('tile.more')}</span>`;
+      const sig = `${hidden}|${lang()}`;
+      if (more.dataset.sig !== sig) {
+        more.dataset.sig = sig;
+        more.innerHTML = `<span class="more-num">+${hidden}</span><span class="more-label">${t('tile.more')}</span>`;
+      }
       more.title = t('tile.more.title');
       more.classList.toggle('small', moreRect.w < 200);
       place(more, moreRect);
     } else {
       this.moreTile?.remove();
+    }
+  }
+
+  /** Pause invisible video consumers and resume visible/recorded ones at the right simulcast layer. */
+  private syncVideoConsumers(): void {
+    if (!this.socket?.connected || this.rest.paused) return;
+    const recording = !!this.recRun?.active;
+    let recordingCellWidth: number | undefined;
+    if (recording) {
+      let count = this.localStream?.getVideoTracks().some((t) => t.readyState === 'live') ? 1 : 0;
+      if (this.screen.producer?.track?.readyState === 'live') count++;
+      for (const v of this.remoteVideos.values()) {
+        if (!v.paused && v.track.readyState === 'live') count++;
+      }
+      recordingCellWidth = 1280 / Math.ceil(Math.sqrt(Math.max(count, 1)));
+    }
+    const snapshots = [...this.remoteVideos.values()].map((v) => ({
+      consumerId: v.consumerId,
+      isScreen: v.appData.mediaType === 'screen',
+      producerPaused: v.paused,
+      clientPaused: v.clientPaused,
+      spatialLayer: this.layerByConsumer.get(v.consumerId),
+    }));
+    const plan = planVideoConsumerUpdates(snapshots, this.visibleVideoWidths, {
+      pageHidden: document.hidden,
+      recording,
+      recordingCellWidth,
+      selectLayer: selectSpatialLayer,
+    });
+    for (const consumerId of plan.pause) {
+      const v = this.remoteVideos.get(consumerId);
+      if (v) v.clientPaused = true;
+      this.socket.emit('pauseConsumer', { consumerId });
+    }
+    for (const item of plan.resume) {
+      const v = this.remoteVideos.get(item.consumerId);
+      if (v) v.clientPaused = false;
+      if (item.spatialLayer !== undefined) this.layerByConsumer.set(item.consumerId, item.spatialLayer);
+      this.socket.emit('resumeConsumer', item);
+    }
+    for (const item of plan.layers) {
+      this.layerByConsumer.set(item.consumerId, item.spatialLayer);
+      this.socket.emit('setPreferredLayers', item);
     }
   }
 
