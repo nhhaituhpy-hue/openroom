@@ -86,6 +86,10 @@ Existing `SMTP_HOST` settings take precedence over `RESEND_API_KEY`, then the le
 
 ## Operations and upgrades
 
+On the join page, the number beside EN/VI is the client package version. The eight characters after it identify the bundled HTML, scripts and styles, not a Git commit or server version. Reload after an upgrade to check which build the browser received. Select the version to open the OpenRoom repository on GitHub in a new tab.
+
+Trên trang vào phòng, số cạnh EN/VI là phiên bản gói client. Tám ký tự phía sau nhận diện bản dựng HTML, JavaScript và CSS, không phải mã commit Git hay phiên bản máy chủ. Sau khi nâng cấp, tải lại trang để kiểm tra bản mà trình duyệt nhận được. Bấm vào số phiên bản để mở kho mã nguồn OpenRoom trên GitHub trong thẻ mới.
+
 Use one writer. Compose mounts `./data` at `/app/data`; custom paths need their own persistent mounts. Follow the [upgrade and rollback checklist](auth.md#upgrading-an-existing-installation). For coturn, make the public `coturn/start.sh` readable by the relay (`chmod 0644 coturn/start.sh` if needed), never the data or `.env`.
 
 For diagnostics, run `docker compose logs --tail=50 server` locally. The server-only `/debug` endpoint is sensitive and is not proxied by the bundled nginx. Do not post raw output. See [support](../SUPPORT.md), [security](../SECURITY.md) and [capacity planning](capacity-planning.md).
