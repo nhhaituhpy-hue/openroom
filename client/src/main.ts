@@ -31,6 +31,8 @@ import { guardCopy } from './record-guard-strings';
 import {Intermission,type Clock} from './intermission';
 import { DeviceCheck } from './device-check';
 import './device-check.css';
+import { ConnectionQuality, type QualitySample } from './connection-quality';
+import './connection-quality.css';
 
 // ---- helpers -------------------------------------------------------------
 
@@ -164,6 +166,7 @@ class App {
   private galleryRequest: string[] | null = null;
   // 'listen' asks the SFU to stop camera video for this viewer only.
   private receiveMode: 'all' | 'listen' = 'all';
+  private quality?: ConnectionQuality;
   private readonly motion = new StageMotion();
   private models: TileModel[] = [];
   private readonly tiles = new Map<string, HTMLElement>();
@@ -260,6 +263,11 @@ class App {
     $<HTMLButtonElement>('#tab-guest').addEventListener('click', () => this.showTab('guest'));
     $<HTMLButtonElement>('#tab-host').addEventListener('click', () => this.showTab('host'));
     this.deviceCheck = new DeviceCheck(document, { t });
+    this.quality = new ConnectionQuality({
+      getTransport: () => this.recvTransport,
+      getSendTransport: () => this.sendTransport,
+      onSample: (sample) => this.renderQuality(sample),
+    });
 
     $('#waiting-cancel').addEventListener('click', () => this.cancelWait?.());
     $<HTMLButtonElement>('#guest-join').addEventListener('click', () => void this.guestJoin());
@@ -337,6 +345,9 @@ class App {
     $<HTMLButtonElement>('#receive-btn').addEventListener('click', () => {
       void this.setReceiveMode(this.receiveMode === 'all' ? 'listen' : 'all');
     });
+    $<HTMLButtonElement>('#conn-btn').addEventListener('click', () => this.openConnectionInfo());
+    $('#conn-x').addEventListener('click', () => $<HTMLDialogElement>('#conn-dialog').close());
+    $('#conn-done').addEventListener('click', () => $<HTMLDialogElement>('#conn-dialog').close());
     for (const delta of [-1, 1]) {
       $(delta < 0 ? '#gallery-prev' : '#gallery-next').addEventListener('click', () => {
         if (this.galleryIndex === null) return;
@@ -1191,6 +1202,7 @@ class App {
   private showMeeting(): void {
     this.showJoinError('');
     this.deviceCheck?.close();
+    this.quality?.start();
     $<HTMLDivElement>('#join-screen').classList.add('hidden');
     $<HTMLDivElement>('#meeting-screen').classList.remove('hidden');
   }
@@ -1989,6 +2001,7 @@ class App {
     this.protectedMedia?.close();
     this.protectedMedia = undefined;
     $<HTMLDialogElement>('#compare-dialog').close();
+    $<HTMLDialogElement>('#conn-dialog').close();
     $('#compare-code').textContent = '';
     this.rosterQuery='';this.rosterExpanded=false;
     $<HTMLInputElement>('#people-search').value='';
@@ -1999,6 +2012,7 @@ class App {
     this.speakerIds = [];
     this.dominantId = null;
     this.receiveMode = 'all';
+    this.quality?.stop();
     this.pinnedKey = this.autoMainKey = null;
     this.layerByConsumer.clear();
     for (const el of this.tiles.values()) this.dropTile(el);
@@ -2054,6 +2068,7 @@ class App {
     this.renderPeople();
     this.renderBadges();
     this.renderControls();
+    this.renderQuality(this.quality?.sample ?? { rttMs: null });
   }
 
   private renderControls(): void {
@@ -2152,6 +2167,20 @@ class App {
     recBtn.title = t(`record.${recKey}`);
     recBtn.disabled = this.recStatus === 'saving' || (this.recStatus !== 'recording' && !this.recordGuard.canStart());
     recBtn.setAttribute('aria-label',recBtn.title);
+  }
+
+  private openConnectionInfo(): void {
+    const dialog = $<HTMLDialogElement>('#conn-dialog');
+    this.renderQuality(this.quality?.sample ?? { rttMs: null });
+    if (!dialog.open) dialog.showModal();
+    $('#conn-done').focus();
+  }
+
+  /** Personal panel: the number is always the latest sample for this tab. */
+  private renderQuality(sample: QualitySample): void {
+    const rtt = $<HTMLElement>('#conn-rtt');
+    const text = sample.rttMs === null ? t('conn.noData') : t('conn.rttValue', { ms: String(sample.rttMs) });
+    if (rtt.textContent !== text) rtt.textContent = text;
   }
 
   private renderBadges(): void {

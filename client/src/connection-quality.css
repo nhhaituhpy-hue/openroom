@@ -1,0 +1,62 @@
+/* Personal connection panel: local RTT, audio loss and the weak-link hint. */
+
+.conn-info {
+  width: min(420px, calc(100vw - 32px));
+}
+
+.conn-list {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+}
+
+.conn-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+
+.conn-row dt {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+
+.conn-row dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.conn-row dd[data-state='weak'] {
+  color: var(--danger);
+}
+
+.conn-info .note {
+  margin: 14px 0 0;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.net-warning {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-color: var(--danger);
+  color: var(--ink);
+}
+
+.net-warning[hidden] {
+  display: none;
+}
+
+.net-warning .ico {
+  display: inline-flex;
+  color: var(--danger);
+}
