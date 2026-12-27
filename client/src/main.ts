@@ -2191,7 +2191,8 @@ class App {
     // The hint only appears after sustained loss; it never switches mode itself.
     const weak = sample.state === 'weak';
     const warn = $<HTMLElement>('#net-warning');
-    warn.hidden = !weak;
+    // The element is hidden by class, not by the hidden attribute.
+    warn.classList.toggle('hidden', !weak);
     if (weak) {
       const text = $<HTMLElement>('#net-warning-text');
       const message = t('net.weak');
