@@ -107,9 +107,72 @@ export class AudioLossMeter {
   }
 }
 
+export type NetworkState = 'normal' | 'weak';
+
+/** Sustained audio loss that turns the weak-link hint on. */
+export const WEAK_LOSS_PERCENT = 5;
+/** Loss that counts as recovery once it lasts for several samples. */
+export const CLEAR_LOSS_PERCENT = 2;
+export const WEAK_SAMPLES = 3;
+export const CLEAR_SAMPLES = 3;
+
+/**
+ * Turns loss samples into one hint. It needs several bad samples in a row
+ * before warning, several good ones before clearing, and a missing sample
+ * counts as neither. It never changes any setting by itself.
+ */
+export class NetworkMonitor {
+  private state: NetworkState = 'normal';
+  private bad = 0;
+  private good = 0;
+
+  get current(): NetworkState {
+    return this.state;
+  }
+
+  reset(): void {
+    this.state = 'normal';
+    this.bad = 0;
+    this.good = 0;
+  }
+
+  push(lossPercent: number | null): NetworkState {
+    if (lossPercent === null) {
+      this.bad = 0;
+      this.good = 0;
+      return this.state;
+    }
+    if (this.state === 'normal') {
+      this.good = 0;
+      if (lossPercent >= WEAK_LOSS_PERCENT) {
+        this.bad++;
+        if (this.bad >= WEAK_SAMPLES) {
+          this.state = 'weak';
+          this.bad = 0;
+        }
+      } else {
+        this.bad = 0;
+      }
+    } else {
+      this.bad = 0;
+      if (lossPercent <= CLEAR_LOSS_PERCENT) {
+        this.good++;
+        if (this.good >= CLEAR_SAMPLES) {
+          this.state = 'normal';
+          this.good = 0;
+        }
+      } else {
+        this.good = 0;
+      }
+    }
+    return this.state;
+  }
+}
+
 export interface QualitySample {
   rttMs: number | null;
   lossPercent: number | null;
+  state: NetworkState;
 }
 
 export const QUALITY_SAMPLE_MS = 2000;
@@ -146,11 +209,12 @@ export class ConnectionQuality {
   private readonly setTimer: (cb: () => void, ms: number) => ReturnType<typeof setInterval>;
   private readonly clearTimer: (id: ReturnType<typeof setInterval>) => void;
   private readonly loss = new AudioLossMeter();
+  private readonly monitor = new NetworkMonitor();
   private timer: ReturnType<typeof setInterval> | null = null;
   private transport: unknown = null;
   private sendTransport: unknown = null;
   private busy = false;
-  private last: QualitySample = { rttMs: null, lossPercent: null };
+  private last: QualitySample = { rttMs: null, lossPercent: null, state: 'normal' };
 
   constructor(deps: ConnectionQualityDeps) {
     this.getTransport = deps.getTransport;
@@ -181,7 +245,8 @@ export class ConnectionQuality {
     this.transport = null;
     this.sendTransport = null;
     this.loss.reset(null);
-    this.last = { rttMs: null, lossPercent: null };
+    this.monitor.reset();
+    this.last = { rttMs: null, lossPercent: null, state: 'normal' };
     this.onSample(this.last);
   }
 
@@ -204,7 +269,8 @@ export class ConnectionQuality {
       this.transport = recv;
       this.sendTransport = send;
       this.loss.reset(recv);
-      this.last = { rttMs: null, lossPercent: null };
+      this.monitor.reset();
+      this.last = { rttMs: null, lossPercent: null, state: 'normal' };
       this.onSample(this.last);
     }
     this.busy = true;
@@ -217,6 +283,7 @@ export class ConnectionQuality {
       this.last = {
         rttMs: readRttMs(recvStats) ?? readRttMs(sendStats),
         lossPercent,
+        state: this.monitor.push(lossPercent),
       };
       this.onSample(this.last);
     } catch {

@@ -348,6 +348,7 @@ class App {
     $<HTMLButtonElement>('#conn-btn').addEventListener('click', () => this.openConnectionInfo());
     $('#conn-x').addEventListener('click', () => $<HTMLDialogElement>('#conn-dialog').close());
     $('#conn-done').addEventListener('click', () => $<HTMLDialogElement>('#conn-dialog').close());
+    $('#net-listen').addEventListener('click', () => void this.setReceiveMode('listen'));
     for (const delta of [-1, 1]) {
       $(delta < 0 ? '#gallery-prev' : '#gallery-next').addEventListener('click', () => {
         if (this.galleryIndex === null) return;
@@ -2068,7 +2069,7 @@ class App {
     this.renderPeople();
     this.renderBadges();
     this.renderControls();
-    this.renderQuality(this.quality?.sample ?? { rttMs: null, lossPercent: null });
+    this.renderQuality(this.quality?.sample ?? { rttMs: null, lossPercent: null, state: 'normal' });
   }
 
   private renderControls(): void {
@@ -2171,7 +2172,7 @@ class App {
 
   private openConnectionInfo(): void {
     const dialog = $<HTMLDialogElement>('#conn-dialog');
-    this.renderQuality(this.quality?.sample ?? { rttMs: null, lossPercent: null });
+    this.renderQuality(this.quality?.sample ?? { rttMs: null, lossPercent: null, state: 'normal' });
     if (!dialog.open) dialog.showModal();
     $('#conn-done').focus();
   }
@@ -2186,6 +2187,17 @@ class App {
       ? t('conn.noData')
       : t('conn.lossValue', { pct: String(sample.lossPercent) });
     if (loss.textContent !== lossText) loss.textContent = lossText;
+    loss.dataset.state = sample.state;
+    // The hint only appears after sustained loss; it never switches mode itself.
+    const weak = sample.state === 'weak';
+    const warn = $<HTMLElement>('#net-warning');
+    warn.hidden = !weak;
+    if (weak) {
+      const text = $<HTMLElement>('#net-warning-text');
+      const message = t('net.weak');
+      if (text.textContent !== message) text.textContent = message;
+      $<HTMLButtonElement>('#net-listen').hidden = this.receiveMode === 'listen';
+    }
   }
 
   private renderBadges(): void {
