@@ -40,6 +40,12 @@ interface MicSession {
   onEnded: () => void;
 }
 
+interface CamSession {
+  stream: MediaStream;
+  track: MediaStreamTrack;
+  onEnded: () => void;
+}
+
 /** Map a getUserMedia rejection to the guidance the dialog can offer. */
 export function classifyMediaError(err: unknown): MediaErrorKind {
   const name = (err as { name?: string } | null)?.name ?? '';
@@ -75,11 +81,16 @@ export class DeviceCheck {
   private readonly micStatus: HTMLElement | null;
   private readonly micMeter: HTMLElement | null;
   private readonly micBar: HTMLElement | null;
+  private readonly cameraButton: HTMLButtonElement | null;
+  private readonly cameraStatus: HTMLElement | null;
+  private readonly cameraPreview: HTMLVideoElement | null;
   private readonly doc: Document;
   private readonly deps: DeviceCheckDeps;
-  private generation = 0;
+  private micToken = 0;
+  private camToken = 0;
   private tone?: Tone;
   private mic?: MicSession;
+  private cam?: CamSession;
 
   constructor(doc: Document, deps: DeviceCheckDeps) {
     this.doc = doc;
@@ -97,6 +108,9 @@ export class DeviceCheck {
     this.micStatus = q('dc-mic-status');
     this.micMeter = q('dc-mic-meter');
     this.micBar = q('dc-mic-bar');
+    this.cameraButton = q<HTMLButtonElement>('dc-camera');
+    this.cameraStatus = q('dc-camera-status');
+    this.cameraPreview = q<HTMLVideoElement>('dc-camera-preview');
 
     this.openButton?.addEventListener('click', () => this.open());
     for (const button of this.closeButtons) button.addEventListener('click', () => this.close());
@@ -108,6 +122,10 @@ export class DeviceCheck {
     this.micButton?.addEventListener('click', () => {
       if (this.mic || this.micStatus?.dataset.i18n === 'deviceCheck.mic.starting') this.stopMic();
       else this.startMic();
+    });
+    this.cameraButton?.addEventListener('click', () => {
+      if (this.cam || this.cameraStatus?.dataset.i18n === 'deviceCheck.camera.starting') this.stopCam();
+      else this.startCam();
     });
   }
 
@@ -131,11 +149,11 @@ export class DeviceCheck {
 
   /** Stop every running check and clear its feedback. Safe to call repeatedly. */
   stopAll(): void {
-    this.generation++;
     this.stopTone();
     this.hideAsk();
     this.clearStatus(this.speakerStatus);
     this.stopMic();
+    this.stopCam();
   }
 
   // ---- speaker -----------------------------------------------------------
@@ -144,6 +162,12 @@ export class DeviceCheck {
     return this.deps.createAudioContext === undefined
       ? (() => new AudioContext())
       : this.deps.createAudioContext;
+  }
+
+  private mediaDevices(): Pick<MediaDevices, 'getUserMedia'> | null | undefined {
+    return this.deps.media === undefined
+      ? (typeof navigator === 'undefined' ? undefined : navigator.mediaDevices)
+      : this.deps.media;
   }
 
   private playTone(): void {
@@ -249,33 +273,31 @@ export class DeviceCheck {
   // ---- microphone --------------------------------------------------------
 
   private startMic(): void {
-    const media = this.deps.media === undefined
-      ? (typeof navigator === 'undefined' ? undefined : navigator.mediaDevices)
-      : this.deps.media;
+    const media = this.mediaDevices();
     const make = this.audioFactory();
     if (!media?.getUserMedia || !make) {
       this.setStatus(this.micStatus, 'deviceCheck.mic.unsupported', 'error');
       return;
     }
-    const gen = this.generation;
-    this.setMicButton('deviceCheck.stop', true);
+    const token = ++this.micToken;
+    this.setButton(this.micButton, 'deviceCheck.stop', true);
     this.setStatus(this.micStatus, 'deviceCheck.mic.starting', 'busy');
     let request: Promise<MediaStream>;
     try {
       request = media.getUserMedia({ audio: true });
     } catch (err) {
-      this.micFailed(gen, this.micErrorKey(err));
+      this.micFailed(token, this.deviceErrorKey('mic', err));
       return;
     }
     request.then((stream) => {
-      if (gen !== this.generation) {
+      if (token !== this.micToken) {
         this.stopStream(stream);
         return;
       }
       const track = stream.getAudioTracks()[0];
       if (!track) {
         this.stopStream(stream);
-        this.micFailed(gen, 'deviceCheck.mic.missing');
+        this.micFailed(token, 'deviceCheck.mic.missing');
         return;
       }
       let ctx: AudioContext;
@@ -291,7 +313,7 @@ export class DeviceCheck {
         void ctx.resume().catch(() => {});
       } catch {
         this.stopStream(stream);
-        this.micFailed(gen, 'deviceCheck.mic.failed');
+        this.micFailed(token, 'deviceCheck.mic.failed');
         return;
       }
       const session: MicSession = {
@@ -304,19 +326,19 @@ export class DeviceCheck {
       this.setStatus(this.micStatus, 'deviceCheck.mic.listening', '');
       if (this.micMeter) this.micMeter.hidden = false;
       this.setMeter(0);
-      this.pumpMic(session, gen);
+      this.pumpMic(session, token);
     }, (err) => {
-      this.micFailed(gen, this.micErrorKey(err));
+      this.micFailed(token, this.deviceErrorKey('mic', err));
     });
   }
 
-  private pumpMic(session: MicSession, gen: number): void {
+  private pumpMic(session: MicSession, token: number): void {
     const request = this.deps.requestFrame ?? ((cb: () => void) => requestAnimationFrame(cb));
     session.frame = request(() => {
-      if (this.mic !== session || gen !== this.generation) return;
+      if (this.mic !== session || token !== this.micToken) return;
       session.analyser.getByteTimeDomainData(session.samples);
       this.setMeter(levelPercent(session.samples));
-      this.pumpMic(session, gen);
+      this.pumpMic(session, token);
     });
   }
 
@@ -326,22 +348,17 @@ export class DeviceCheck {
     this.setStatus(this.micStatus, 'deviceCheck.mic.ended', 'warn');
   }
 
-  private micFailed(gen: number, key: string): void {
-    if (gen !== this.generation) return;
+  private micFailed(token: number, key: string): void {
+    if (token !== this.micToken) return;
     this.stopMic();
-    this.setStatus(this.micStatus, key, key === 'deviceCheck.mic.ended' ? 'warn' : 'error');
-  }
-
-  private micErrorKey(err: unknown): string {
-    const kind = classifyMediaError(err);
-    return kind === 'other' ? 'deviceCheck.mic.failed' : `deviceCheck.mic.${kind}`;
+    this.setStatus(this.micStatus, key, 'error');
   }
 
   private stopMic(): void {
-    this.generation++;
+    this.micToken++;
     const session = this.mic;
     this.mic = undefined;
-    this.setMicButton('deviceCheck.mic.test', false);
+    this.setButton(this.micButton, 'deviceCheck.mic.test', false);
     if (this.micMeter) this.micMeter.hidden = true;
     this.setMeter(0);
     this.clearStatus(this.micStatus);
@@ -363,6 +380,107 @@ export class DeviceCheck {
     this.stopStream(session.stream);
   }
 
+  // ---- camera ------------------------------------------------------------
+
+  private startCam(): void {
+    const media = this.mediaDevices();
+    if (!media?.getUserMedia) {
+      this.setStatus(this.cameraStatus, 'deviceCheck.camera.unsupported', 'error');
+      return;
+    }
+    const token = ++this.camToken;
+    this.setButton(this.cameraButton, 'deviceCheck.stop', true);
+    this.setStatus(this.cameraStatus, 'deviceCheck.camera.starting', 'busy');
+    let request: Promise<MediaStream>;
+    try {
+      request = media.getUserMedia({ video: true });
+    } catch (err) {
+      this.camFailed(token, this.deviceErrorKey('camera', err));
+      return;
+    }
+    request.then(async (stream) => {
+      if (token !== this.camToken) {
+        this.stopStream(stream);
+        return;
+      }
+      const track = stream.getVideoTracks()[0];
+      if (!track) {
+        this.stopStream(stream);
+        this.camFailed(token, 'deviceCheck.camera.missing');
+        return;
+      }
+      const video = this.cameraPreview;
+      if (video) {
+        // Muted and inline: the preview is a local loop, never a playback of the room.
+        video.muted = true;
+        video.playsInline = true;
+        video.srcObject = stream;
+        video.hidden = false;
+        try {
+          await video.play();
+        } catch {
+          /* a muted inline preview usually starts; cleanup below still runs */
+        }
+      }
+      if (token !== this.camToken) {
+        // Closed or stopped while the preview was starting.
+        if (video && video.srcObject === stream) video.srcObject = null;
+        if (video) video.hidden = true;
+        this.stopStream(stream);
+        return;
+      }
+      const session: CamSession = { stream, track, onEnded: () => this.camEnded(session) };
+      this.cam = session;
+      track.addEventListener('ended', session.onEnded);
+      this.setStatus(this.cameraStatus, 'deviceCheck.camera.live', '');
+    }, (err) => {
+      this.camFailed(token, this.deviceErrorKey('camera', err));
+    });
+  }
+
+  private camEnded(session: CamSession): void {
+    if (this.cam !== session) return;
+    this.stopCam();
+    this.setStatus(this.cameraStatus, 'deviceCheck.camera.ended', 'warn');
+  }
+
+  private camFailed(token: number, key: string): void {
+    if (token !== this.camToken) return;
+    this.stopCam();
+    this.setStatus(this.cameraStatus, key, 'error');
+  }
+
+  private stopCam(): void {
+    this.camToken++;
+    const session = this.cam;
+    this.cam = undefined;
+    this.setButton(this.cameraButton, 'deviceCheck.camera.test', false);
+    this.clearStatus(this.cameraStatus);
+    const video = this.cameraPreview;
+    if (video) {
+      try {
+        video.srcObject = null;
+      } catch {
+        /* already cleared */
+      }
+      video.hidden = true;
+    }
+    if (!session) return;
+    try {
+      session.track.removeEventListener('ended', session.onEnded);
+    } catch {
+      /* already removed */
+    }
+    this.stopStream(session.stream);
+  }
+
+  // ---- shared helpers ----------------------------------------------------
+
+  private deviceErrorKey(kind: 'mic' | 'camera', err: unknown): string {
+    const reason = classifyMediaError(err);
+    return reason === 'other' ? `deviceCheck.${kind}.failed` : `deviceCheck.${kind}.${reason}`;
+  }
+
   private stopStream(stream: MediaStream): void {
     try {
       for (const track of stream.getTracks()) track.stop();
@@ -371,8 +489,7 @@ export class DeviceCheck {
     }
   }
 
-  private setMicButton(key: string, active: boolean): void {
-    const button = this.micButton;
+  private setButton(button: HTMLButtonElement | null, key: string, active: boolean): void {
     if (!button) return;
     button.dataset.i18n = key;
     button.textContent = this.deps.t(key);
@@ -383,8 +500,6 @@ export class DeviceCheck {
     if (this.micMeter) this.micMeter.setAttribute('aria-valuenow', String(percent));
     if (this.micBar) this.micBar.style.width = `${percent}%`;
   }
-
-  // ---- shared helpers ----------------------------------------------------
 
   private setStatus(el: HTMLElement | null, key: string, state: StatusState): void {
     if (!el) return;

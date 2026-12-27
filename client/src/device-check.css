@@ -5,6 +5,21 @@
   max-height: calc(100dvh - 24px);
 }
 
+/* The header and the Done button stay put; only the list scrolls on short screens. */
+.device-check[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.dc-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+
 .device-check .note {
   margin: 0;
   color: var(--ink-2);
@@ -24,7 +39,7 @@
 
 .dc-list {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   margin: 16px 0 0;
   padding: 0;
   list-style: none;
@@ -120,6 +135,21 @@
 .dc-row button[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--accent-ink);
+}
+
+.dc-preview {
+  grid-column: 1 / -1;
+  width: 100%;
+  /* Keep the dialog's Done button on screen when a preview is running. */
+  max-height: min(190px, 24dvh);
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--espresso);
+  border-radius: var(--r-md);
+}
+
+.dc-preview[hidden] {
+  display: none;
 }
 
 .dc-hint {

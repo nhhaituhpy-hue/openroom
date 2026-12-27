@@ -16,7 +16,7 @@ Use the addresses below **on your own OpenRoom server**, not on the project webs
 ## Join as a guest
 
 1. Open the private guest link, scan the invitation QR, or enter the code at `/`. You need a display name, **not** an account. If you only have a public schedule, ask the host for an invitation. For a protected meeting, also get the [media key](#e2ee) separately.
-2. Choose **Join room**. If the waiting room is on, wait for the host (up to five minutes) or cancel. Your devices stay off. If the link no longer works, ask for the current one. A `localhost` invitation works only on the computer running OpenRoom. Before joining, the optional **Test devices** button plays a short sound to check the speaker and shows a microphone level when you choose **Check microphone**. The microphone opens only on that click; its sound is not played back or sent to the room. Closing the dialog stops every test.
+2. Choose **Join room**. If the waiting room is on, wait for the host (up to five minutes) or cancel. Your devices stay off. If the link no longer works, ask for the current one. A `localhost` invitation works only on the computer running OpenRoom. Before joining, the optional **Test devices** button plays a short sound to check the speaker and shows a microphone level when you choose **Check microphone**. The microphone opens only on that click; its sound is not played back or sent to the room. You can also preview the camera; the picture stays on your computer. Closing the dialog stops every test.
 3. You enter as a listener. If sound is blocked, use the playback prompt. Check the recording notice; if you don’t agree, ask the host to stop or leave. Reconnecting requires a valid invite and fresh admission when enabled.
 
 <a id="rooms"></a>
