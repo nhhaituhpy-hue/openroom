@@ -15,6 +15,9 @@ class StubElement {
     this.hidden = false;
     this.open = false;
     this.style = {};
+    this.srcObject = null;
+    this.muted = false;
+    this.playsInline = false;
     this.attributes = {};
     this.listeners = new Map();
   }
@@ -31,6 +34,7 @@ class StubElement {
   setAttribute(k, v) { this.attributes[k] = String(v); }
   getAttribute(k) { return this.attributes[k] ?? null; }
   focus() { this.focused = true; }
+  play() { return this.playPromise ?? Promise.resolve(); }
   showModal() { this.open = true; }
   close() { if (!this.open) return; this.open = false; this.dispatch('close'); }
 }
@@ -39,6 +43,7 @@ const IDS = [
   'device-check-open', 'device-check-dialog', 'device-check-x', 'device-check-done',
   'dc-speaker', 'dc-speaker-status', 'dc-speaker-ask', 'dc-speaker-yes', 'dc-speaker-no',
   'dc-mic', 'dc-mic-status', 'dc-mic-meter', 'dc-mic-bar',
+  'dc-camera', 'dc-camera-status', 'dc-camera-preview',
 ];
 
 class FakeAudioContext {
@@ -161,8 +166,12 @@ function fixture(overrides = {}) {
     ...overrides,
   };
   const check = new DeviceCheck(document, deps);
+  const video = nodes.get('dc-camera-preview');
+  let resolvePlay = () => {};
+  if (overrides.deferPlay) video.playPromise = new Promise((resolve) => { resolvePlay = resolve; });
   return {
     check, nodes, contexts, log, frames,
+    resolvePlay,
     el: (id) => nodes.get(id),
     click: (id) => nodes.get(id).dispatch('click'),
     flushFrames: () => { for (const cb of frames.splice(0)) cb?.(); },
@@ -444,4 +453,167 @@ test('RP-02 closing while permission is pending stops the late stream and repeat
   click('device-check-done');
   assert.equal(fresh.stopped, true);
   assert.equal(el('dc-mic-meter').hidden, true);
+});
+
+// ---- RP-03: camera --------------------------------------------------------
+
+test('RP-03 camera preview asks only for video, shows a muted local preview and stops on close', async () => {
+  const media = fakeMedia();
+  const { el, click } = fixture({ media });
+  click('device-check-open');
+  click('dc-camera');
+
+  assert.deepEqual(media.calls, [{ video: true }], 'only video is requested');
+  assert.equal(el('dc-camera-status').dataset.i18n, 'deviceCheck.camera.starting');
+  assert.equal(el('dc-camera-status').dataset.state, 'busy');
+  assert.equal(el('dc-camera').dataset.i18n, 'deviceCheck.stop');
+  assert.equal(el('dc-camera').getAttribute('aria-pressed'), 'true');
+  assert.equal(el('dc-camera-preview').hidden, true, 'the preview waits for a stream');
+
+  const track = fakeTrack('video');
+  const stream = fakeStream(track);
+  media.grant(stream);
+  await sleep(0);
+  await sleep(0);
+
+  assert.equal(el('dc-camera-status').dataset.i18n, 'deviceCheck.camera.live');
+  assert.equal(el('dc-camera-status').dataset.state, '');
+  assert.equal(el('dc-camera-preview').hidden, false);
+  assert.equal(el('dc-camera-preview').srcObject, stream);
+  assert.equal(el('dc-camera-preview').muted, true, 'the preview never plays room audio');
+  assert.equal(el('dc-camera-preview').playsInline, true);
+  assert.equal(track.stopped, false);
+
+  click('dc-camera');
+  assert.equal(track.stopped, true);
+  assert.equal(el('dc-camera-preview').hidden, true);
+  assert.equal(el('dc-camera-preview').srcObject, null);
+  assert.equal(el('dc-camera-status').textContent, '');
+  assert.equal(el('dc-camera').dataset.i18n, 'deviceCheck.camera.test');
+  assert.equal(el('dc-camera').getAttribute('aria-pressed'), 'false');
+});
+
+test('RP-03 camera errors explain the problem and a retry works', async () => {
+  const cases = [
+    ['NotAllowedError', 'deviceCheck.camera.denied'],
+    ['NotFoundError', 'deviceCheck.camera.missing'],
+    ['NotReadableError', 'deviceCheck.camera.busy'],
+    ['TypeError', 'deviceCheck.camera.unsupported'],
+  ];
+  for (const [name, key] of cases) {
+    const media = fakeMedia();
+    const { el, click } = fixture({ media });
+    click('device-check-open');
+    click('dc-camera');
+    media.fail(Object.assign(new Error(name), { name }));
+    await sleep(0);
+    assert.equal(el('dc-camera-status').dataset.i18n, key, name);
+    assert.equal(el('dc-camera-status').dataset.state, 'error', name);
+    assert.equal(el('dc-camera').dataset.i18n, 'deviceCheck.camera.test', name);
+    assert.equal(el('dc-camera-preview').hidden, true, name);
+
+    click('dc-camera');
+    assert.equal(media.calls.length, 2, name);
+    media.grant(fakeStream(fakeTrack('video')));
+    await sleep(0);
+    await sleep(0);
+    assert.equal(el('dc-camera-status').dataset.i18n, 'deviceCheck.camera.live', name);
+  }
+});
+
+test('RP-03 a browser without mediaDevices reports the camera as unsupported', () => {
+  const { el, click } = fixture({ media: null });
+  click('device-check-open');
+  click('dc-camera');
+  assert.equal(el('dc-camera-status').dataset.i18n, 'deviceCheck.camera.unsupported');
+  assert.equal(el('dc-camera-status').dataset.state, 'error');
+  assert.equal(el('dc-camera').dataset.i18n, 'deviceCheck.camera.test');
+});
+
+test('RP-03 a disconnected camera ends its check without disturbing the microphone check', async () => {
+  const media = fakeMedia();
+  const { el, click, contexts } = fixture({ media });
+  click('device-check-open');
+  click('dc-mic');
+  const micTrack = fakeTrack('audio');
+  media.grant(fakeStream(micTrack));
+  await sleep(0);
+  click('dc-camera');
+  const camTrack = fakeTrack('video');
+  media.grant(fakeStream(camTrack));
+  await sleep(0);
+  await sleep(0);
+
+  assert.equal(el('dc-mic-status').dataset.i18n, 'deviceCheck.mic.listening');
+  assert.equal(el('dc-camera-status').dataset.i18n, 'deviceCheck.camera.live');
+  assert.equal(contexts.length, 1, 'the camera does not build an audio graph');
+
+  camTrack.end();
+  assert.equal(el('dc-camera-status').dataset.i18n, 'deviceCheck.camera.ended');
+  assert.equal(el('dc-camera-status').dataset.state, 'warn');
+  assert.equal(el('dc-mic-status').dataset.i18n, 'deviceCheck.mic.listening');
+  assert.equal(micTrack.stopped, false, 'the microphone check keeps running');
+  assert.equal(contexts[0].closed, false);
+
+  // Stopping the microphone does not touch a running camera preview.
+  click('dc-mic');
+  assert.equal(micTrack.stopped, true);
+  click('dc-camera');
+  const cam2 = fakeTrack('video');
+  media.grant(fakeStream(cam2));
+  await sleep(0);
+  await sleep(0);
+  click('dc-mic');
+  const mic2 = fakeTrack('audio');
+  media.grant(fakeStream(mic2));
+  await sleep(0);
+  click('dc-mic');
+  assert.equal(mic2.stopped, true);
+  assert.equal(cam2.stopped, false, 'stopping the microphone leaves the preview running');
+  assert.equal(el('dc-camera-status').dataset.i18n, 'deviceCheck.camera.live');
+
+  click('device-check-done');
+  assert.equal(cam2.stopped, true, 'closing releases the preview too');
+});
+
+test('RP-03 closing while camera permission is pending stops the late stream and hides the preview', async () => {
+  const media = fakeMedia();
+  const { check, el, click } = fixture({ media });
+  click('device-check-open');
+  click('dc-camera');
+  click('device-check-done');
+  assert.equal(check.isOpen, false);
+  assert.equal(el('dc-camera-status').textContent, '');
+  assert.equal(el('dc-camera').dataset.i18n, 'deviceCheck.camera.test');
+
+  const track = fakeTrack('video');
+  media.grant(fakeStream(track));
+  await sleep(0);
+  assert.equal(track.stopped, true, 'a camera granted after closing is stopped at once');
+  assert.equal(el('dc-camera-preview').hidden, true);
+  assert.equal(el('dc-camera-preview').srcObject, null);
+  assert.equal(el('dc-camera-status').textContent, '');
+});
+
+test('RP-03 closing while the preview is starting releases the stream once play settles', async () => {
+  const media = fakeMedia();
+  const { check, el, click, resolvePlay } = fixture({ media, deferPlay: true });
+  click('device-check-open');
+  click('dc-camera');
+  const track = fakeTrack('video');
+  const stream = fakeStream(track);
+  media.grant(stream);
+  await sleep(0);
+  assert.equal(el('dc-camera-preview').srcObject, stream);
+  assert.equal(track.stopped, false, 'still waiting for play()');
+
+  click('device-check-done');
+  assert.equal(check.isOpen, false);
+  resolvePlay();
+  await sleep(0);
+  await sleep(0);
+  assert.equal(track.stopped, true);
+  assert.equal(el('dc-camera-preview').hidden, true);
+  assert.equal(el('dc-camera-preview').srcObject, null);
+  assert.equal(el('dc-camera-status').textContent, '');
 });
