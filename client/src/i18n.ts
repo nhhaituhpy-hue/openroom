@@ -672,6 +672,13 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
 
     // Recording controls (host)
     'record.local': 'Upload not confirmed. Download',
+    'rec.parts.title': 'Recording parts',
+    'rec.parts.part': 'Part {n}',
+    'rec.parts.note': 'Server storage only. Drive export is shown separately in the library.',
+    'rec.part.sending': 'Sending…',
+    'rec.part.confirmed': 'Saved on server',
+    'rec.part.unclear': 'No answer yet — download kept',
+    'rec.part.rejected': 'Refused by server — download kept',
     'record.consent': 'Have you obtained consent from everyone to record audio, video and shared screens? Confirm only if everyone agrees.',
     'record.notice': 'Recording in progress. If you do not consent, leave or ask the host to stop.',
     'record.start': 'Record',
@@ -1388,6 +1395,13 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
 
     // Recording controls (host)
     'record.local': 'Chưa xác nhận tải lên. Tải về',
+    'rec.parts.title': 'Các phần bản ghi',
+    'rec.parts.part': 'Phần {n}',
+    'rec.parts.note': 'Chỉ nói về việc lưu trên máy chủ. Xuất Drive xem riêng trong thư viện.',
+    'rec.part.sending': 'Đang gửi…',
+    'rec.part.confirmed': 'Đã lưu trên máy chủ',
+    'rec.part.unclear': 'Chưa rõ kết quả — đã giữ bản tải về',
+    'rec.part.rejected': 'Máy chủ từ chối — đã giữ bản tải về',
     'record.consent': 'Mọi người đã đồng ý cho ghi âm, ghi hình và ghi màn hình chia sẻ chưa? Chỉ xác nhận khi tất cả đã đồng ý.',
     'record.notice': 'Đang ghi hình. Nếu không đồng ý, hãy rời phòng hoặc yêu cầu chủ phòng dừng ghi.',
     'record.start': 'Ghi hình',

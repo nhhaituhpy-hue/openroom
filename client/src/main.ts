@@ -33,6 +33,7 @@ import { DeviceCheck } from './device-check';
 import './device-check.css';
 import { ConnectionQuality, type QualitySample } from './connection-quality';
 import './connection-quality.css';
+import { RecordingParts, PART_STATE_KEY } from './recording-parts';
 
 // ---- helpers -------------------------------------------------------------
 
@@ -195,6 +196,7 @@ class App {
   private recorder: MediaRecorder | null = null;
   private recRun?: { section:string; roomId:string; active:boolean; pending:number; failed:boolean; part:number; stream:MediaStream; name:string; room:string };
   private unsaved?: { blob: Blob; name:string };
+  private recParts = new RecordingParts();
   private recCanvas: HTMLCanvasElement | null = null;
   private recInterval: number | null = null;
   private recAudioCtx: AudioContext | null = null;
@@ -1877,6 +1879,7 @@ class App {
 
       const stream = canvas.captureStream(15);
       stream.addTrack(mix.stream.getAudioTracks()[0]);
+      this.recParts.reset();
       this.recRun={section:crypto.randomUUID(),roomId:this.hostRoomId,active:true,pending:0,failed:false,part:0,stream,
         name:new Date().toISOString().slice(0,19).replace(/[:T]/g,'-'),
         room:this.roomName||'Recording'};
@@ -1925,18 +1928,24 @@ class App {
         chunks.length=0;
         const controller=new AbortController();
         const timer=window.setTimeout(()=>controller.abort(),60000);
+        this.recParts.start(part,name,size);
+        this.renderPartStatus();
         try {
           const resp=await fetch(`/api/recordings?room=${encodeURIComponent(run.room)}&filename=${name}&day=${day}`,{
             method:'POST',credentials:'same-origin',headers:{'X-OpenRoom':'1',
               'X-OpenRoom-Part':JSON.stringify({roomId:run.roomId,section:run.section,part,startedAt,durationMs})},
             body:blob,signal:controller.signal});
+          // A refusal is definite; anything else without a usable answer is unclear.
+          if (!resp.ok) { this.recParts.reject(part); throw new Error('rejected'); }
           const result=await resp.json();
-          if (!resp.ok || !result.ok || result.size!==size) throw new Error('unconfirmed');
+          if (!result.ok || result.size!==size) throw new Error('unconfirmed');
+          this.recParts.confirm(part,result.size);
         } catch {
+          this.recParts.unclear(part);
           run.failed=true;run.active=false;
           this.offerFile(blob,name);
           if (this.recorder) void this.stopRecording();
-        } finally {window.clearTimeout(timer);run.pending--;}
+        } finally {window.clearTimeout(timer);run.pending--;this.renderPartStatus();}
       }
       if (!run.active && !run.pending && !this.recorder) {
         this.clearRecording();this.recRun=undefined;
@@ -2070,6 +2079,36 @@ class App {
     this.renderBadges();
     this.renderControls();
     this.renderQuality(this.quality?.sample ?? { rttMs: null, lossPercent: null, state: 'normal' });
+    this.renderPartStatus();
+  }
+
+  // What happened to each part this tab sent: sending, confirmed by the
+  // server, unclear (no usable answer) or refused. Drive export is separate.
+  private renderPartStatus(): void {
+    const box = $('#rec-parts');
+    if (!box) return;
+    const rows = this.recParts.list();
+    box.classList.toggle('hidden', rows.length === 0);
+    box.replaceChildren();
+    if (!rows.length) return;
+    const title = document.createElement('strong');
+    title.textContent = t('rec.parts.title');
+    box.append(title);
+    for (const row of [...rows].reverse()) {
+      const line = document.createElement('div');
+      line.className = `rec-part ${row.state}`;
+      const num = document.createElement('span');
+      num.textContent = t('rec.parts.part', { n: String(row.part) });
+      const state = document.createElement('span');
+      state.className = 'rec-part-state';
+      state.textContent = t(PART_STATE_KEY[row.state]);
+      line.append(num, state);
+      box.append(line);
+    }
+    const note = document.createElement('span');
+    note.className = 'rec-parts-note';
+    note.textContent = t('rec.parts.note');
+    box.append(note);
   }
 
   private renderControls(): void {
