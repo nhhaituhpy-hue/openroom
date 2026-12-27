@@ -197,6 +197,7 @@ class App {
   private recRun?: { section:string; roomId:string; active:boolean; pending:number; failed:boolean; part:number; stream:MediaStream; name:string; room:string };
   private unsaved?: { blob: Blob; name:string };
   private recParts = new RecordingParts();
+  private partLinks = new Map<number, HTMLAnchorElement>();
   private recCanvas: HTMLCanvasElement | null = null;
   private recInterval: number | null = null;
   private recAudioCtx: AudioContext | null = null;
@@ -1928,12 +1929,14 @@ class App {
         chunks.length=0;
         const controller=new AbortController();
         const timer=window.setTimeout(()=>controller.abort(),60000);
+        const upload={url:`/api/recordings?room=${encodeURIComponent(run.room)}&filename=${name}&day=${day}`,
+          meta:JSON.stringify({roomId:run.roomId,section:run.section,part,startedAt,durationMs})};
         this.recParts.start(part,name,size);
+        this.recParts.keep(part,blob,upload);
         this.renderPartStatus();
         try {
-          const resp=await fetch(`/api/recordings?room=${encodeURIComponent(run.room)}&filename=${name}&day=${day}`,{
-            method:'POST',credentials:'same-origin',headers:{'X-OpenRoom':'1',
-              'X-OpenRoom-Part':JSON.stringify({roomId:run.roomId,section:run.section,part,startedAt,durationMs})},
+          const resp=await fetch(upload.url,{
+            method:'POST',credentials:'same-origin',headers:{'X-OpenRoom':'1','X-OpenRoom-Part':upload.meta},
             body:blob,signal:controller.signal});
           // A refusal is definite; anything else without a usable answer is unclear.
           if (!resp.ok) { this.recParts.reject(part); throw new Error('rejected'); }
@@ -1943,7 +1946,7 @@ class App {
         } catch {
           this.recParts.unclear(part);
           run.failed=true;run.active=false;
-          this.offerFile(blob,name);
+          this.offerFile(blob,name,part);
           if (this.recorder) void this.stopRecording();
         } finally {window.clearTimeout(timer);run.pending--;this.renderPartStatus();}
       }
@@ -1958,7 +1961,7 @@ class App {
     this.recorder=rec;
   }
 
-  private offerFile(blob:Blob,name:string):void {
+  private offerFile(blob:Blob,name:string,part?:number):void {
     this.unsaved={blob,name};
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
     a.textContent=t('record.local')+' · '+name;
@@ -1966,7 +1969,36 @@ class App {
       setTimeout(()=>URL.revokeObjectURL(a.href),30000);a.remove();
       if (!$('#local-parts').childElementCount) this.unsaved=undefined;
     };
+    if (part !== undefined) this.partLinks.set(part,a);
     $('#local-parts').appendChild(a);
+  }
+
+  // Manual resend of one part still in this tab. Nothing is sent unless the
+  // user asks, and the same request is repeated so the server can match it.
+  private async resendPart(part:number):Promise<void> {
+    const kept=this.recParts.kept(part);
+    if (!kept || !this.recParts.retry(part)) return;
+    this.renderPartStatus();
+    const controller=new AbortController();
+    const timer=window.setTimeout(()=>controller.abort(),60000);
+    try {
+      const resp=await fetch(kept.upload.url,{method:'POST',credentials:'same-origin',
+        headers:{'X-OpenRoom':'1','X-OpenRoom-Part':kept.upload.meta},
+        body:kept.blob,signal:controller.signal});
+      if (!resp.ok) { this.recParts.reject(part); return; }
+      const result=await resp.json();
+      if (!result.ok || result.size!==kept.blob.size) { this.recParts.unclear(part); return; }
+      this.recParts.confirm(part,result.size);
+      const link=this.partLinks.get(part);
+      if (link) { URL.revokeObjectURL(link.href); link.remove(); this.partLinks.delete(part); }
+      if (!$('#local-parts').childElementCount) this.unsaved=undefined;
+      toast(t('rec.part.resent'),{tone:'ok',key:'rec-part-resent'});
+    } catch {
+      this.recParts.unclear(part);
+    } finally {
+      window.clearTimeout(timer);
+      this.renderPartStatus();
+    }
   }
 
   private clearRecording():void {
@@ -2103,6 +2135,15 @@ class App {
       state.className = 'rec-part-state';
       state.textContent = t(PART_STATE_KEY[row.state]);
       line.append(num, state);
+      if ((row.state === 'unclear' || row.state === 'rejected') && this.recParts.kept(row.part)) {
+        const again = document.createElement('button');
+        again.type = 'button';
+        again.className = 'rec-part-resend';
+        again.textContent = t('rec.part.resend');
+        again.setAttribute('aria-label', `${t('rec.part.resend')} — ${t('rec.parts.part', { n: String(row.part) })}`);
+        again.onclick = () => { void this.resendPart(row.part); };
+        line.append(again);
+      }
       box.append(line);
     }
     const note = document.createElement('span');

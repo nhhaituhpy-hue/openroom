@@ -71,3 +71,47 @@ test('RP-09 the panel is wired to the part states and never calls an unconfirmed
   }
   assert.equal(i18n.split("'rec.parts.note'").length - 1, 2);
 });
+
+test('RP-11 a part can be sent again only while its copy is kept and it is not confirmed', () => {
+  const parts = new RecordingParts();
+  const upload = { url: '/api/recordings?room=R&filename=a.webm&day=2026-01-01', meta: '{"part":1}' };
+  const blob = new Blob(['x']);
+  parts.start(1, 'a.webm', 1);
+  assert.equal(parts.retry(1), false, 'nothing to resend before a copy is kept');
+  parts.unclear(1);
+  assert.equal(parts.retry(1), false, 'no kept copy, no resend');
+  parts.keep(1, blob, upload);
+  assert.equal(parts.kept(1).blob, blob);
+  assert.equal(parts.retry(1), true);
+  assert.equal(parts.list()[0].state, 'sending');
+  parts.confirm(1, 1);
+  assert.equal(parts.list()[0].state, 'confirmed');
+  assert.equal(parts.kept(1), undefined, 'a confirmed part drops the kept bytes');
+  assert.equal(parts.retry(1), false, 'a confirmed part is never sent again');
+
+  parts.start(2, 'b.webm', 2);
+  parts.reject(2);
+  parts.keep(2, blob, upload);
+  assert.equal(parts.retry(2), true, 'a refused part can be sent again');
+  assert.equal(parts.list()[1].state, 'sending');
+  parts.reset();
+  assert.equal(parts.kept(2), undefined);
+  assert.deepEqual(parts.list(), []);
+});
+
+test('RP-11 resend is manual only and keeps the exact request', () => {
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const resend = main.slice(main.indexOf('private async resendPart('), main.indexOf('private clearRecording('));
+  assert.match(resend, /kept\.upload\.url/);
+  assert.match(resend, /kept\.upload\.meta/);
+  assert.match(resend, /body:kept\.blob/);
+  assert.match(resend, /this\.recParts\.retry\(part\)/);
+  assert.match(resend, /this\.recParts\.confirm\(part, ?result\.size\)/);
+  // Nothing schedules a resend on its own.
+  assert.ok(!/setTimeout\([^)]*resendPart|setInterval\([^)]*resendPart/.test(main));
+  const begin = main.slice(main.indexOf('private beginPart()'), main.indexOf('private offerFile('));
+  assert.match(begin, /this\.recParts\.keep\(part, ?blob, ?upload\)/);
+  assert.match(main, /\.onclick = \(\) => \{ void this\.resendPart\(row\.part\); \}/);
+  const i18n = readFileSync(new URL('../src/i18n.ts', import.meta.url), 'utf8');
+  assert.equal(i18n.split("'rec.part.resend'").length - 1, 2);
+});

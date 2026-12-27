@@ -80,6 +80,7 @@ dialog::backdrop {overflow:hidden;overscroll-behavior:contain;}
 .rec-parts strong {font-size:12px;color:var(--ink);}
 .rec-part {display:flex;justify-content:space-between;gap:12px;}
 .rec-part-state {font-weight:600;text-align:right;}
+.rec-part-resend {justify-self:end;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);border-radius:999px;padding:2px 10px;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;}
 .rec-part.confirmed .rec-part-state {color:var(--ok);}
 .rec-part.unclear .rec-part-state,.rec-part.rejected .rec-part-state {color:var(--danger);}
 .rec-parts-note {color:var(--ink-3);}

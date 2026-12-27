@@ -12,6 +12,11 @@ export interface PartRow {
   local: boolean;
 }
 
+export interface PartUpload {
+  url: string;
+  meta: string;
+}
+
 export const PART_STATE_KEY: Record<PartState, string> = {
   sending: 'rec.part.sending',
   confirmed: 'rec.part.confirmed',
@@ -21,6 +26,7 @@ export const PART_STATE_KEY: Record<PartState, string> = {
 
 export class RecordingParts {
   private rows = new Map<number, PartRow>();
+  private copies = new Map<number, { blob: Blob; upload: PartUpload }>();
 
   start(part: number, name: string, size: number): PartRow {
     const row: PartRow = { part, name, size, state: 'sending', local: false };
@@ -38,7 +44,29 @@ export class RecordingParts {
       return row;
     }
     row.state = 'confirmed';
+    this.copies.delete(part);
     return row;
+  }
+
+  /** Keep the bytes and the exact request so the user can send them again. */
+  keep(part: number, blob: Blob, upload: PartUpload): void {
+    const row = this.rows.get(part);
+    if (!row) return;
+    row.local = true;
+    this.copies.set(part, { blob, upload });
+  }
+
+  kept(part: number): { blob: Blob; upload: PartUpload } | undefined {
+    return this.copies.get(part);
+  }
+
+  /** A resend is only possible for an unclear or refused part still in the tab. */
+  retry(part: number): boolean {
+    const row = this.rows.get(part);
+    if (!row || !this.copies.has(part)) return false;
+    if (row.state !== 'unclear' && row.state !== 'rejected') return false;
+    row.state = 'sending';
+    return true;
   }
 
   /** No usable answer (timeout, network error, unreadable reply). */
@@ -77,5 +105,6 @@ export class RecordingParts {
 
   reset(): void {
     this.rows.clear();
+    this.copies.clear();
   }
 }

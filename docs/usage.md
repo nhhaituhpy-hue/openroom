@@ -82,6 +82,8 @@ Each recording browser mixes the media it receives and its own microphone, not e
 
 While parts are being saved, the recorder lists each part and its state: **Sending**, **Saved on server**, **No answer yet** or **Refused by server**. A missing answer is never shown as saved or as lost, and the list only covers the server copy — Drive export is shown separately in the library. Parts that are unclear or refused keep a download link in the tab.
 
+A part whose answer never arrived or was refused keeps its copy in the tab and shows **Send again**. Choose it to resend that exact part, even if the server already stored it — the server then returns the stored part instead of a copy. Nothing is resent on its own, and the download link stays until the part is confirmed. If access has ended, the server refuses the resend.
+
 If a part is sent again, the server matches it by recorder, room, session and part number. Identical bytes return the part already stored without a second copy; different bytes are refused as a conflict and never overwrite it.
 
 | Warning | What to do |
