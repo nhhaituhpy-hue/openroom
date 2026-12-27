@@ -82,6 +82,8 @@ Mỗi trình duyệt ghi độc lập, kết hợp hình và tiếng nhận đư
 
 Trong lúc lưu, danh sách phần hiện từng phần và trạng thái: **Đang gửi**, **Đã lưu trên máy chủ**, **Chưa rõ kết quả** hoặc **Máy chủ từ chối**. Thiếu phản hồi không bao giờ bị hiện là đã lưu hay chắc chắn mất, và danh sách chỉ nói về bản trên máy chủ — trạng thái xuất Drive xem riêng trong thư viện. Phần chưa rõ hoặc bị từ chối vẫn giữ liên kết tải về trong thẻ.
 
+Phần chưa có phản hồi hoặc bị từ chối vẫn giữ bản trong thẻ và hiện nút **Gửi lại**. Bấm để gửi lại đúng phần đó, kể cả khi máy chủ đã lưu — khi đó máy chủ trả về phần đã lưu chứ không tạo bản trùng. Không có lần gửi lại tự động, liên kết tải về vẫn còn cho đến khi phần được xác nhận; nếu đã hết quyền, máy chủ từ chối.
+
 Nếu một phần được gửi lại, máy chủ đối chiếu theo người ghi, phòng, phiên và số phần: cùng nội dung thì trả về phần đã lưu, không tạo bản thứ hai; khác nội dung thì báo xung đột và không ghi đè.
 
 | Cảnh báo | Cách xử lý |

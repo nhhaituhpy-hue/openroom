@@ -6,5 +6,6 @@ test('a new recording gets a fresh identity and each rotated part sends its own 
  assert.ok(code.includes('section:crypto.randomUUID()'));
  const part=code.slice(code.indexOf('private beginPart()'),code.indexOf('private offerFile('));
  assert.match(part, /const startedAt = Date.now\(\)/);
- assert.ok(part.includes("'X-OpenRoom-Part':JSON.stringify({roomId:run.roomId,section:run.section,part,startedAt,durationMs})"));
+ assert.ok(part.includes("meta:JSON.stringify({roomId:run.roomId,section:run.section,part,startedAt,durationMs})"));
+ assert.ok(part.includes("'X-OpenRoom-Part':upload.meta"));
 });
