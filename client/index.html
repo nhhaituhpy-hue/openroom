@@ -189,6 +189,12 @@
             <button type="button" class="ghost compact" id="dc-speaker-no" data-i18n="deviceCheck.speaker.no"></button>
           </div>
         </li>
+        <li class="dc-row" data-check="mic">
+          <h3><span class="ico" data-icon="mic" aria-hidden="true"></span><span data-i18n="deviceCheck.mic"></span></h3>
+          <button type="button" class="ghost compact" id="dc-mic" data-i18n="deviceCheck.mic.test" aria-pressed="false"></button>
+          <p class="dc-status" id="dc-mic-status" role="status" aria-live="polite"></p>
+          <div class="dc-meter" id="dc-mic-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-title="deviceCheck.mic.meter" hidden><span id="dc-mic-bar"></span></div>
+        </li>
       </ul>
       <p class="note dc-hint" data-i18n="deviceCheck.optional"></p>
       <div class="dialog-actions">

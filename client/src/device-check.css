@@ -96,6 +96,32 @@
   display: none;
 }
 
+.dc-meter {
+  grid-column: 1 / -1;
+  height: 8px;
+  overflow: hidden;
+  background: var(--sunken);
+  border-radius: var(--r-pill);
+}
+
+.dc-meter[hidden] {
+  display: none;
+}
+
+.dc-meter span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--ok);
+  border-radius: inherit;
+  transition: width 80ms linear;
+}
+
+.dc-row button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
 .dc-hint {
   margin-top: 14px;
 }

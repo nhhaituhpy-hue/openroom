@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DeviceCheck } from '../src/device-check.ts';
+import { DeviceCheck, classifyMediaError, levelPercent } from '../src/device-check.ts';
 
 // Exercise the pre-join device check without a browser: stub elements, a fake
 // AudioContext and fake media streams. Nothing here joins a room.
@@ -38,6 +38,7 @@ class StubElement {
 const IDS = [
   'device-check-open', 'device-check-dialog', 'device-check-x', 'device-check-done',
   'dc-speaker', 'dc-speaker-status', 'dc-speaker-ask', 'dc-speaker-yes', 'dc-speaker-no',
+  'dc-mic', 'dc-mic-status', 'dc-mic-meter', 'dc-mic-bar',
 ];
 
 class FakeAudioContext {
@@ -48,6 +49,8 @@ class FakeAudioContext {
     this.closed = false;
     this.oscillators = [];
     this.gains = [];
+    this.sources = [];
+    this.analysers = [];
   }
   createOscillator() {
     const log = this.log;
@@ -71,8 +74,77 @@ class FakeAudioContext {
     this.gains.push(gain);
     return gain;
   }
+  createMediaStreamSource(stream) {
+    const source = {
+      stream, connected: [], disconnected: false,
+      connect(node) { this.connected.push(node); },
+      disconnect() { this.disconnected = true; },
+    };
+    this.sources.push(source);
+    return source;
+  }
+  createAnalyser() {
+    const analyser = {
+      fftSize: 2048, connected: [], disconnected: false, samples: null,
+      connect(node) { this.connected.push(node); },
+      disconnect() { this.disconnected = true; },
+      getByteTimeDomainData(array) { if (this.samples) array.set(this.samples.subarray(0, array.length)); },
+    };
+    this.analysers.push(analyser);
+    return analyser;
+  }
   resume() { return Promise.resolve(); }
   close() { this.closed = true; return Promise.resolve(); }
+}
+
+function fakeTrack(kind) {
+  const listeners = new Map();
+  return {
+    kind, readyState: 'live', stopped: false,
+    stop() { if (!this.stopped) { this.stopped = true; this.readyState = 'ended'; } },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      listeners.set(type, (listeners.get(type) ?? []).filter((f) => f !== fn));
+    },
+    end() {
+      this.readyState = 'ended';
+      for (const fn of [...(listeners.get('ended') ?? [])]) fn();
+    },
+  };
+}
+
+function fakeStream(...tracks) {
+  return {
+    tracks,
+    getTracks: () => tracks,
+    getAudioTracks: () => tracks.filter((t) => t.kind === 'audio'),
+    getVideoTracks: () => tracks.filter((t) => t.kind === 'video'),
+  };
+}
+
+function fakeMedia() {
+  const calls = [];
+  const waiting = [];
+  return {
+    calls,
+    waiting,
+    getUserMedia(constraints) {
+      calls.push(constraints);
+      return new Promise((resolve, reject) => { waiting.push({ resolve, reject }); });
+    },
+    grant(stream) {
+      const pending = waiting.shift();
+      pending.resolve(stream);
+      return stream;
+    },
+    fail(err) {
+      const pending = waiting.shift();
+      pending.reject(err);
+    },
+  };
 }
 
 function fixture(overrides = {}) {
@@ -80,18 +152,24 @@ function fixture(overrides = {}) {
   const document = { querySelector: (sel) => nodes.get(sel.replace(/^#/, '')) ?? null };
   const log = [];
   const contexts = [];
+  const frames = [];
   const deps = {
     t: (key) => key,
     createAudioContext: () => { const ctx = new FakeAudioContext(log); contexts.push(ctx); return ctx; },
+    requestFrame: (cb) => frames.push(cb),
+    cancelFrame: (id) => { frames[id - 1] = null; },
     ...overrides,
   };
   const check = new DeviceCheck(document, deps);
   return {
-    check, nodes, contexts, log,
+    check, nodes, contexts, log, frames,
     el: (id) => nodes.get(id),
     click: (id) => nodes.get(id).dispatch('click'),
+    flushFrames: () => { for (const cb of frames.splice(0)) cb?.(); },
   };
 }
+
+// ---- RP-01: speaker -------------------------------------------------------
 
 test('RP-01 the join button opens a modal dialog and Done, the close icon and Esc close it', () => {
   const { check, el, click } = fixture();
@@ -190,4 +268,180 @@ test('RP-01 the fallback timer finishes the tone when ended never fires', async 
   await sleep(25);
   assert.equal(el('dc-speaker-ask').hidden, false);
   assert.equal(el('dc-speaker-status').textContent, '');
+});
+
+// ---- RP-02: microphone ----------------------------------------------------
+
+test('RP-02 levelPercent maps silence to 0 and a full swing to 100', () => {
+  assert.equal(levelPercent(new Uint8Array(64).fill(128)), 0);
+  assert.equal(levelPercent(new Uint8Array(64).map((_, i) => (i % 2 ? 255 : 0))), 100);
+  const quiet = new Uint8Array(64).fill(128);
+  for (let i = 0; i < 8; i++) quiet[i] = 140;
+  const pct = levelPercent(quiet);
+  assert.ok(pct > 0 && pct < 15, `quiet input gives a small level, got ${pct}`);
+  assert.equal(levelPercent([]), 0);
+});
+
+test('RP-02 classifyMediaError separates denied, missing, busy and unsupported', () => {
+  assert.equal(classifyMediaError({ name: 'NotAllowedError' }), 'denied');
+  assert.equal(classifyMediaError({ name: 'NotFoundError' }), 'missing');
+  assert.equal(classifyMediaError({ name: 'NotReadableError' }), 'busy');
+  assert.equal(classifyMediaError({ name: 'TypeError' }), 'unsupported');
+  assert.equal(classifyMediaError(new Error('boom')), 'other');
+  assert.equal(classifyMediaError(null), 'other');
+});
+
+test('RP-02 checking the microphone asks only for audio, meters it locally and never plays it back', async () => {
+  const media = fakeMedia();
+  const { el, click, contexts, flushFrames } = fixture({ media });
+  click('device-check-open');
+  click('dc-mic');
+
+  assert.deepEqual(media.calls, [{ audio: true }], 'only audio is requested');
+  assert.equal(el('dc-mic-status').dataset.i18n, 'deviceCheck.mic.starting');
+  assert.equal(el('dc-mic-status').dataset.state, 'busy');
+  assert.equal(el('dc-mic').dataset.i18n, 'deviceCheck.stop');
+  assert.equal(el('dc-mic').getAttribute('aria-pressed'), 'true');
+  assert.equal(el('dc-mic-meter').hidden, true, 'the meter waits for a stream');
+
+  const track = fakeTrack('audio');
+  media.grant(fakeStream(track));
+  await sleep(0);
+
+  const ctx = contexts[0];
+  const source = ctx.sources[0];
+  const analyser = ctx.analysers[0];
+  assert.ok(ctx && source && analyser, 'a metering graph was built');
+  assert.equal(source.stream.getAudioTracks()[0], track);
+  assert.deepEqual(source.connected, [analyser], 'the microphone feeds only the analyser');
+  assert.equal(analyser.connected.length, 0, 'the analyser is not connected to the speakers');
+  assert.equal(el('dc-mic-status').dataset.i18n, 'deviceCheck.mic.listening');
+  assert.equal(el('dc-mic-status').dataset.state, '');
+  assert.equal(el('dc-mic-meter').hidden, false);
+
+  // Silence then a loud signal move the meter.
+  analyser.samples = new Uint8Array(512).fill(128);
+  flushFrames();
+  assert.equal(el('dc-mic-meter').getAttribute('aria-valuenow'), '0');
+  assert.equal(el('dc-mic-bar').style.width, '0%');
+
+  analyser.samples = new Uint8Array(512).map((_, i) => (i % 2 ? 255 : 0));
+  flushFrames();
+  assert.equal(el('dc-mic-meter').getAttribute('aria-valuenow'), '100');
+  assert.equal(el('dc-mic-bar').style.width, '100%');
+
+  // Clicking again stops the check and releases the device.
+  click('dc-mic');
+  assert.equal(track.stopped, true);
+  assert.equal(ctx.closed, true);
+  assert.equal(source.disconnected, true);
+  assert.equal(analyser.disconnected, true);
+  assert.equal(el('dc-mic-meter').hidden, true);
+  assert.equal(el('dc-mic-meter').getAttribute('aria-valuenow'), '0');
+  assert.equal(el('dc-mic').dataset.i18n, 'deviceCheck.mic.test');
+  assert.equal(el('dc-mic').getAttribute('aria-pressed'), 'false');
+  assert.equal(el('dc-mic-status').textContent, '');
+
+  // No frame runs after stopping.
+  analyser.samples = new Uint8Array(512).fill(255);
+  flushFrames();
+  assert.equal(el('dc-mic-meter').getAttribute('aria-valuenow'), '0');
+});
+
+test('RP-02 permission errors explain the problem and a retry works', async () => {
+  const cases = [
+    ['NotAllowedError', 'deviceCheck.mic.denied'],
+    ['NotFoundError', 'deviceCheck.mic.missing'],
+    ['NotReadableError', 'deviceCheck.mic.busy'],
+    ['TypeError', 'deviceCheck.mic.unsupported'],
+  ];
+  for (const [name, key] of cases) {
+    const media = fakeMedia();
+    const { el, click } = fixture({ media });
+    click('device-check-open');
+    click('dc-mic');
+    media.fail(Object.assign(new Error(name), { name }));
+    await sleep(0);
+    assert.equal(el('dc-mic-status').dataset.i18n, key, name);
+    assert.equal(el('dc-mic-status').dataset.state, 'error', name);
+    assert.equal(el('dc-mic').dataset.i18n, 'deviceCheck.mic.test', name);
+    assert.equal(el('dc-mic-meter').hidden, true, name);
+
+    // A retry after the error opens a fresh request.
+    click('dc-mic');
+    assert.equal(media.calls.length, 2, name);
+    media.grant(fakeStream(fakeTrack('audio')));
+    await sleep(0);
+    assert.equal(el('dc-mic-status').dataset.i18n, 'deviceCheck.mic.listening', name);
+  }
+});
+
+test('RP-02 a browser without mediaDevices reports the microphone as unsupported', () => {
+  const { el, click } = fixture({ media: null });
+  click('device-check-open');
+  click('dc-mic');
+  assert.equal(el('dc-mic-status').dataset.i18n, 'deviceCheck.mic.unsupported');
+  assert.equal(el('dc-mic-status').dataset.state, 'error');
+  assert.equal(el('dc-mic').dataset.i18n, 'deviceCheck.mic.test');
+});
+
+test('RP-02 a disconnected microphone ends its check and leaves the speaker test usable', async () => {
+  const media = fakeMedia();
+  const { el, click } = fixture({ media });
+  click('device-check-open');
+  click('dc-mic');
+  const track = fakeTrack('audio');
+  media.grant(fakeStream(track));
+  await sleep(0);
+
+  track.end();
+  assert.equal(el('dc-mic-status').dataset.i18n, 'deviceCheck.mic.ended');
+  assert.equal(el('dc-mic-status').dataset.state, 'warn');
+  assert.equal(el('dc-mic').dataset.i18n, 'deviceCheck.mic.test');
+  assert.equal(el('dc-mic-meter').hidden, true);
+  assert.equal(track.stopped, true, 'the ended track is released');
+
+  click('dc-speaker');
+  assert.equal(el('dc-speaker-status').dataset.i18n, 'deviceCheck.speaker.playing');
+});
+
+test('RP-02 closing while permission is pending stops the late stream and repeats cleanly', async () => {
+  const media = fakeMedia();
+  const { check, el, click, contexts, flushFrames } = fixture({ media });
+  const late = [];
+  for (let round = 0; round < 3; round++) {
+    click('device-check-open');
+    click('dc-mic');
+    assert.equal(el('dc-mic-status').dataset.i18n, 'deviceCheck.mic.starting');
+    click('device-check-done');
+    assert.equal(check.isOpen, false);
+    assert.equal(el('dc-mic-status').textContent, '', 'closing clears the pending status');
+    assert.equal(el('dc-mic').dataset.i18n, 'deviceCheck.mic.test');
+    assert.equal(media.waiting.length, 1, 'the permission prompt is still outstanding');
+
+    const track = fakeTrack('audio');
+    late.push(track);
+    media.grant(fakeStream(track));
+    await sleep(0);
+    assert.equal(track.stopped, true, 'a stream granted after closing is stopped at once');
+    assert.equal(contexts.length, 0, 'no audio graph is built for a late grant');
+    assert.equal(el('dc-mic-meter').hidden, true);
+    assert.equal(el('dc-mic-status').textContent, '');
+  }
+
+  // A fresh open uses only its own stream; earlier tracks stay stopped.
+  click('device-check-open');
+  click('dc-mic');
+  const fresh = fakeTrack('audio');
+  media.grant(fakeStream(fresh));
+  await sleep(0);
+  assert.equal(contexts.length, 1);
+  assert.equal(fresh.stopped, false);
+  assert.ok(late.every((t) => t.stopped), 'every late track stays stopped');
+  assert.equal(el('dc-mic-status').dataset.i18n, 'deviceCheck.mic.listening');
+
+  flushFrames();
+  click('device-check-done');
+  assert.equal(fresh.stopped, true);
+  assert.equal(el('dc-mic-meter').hidden, true);
 });
