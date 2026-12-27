@@ -2068,7 +2068,7 @@ class App {
     this.renderPeople();
     this.renderBadges();
     this.renderControls();
-    this.renderQuality(this.quality?.sample ?? { rttMs: null });
+    this.renderQuality(this.quality?.sample ?? { rttMs: null, lossPercent: null });
   }
 
   private renderControls(): void {
@@ -2171,7 +2171,7 @@ class App {
 
   private openConnectionInfo(): void {
     const dialog = $<HTMLDialogElement>('#conn-dialog');
-    this.renderQuality(this.quality?.sample ?? { rttMs: null });
+    this.renderQuality(this.quality?.sample ?? { rttMs: null, lossPercent: null });
     if (!dialog.open) dialog.showModal();
     $('#conn-done').focus();
   }
@@ -2181,6 +2181,11 @@ class App {
     const rtt = $<HTMLElement>('#conn-rtt');
     const text = sample.rttMs === null ? t('conn.noData') : t('conn.rttValue', { ms: String(sample.rttMs) });
     if (rtt.textContent !== text) rtt.textContent = text;
+    const loss = $<HTMLElement>('#conn-loss');
+    const lossText = sample.lossPercent === null
+      ? t('conn.noData')
+      : t('conn.lossValue', { pct: String(sample.lossPercent) });
+    if (loss.textContent !== lossText) loss.textContent = lossText;
   }
 
   private renderBadges(): void {
