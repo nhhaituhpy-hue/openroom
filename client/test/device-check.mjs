@@ -44,6 +44,7 @@ const IDS = [
   'dc-speaker', 'dc-speaker-status', 'dc-speaker-ask', 'dc-speaker-yes', 'dc-speaker-no',
   'dc-mic', 'dc-mic-status', 'dc-mic-meter', 'dc-mic-bar',
   'dc-camera', 'dc-camera-status', 'dc-camera-preview',
+  'dc-server', 'dc-server-status',
 ];
 
 class FakeAudioContext {
@@ -151,6 +152,30 @@ function fakeMedia() {
     },
   };
 }
+
+function fakeFetch() {
+  const calls = [];
+  const waiting = [];
+  const impl = (url, init) => {
+    calls.push({ url, init });
+    return new Promise((resolve, reject) => {
+      if (init?.signal?.aborted) {
+        reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+        return;
+      }
+      init?.signal?.addEventListener?.('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      waiting.push({ resolve, reject });
+    });
+  };
+  impl.calls = calls;
+  impl.waiting = waiting;
+  impl.respond = (res) => waiting.shift().resolve(res);
+  impl.fail = (err) => waiting.shift().reject(err);
+  return impl;
+}
+
+const jsonResponse = (body, init = {}) =>
+  new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' }, ...init });
 
 function fixture(overrides = {}) {
   const nodes = new Map(IDS.map((id) => [id, new StubElement(id)]));
@@ -616,4 +641,96 @@ test('RP-03 closing while the preview is starting releases the stream once play 
   assert.equal(el('dc-camera-preview').hidden, true);
   assert.equal(el('dc-camera-preview').srcObject, null);
   assert.equal(el('dc-camera-status').textContent, '');
+});
+
+// ---- RP-04: server connection ---------------------------------------------
+
+test('RP-04 checking the server asks only /health without credentials and reports a JSON ok', async () => {
+  const fetchImpl = fakeFetch();
+  const { el, click } = fixture({ fetchImpl });
+  click('device-check-open');
+  click('dc-server');
+
+  assert.equal(fetchImpl.calls.length, 1);
+  const { url, init } = fetchImpl.calls[0];
+  assert.equal(url, '/health', 'a same-origin path with no room data');
+  assert.equal(init.method, 'GET');
+  assert.equal(init.credentials, 'omit', 'the administrator cookie is not sent');
+  assert.equal(init.cache, 'no-store');
+  assert.equal(init.referrerPolicy, 'no-referrer');
+  assert.ok(init.signal, 'a timeout signal is attached');
+  assert.equal(el('dc-server-status').dataset.i18n, 'deviceCheck.server.checking');
+  assert.equal(el('dc-server-status').dataset.state, 'busy');
+  assert.equal(el('dc-server').disabled, true);
+
+  fetchImpl.respond(jsonResponse({ ok: true, workers: 1 }));
+  await sleep(0);
+  assert.equal(el('dc-server-status').dataset.i18n, 'deviceCheck.server.ok');
+  assert.equal(el('dc-server-status').dataset.state, 'ok');
+  assert.equal(el('dc-server').disabled, false);
+});
+
+test('RP-04 an HTML page, an error status, a bad body or a network failure all report a failed check', async () => {
+  const cases = [
+    ['html', (f) => f.respond(new Response('<html>login</html>', { headers: { 'content-type': 'text/html' } }))],
+    ['status', (f) => f.respond(jsonResponse({ ok: true }, { status: 502 }))],
+    ['body', (f) => f.respond(jsonResponse({ ok: false }))],
+    ['bad-json', (f) => f.respond(new Response('{', { headers: { 'content-type': 'application/json' } }))],
+    ['network', (f) => f.fail(new TypeError('Failed to fetch'))],
+  ];
+  for (const [name, answer] of cases) {
+    const fetchImpl = fakeFetch();
+    const { el, click } = fixture({ fetchImpl });
+    click('device-check-open');
+    click('dc-server');
+    answer(fetchImpl);
+    await sleep(0);
+    assert.equal(el('dc-server-status').dataset.i18n, 'deviceCheck.server.fail', name);
+    assert.equal(el('dc-server-status').dataset.state, 'error', name);
+    assert.equal(el('dc-server').disabled, false, name);
+
+    // A retry after the failure reports success when the server answers properly.
+    click('dc-server');
+    fetchImpl.respond(jsonResponse({ ok: true }));
+    await sleep(0);
+    assert.equal(el('dc-server-status').dataset.i18n, 'deviceCheck.server.ok', name);
+  }
+});
+
+test('RP-04 closing aborts a pending server check and ignores a late answer', async () => {
+  const fetchImpl = fakeFetch();
+  const { check, el, click } = fixture({ fetchImpl });
+  click('device-check-open');
+  click('dc-server');
+  const { init } = fetchImpl.calls[0];
+  assert.equal(init.signal.aborted, false);
+
+  click('device-check-done');
+  assert.equal(check.isOpen, false);
+  assert.equal(init.signal.aborted, true, 'closing aborts the request');
+  assert.equal(el('dc-server-status').textContent, '');
+  assert.equal(el('dc-server').disabled, false);
+
+  await sleep(0);
+  assert.equal(el('dc-server-status').textContent, '', 'a late answer does not reopen the result');
+});
+
+test('RP-04 a slow server check times out as a failed check', async () => {
+  const fetchImpl = fakeFetch();
+  const { el, click } = fixture({ fetchImpl, healthTimeoutMs: 10 });
+  click('device-check-open');
+  click('dc-server');
+  await sleep(40);
+  assert.equal(fetchImpl.calls[0].init.signal.aborted, true);
+  assert.equal(el('dc-server-status').dataset.i18n, 'deviceCheck.server.fail');
+  assert.equal(el('dc-server-status').dataset.state, 'error');
+  assert.equal(el('dc-server').disabled, false);
+});
+
+test('RP-04 a browser without fetch reports a failed check', () => {
+  const { el, click } = fixture({ fetchImpl: null });
+  click('device-check-open');
+  click('dc-server');
+  assert.equal(el('dc-server-status').dataset.i18n, 'deviceCheck.server.fail');
+  assert.equal(el('dc-server-status').dataset.state, 'error');
 });

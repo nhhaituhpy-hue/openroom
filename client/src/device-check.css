@@ -137,6 +137,11 @@
   color: var(--accent-ink);
 }
 
+.dc-row button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 .dc-preview {
   grid-column: 1 / -1;
   width: 100%;

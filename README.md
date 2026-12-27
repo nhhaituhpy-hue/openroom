@@ -55,7 +55,7 @@ Press `Ctrl+C` to stop; keep `./data` for your next sign-in. [Five-minute guide 
 
 | Task | Controls and limits |
 | --- | --- |
-| [Join a class](docs/usage.md#join) | Enter a code, follow a guest link or scan a QR. Wait for admission if required. You start as a listener. Test the speaker, microphone and camera before joining. |
+| [Join a class](docs/usage.md#join) | Enter a code, follow a guest link or scan a QR. Wait for admission if required. You start as a listener. Test the speaker, microphone, camera and server connection before joining. |
 | [Manage invitations](docs/usage.md#invites) | Find rooms on `/home`, copy a code or a full link, print a QR, require admission, replace an expiring link or revoke it. Revocation doesn’t disconnect admitted guests. |
 | [Moderate](docs/usage.md#classroom) | Chat, pin a tile, switch to Spotlight or page through admitted guests. Approve speaking and screen sharing separately. Guests can finish a turn; hosts can remove a guest without banning them. [Breaks](docs/usage.md#breaks) support a return time and a private one-line message. |
 | [Record with consent](docs/usage.md#record) | The host browser saves numbered WebM parts. Watch for two-hour, last-guest and sign-in warnings. Recording never restarts automatically. |

@@ -55,7 +55,7 @@ Mở [hướng dẫn sử dụng](docs/usage.vi.md) hoặc chọn một việc d
 
 | Việc cần làm | Thao tác và giới hạn |
 | --- | --- |
-| [Vào lớp](docs/usage.vi.md#join) | Nhập mã, mở liên kết khách hoặc quét QR. Chờ chủ phòng duyệt nếu có phòng chờ. Ban đầu bạn chỉ nghe, xem và trò chuyện. Có thể thử loa, micro và camera trước khi vào. |
+| [Vào lớp](docs/usage.vi.md#join) | Nhập mã, mở liên kết khách hoặc quét QR. Chờ chủ phòng duyệt nếu có phòng chờ. Ban đầu bạn chỉ nghe, xem và trò chuyện. Có thể thử loa, micro, camera và kết nối máy chủ trước khi vào. |
 | [Quản lý lời mời](docs/usage.vi.md#invites) | Tìm phòng tại `/home`, sao chép mã hoặc cả liên kết, in QR, bật duyệt khách, thay liên kết sắp hết hạn hoặc thu hồi. Thu hồi không ngắt người đã vào. |
 | [Điều phối](docs/usage.vi.md#classroom) | Trò chuyện, ghim một ô, chọn Tiêu điểm hoặc xem khách theo trang. Duyệt phát biểu và chia sẻ màn hình riêng. Học viên tự kết thúc lượt; chủ phòng có thể mời khách ra mà không cấm vào lại. Khi [tạm nghỉ](docs/usage.vi.md#breaks), có thể hẹn giờ và nhắn một dòng cho người trong phòng. |
 | [Ghi hình sau khi xin phép](docs/usage.vi.md#record) | Trình duyệt chủ phòng lưu từng phần WebM có đánh số. Chú ý cảnh báo hai giờ, khách cuối rời đi và sắp hết phiên đăng nhập. Không tự ghi lại sau gián đoạn. |

@@ -11,6 +11,10 @@ export interface DeviceCheckDeps {
   /** Frame scheduler for the microphone meter. */
   requestFrame?: (cb: () => void) => number;
   cancelFrame?: (id: number) => void;
+  /** Fetch used for the server reachability check; undefined uses the browser default. */
+  fetchImpl?: ((url: string, init?: RequestInit) => Promise<Response>) | null;
+  /** Milliseconds before the server check is aborted. */
+  healthTimeoutMs?: number;
   /** Milliseconds before the test sound is treated as finished. */
   toneFallbackMs?: number;
 }
@@ -84,13 +88,17 @@ export class DeviceCheck {
   private readonly cameraButton: HTMLButtonElement | null;
   private readonly cameraStatus: HTMLElement | null;
   private readonly cameraPreview: HTMLVideoElement | null;
+  private readonly serverButton: HTMLButtonElement | null;
+  private readonly serverStatus: HTMLElement | null;
   private readonly doc: Document;
   private readonly deps: DeviceCheckDeps;
   private micToken = 0;
   private camToken = 0;
+  private serverToken = 0;
   private tone?: Tone;
   private mic?: MicSession;
   private cam?: CamSession;
+  private health?: AbortController;
 
   constructor(doc: Document, deps: DeviceCheckDeps) {
     this.doc = doc;
@@ -111,6 +119,8 @@ export class DeviceCheck {
     this.cameraButton = q<HTMLButtonElement>('dc-camera');
     this.cameraStatus = q('dc-camera-status');
     this.cameraPreview = q<HTMLVideoElement>('dc-camera-preview');
+    this.serverButton = q<HTMLButtonElement>('dc-server');
+    this.serverStatus = q('dc-server-status');
 
     this.openButton?.addEventListener('click', () => this.open());
     for (const button of this.closeButtons) button.addEventListener('click', () => this.close());
@@ -127,6 +137,7 @@ export class DeviceCheck {
       if (this.cam || this.cameraStatus?.dataset.i18n === 'deviceCheck.camera.starting') this.stopCam();
       else this.startCam();
     });
+    this.serverButton?.addEventListener('click', () => this.checkServer());
   }
 
   /** True while the modal dialog is showing. */
@@ -154,6 +165,7 @@ export class DeviceCheck {
     this.clearStatus(this.speakerStatus);
     this.stopMic();
     this.stopCam();
+    this.stopServer();
   }
 
   // ---- speaker -----------------------------------------------------------
@@ -472,6 +484,68 @@ export class DeviceCheck {
       /* already removed */
     }
     this.stopStream(session.stream);
+  }
+
+  // ---- server connection -------------------------------------------------
+
+  private checkServer(): void {
+    const fetchImpl = this.deps.fetchImpl === undefined
+      ? (typeof fetch === 'function' ? fetch.bind(globalThis) : null)
+      : this.deps.fetchImpl;
+    if (!fetchImpl) {
+      this.setStatus(this.serverStatus, 'deviceCheck.server.fail', 'error');
+      return;
+    }
+    const token = ++this.serverToken;
+    this.health?.abort();
+    const controller = new AbortController();
+    this.health = controller;
+    const timer = setTimeout(() => controller.abort(), this.deps.healthTimeoutMs ?? 8000);
+    if (this.serverButton) this.serverButton.disabled = true;
+    this.setStatus(this.serverStatus, 'deviceCheck.server.checking', 'busy');
+    const finish = (key: string, state: StatusState) => {
+      clearTimeout(timer);
+      if (this.health === controller) this.health = undefined;
+      if (token !== this.serverToken) return;
+      if (this.serverButton) this.serverButton.disabled = false;
+      this.setStatus(this.serverStatus, key, state);
+    };
+    const failed = () => finish('deviceCheck.server.fail', 'error');
+    // Same-origin reachability only: no room data, no cookies, no caching.
+    fetchImpl('/health', {
+      method: 'GET',
+      credentials: 'omit',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      signal: controller.signal,
+    }).then(async (res) => {
+      if (!res || !res.ok) {
+        failed();
+        return;
+      }
+      const type = res.headers?.get?.('content-type') ?? '';
+      if (!type.toLowerCase().includes('application/json')) {
+        failed();
+        return;
+      }
+      let body: unknown;
+      try {
+        body = await res.json();
+      } catch {
+        failed();
+        return;
+      }
+      if ((body as { ok?: unknown } | null)?.ok === true) finish('deviceCheck.server.ok', 'ok');
+      else failed();
+    }, failed);
+  }
+
+  private stopServer(): void {
+    this.serverToken++;
+    this.health?.abort();
+    this.health = undefined;
+    if (this.serverButton) this.serverButton.disabled = false;
+    this.clearStatus(this.serverStatus);
   }
 
   // ---- shared helpers ----------------------------------------------------
