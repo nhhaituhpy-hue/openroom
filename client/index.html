@@ -227,6 +227,7 @@
         <div class="spacer"></div>
         <button id="verify-key" class="tonal compact hidden" data-i18n-title="secure.verify">E2EE</button>
         <span id="elapsed" data-i18n-title="break.duration"></span>
+        <button id="conn-btn" class="ghost compact" data-i18n-title="conn.open"><span class="ico" data-icon="radio"></span><span class="btn-label" data-i18n="conn.open"></span></button>
         <button id="toggle-layout" class="ghost compact" aria-pressed="false" data-i18n-title="layout.spotlight"><span class="ico" data-icon="spotlight"></span><span class="btn-label" data-i18n="layout.spotlight"></span></button>
         <button id="toggle-chat" class="ghost compact" aria-pressed="false" data-i18n-title="toggle.chat"><span class="ico" data-icon="message-square"></span><span class="btn-label" data-i18n="toggle.chat"></span><span id="chat-unread" class="notify-badge" hidden></span></button>
         <button id="toggle-people" class="ghost compact" aria-pressed="false" data-i18n-title="toggle.people"><span class="ico" data-icon="users"></span><span class="btn-label" data-i18n="toggle.people"></span><span id="people-count" class="count-badge"></span>
@@ -308,6 +309,14 @@
           <button type="button" class="ghost" id="remove-cancel" data-i18n="home.cancel" autofocus></button>
           <button type="button" class="primary" id="remove-confirm" data-i18n="remove.action"></button>
         </div>
+      </dialog>
+      <dialog id="conn-dialog" class="conn-info" aria-labelledby="conn-title">
+        <div class="dialog-head"><h2 id="conn-title" data-i18n="conn.title"></h2><button type="button" class="ghost icon-only" id="conn-x" data-icon="x" data-i18n-title="panel.close"></button></div>
+        <dl class="conn-list">
+          <div class="conn-row"><dt data-i18n="conn.rtt"></dt><dd id="conn-rtt" role="status">—</dd></div>
+        </dl>
+        <p class="note" data-i18n="conn.note"></p>
+        <div class="dialog-actions"><button type="button" class="primary" id="conn-done" data-i18n="conn.done"></button></div>
       </dialog>
       <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
       <div id="listen-banner" class="stage-note hidden" role="status"></div>

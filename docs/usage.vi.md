@@ -61,6 +61,7 @@ Trong **Mọi người**, bật **Ngưng nhận thêm người vào** để hủ
 | Trả lời xong | Chọn **Kết thúc phát biểu** để tắt mic, camera và chia sẻ nhưng vẫn ở lại nghe. Chỉ tắt mic chưa kết thúc lượt. Chủ phòng có thể thu quyền; khách có thể giơ tay lại. |
 | Theo dõi bài học | Chuyển giữa lưới và **Tiêu điểm** hoặc ghim một ô. Chủ phòng chọn **Tất cả** để xem khách đã vào theo trang (mặc định tối đa sáu người mỗi trang). Ai chưa bật camera sẽ có ô tên. Chế độ này không bật thiết bị hay xem màn hình máy của khách. |
 | Chỉ nghe | Bấm **Chỉ nghe** để ngừng nhận hình camera trên máy bạn khi mạng yếu. Tiếng và màn hình chia sẻ vẫn nhận; người khác và bản ghi không đổi. Bấm lại để nhận hình camera trở lại. Nếu đang xem **Tất cả**, chế độ này đóng trang đó vì không còn camera. |
+| Kết nối của tôi | Bấm **Kết nối** để xem độ trễ (RTT) của đường truyền đang dùng. Số đo tại máy bạn; chưa có mẫu thì hiện **Chưa có dữ liệu**, không hiện 0 ms. Đổi kết nối thì số cũ bị xoá ngay. |
 | Trò chuyện hoặc mời khách ra | Tin nhắn không được lưu làm lịch sử; người vào sau không thấy tin trước đó. Trong **Mọi người**, kiểm tra tên rồi xác nhận **Mời rời phòng**. Đây không phải lệnh cấm: khách vẫn có thể xin vào lại nếu lời mời còn hiệu lực. |
 
 Một vệt sáng mảnh mở ra khi bật camera và thu lại khi tắt. Viền quanh ô hình giúp nhận ra người đang nói. Nếu mất kết nối, hãy xem thông báo trạng thái để biết khi nào đã vào lại phòng. Hiệu ứng chỉ hiển thị trên thiết bị của người xem, không cần cài thêm.
