@@ -600,6 +600,14 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       ack?.({ ok: true });
     });
 
+    // A viewer may stop camera video for itself; audio and screen share stay.
+    socket.on('receive-mode:set', (data: { mode?: unknown } | null, ack: Ack) => {
+      const room = roomId && sfu.getRoom(roomId);
+      if (!room || !peer || room.getPeer(socket.id) !== peer) return ackErr(ack, 'forbidden');
+      if (!room.setReceiveMode(peer, data?.mode)) return ackErr(ack, 'invalid-mode');
+      ack?.({ ok: true, mode: peer.receiveMode });
+    });
+
     const consumerSeq = new WeakMap<mediasoup.types.Consumer, number>();
     const layerSeq = new WeakMap<mediasoup.types.Consumer, number>();
     const lastKeyframeAt = new WeakMap<mediasoup.types.Consumer, number>();

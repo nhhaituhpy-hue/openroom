@@ -55,7 +55,12 @@ export class Room extends EventEmitter {
   // do not launch duplicate worker consume() IPC calls for the same producer.
   private readonly pendingConsume = new WeakMap<mediasoup.types.WebRtcTransport, Set<string>>();
   // Steady-state forwarding snapshot per peer so unchanged recomputes skip scanning consumers.
-  private readonly appliedForwarding = new WeakMap<Peer, { key: string; receiver: mediasoup.types.WebRtcTransport; count: number }>();
+  private readonly appliedForwarding = new WeakMap<Peer, {
+    key: string;
+    receiver: mediasoup.types.WebRtcTransport;
+    count: number;
+    mode: Peer['receiveMode'];
+  }>();
 
   // Adaptive audio budget and the delayed expansion timer. null means all
   // eligible microphones are forwarded (rooms up to ten admitted peers).
@@ -589,6 +594,21 @@ export class Room extends EventEmitter {
     return true;
   }
 
+  /**
+   * Stop or resume camera video for one viewer. Audio and screen share are
+   * never touched, and every other peer keeps its current forwarding.
+   */
+  setReceiveMode(peer: Peer, mode: unknown): boolean {
+    if (this.closed || peer.closed || this.peers.get(peer.id) !== peer) return false;
+    if (mode !== 'all' && mode !== 'listen') return false;
+    if (peer.receiveMode === mode) return true;
+    peer.receiveMode = mode;
+    this.appliedForwarding.delete(peer);
+    const plan = this.selection;
+    if (plan) void this.applyForwardingForPeer(peer, plan.audio, plan.video, plan.screens, plan.bench);
+    return true;
+  }
+
   private async applyForwardingForPeer(
     peer: Peer,
     audioList: Peer[],
@@ -608,6 +628,7 @@ export class Room extends EventEmitter {
         prev.key === selectionKey &&
         prev.receiver === receiver &&
         prev.count === peer.consumers.size &&
+        prev.mode === peer.receiveMode &&
         !this.pendingConsume.get(receiver)?.size
       ) {
         return;
@@ -624,6 +645,12 @@ export class Room extends EventEmitter {
     if (peer.gallery) {
       videoList = peer.gallery.map(id => this.peers.get(id)).filter((p): p is Peer =>
         !!p && !p.closed && p.role === 'guest' && p.canSpeak && !p.videoProducer?.paused);
+      bench = null;
+    }
+    if (peer.receiveMode === 'listen') {
+      // Camera video is off by choice. Audio and the screen share above and
+      // below stay in the desired set.
+      videoList = [];
       bench = null;
     }
     let onStage = false;
@@ -678,7 +705,7 @@ export class Room extends EventEmitter {
     }
     if (!missing.length) {
       if (selectionKey && peer.gallery === null && !peer.closed && peer.recvTransport === receiver && !pending.size) {
-        this.appliedForwarding.set(peer, { key: selectionKey, receiver, count: peer.consumers.size });
+        this.appliedForwarding.set(peer, { key: selectionKey, receiver, count: peer.consumers.size, mode: peer.receiveMode });
       } else {
         this.appliedForwarding.delete(peer);
       }
@@ -750,7 +777,7 @@ export class Room extends EventEmitter {
       this.desiredTargets.get(peer) === desired &&
       !pending.size
     ) {
-      this.appliedForwarding.set(peer, { key: selectionKey, receiver, count: peer.consumers.size });
+      this.appliedForwarding.set(peer, { key: selectionKey, receiver, count: peer.consumers.size, mode: peer.receiveMode });
     } else {
       this.appliedForwarding.delete(peer);
     }
@@ -793,6 +820,7 @@ export class Room extends EventEmitter {
         recvTransport: p.recvTransport
           ? { dtls: p.recvTransport.dtlsState, ice: p.recvTransport.iceState }
           : null,
+        receiveMode: p.receiveMode,
         producers,
         consumers: [...p.consumers.values()].map((c) => ({
           id: c.id,

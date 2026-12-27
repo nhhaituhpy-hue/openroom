@@ -34,6 +34,10 @@ export class Peer {
   // null follows the normal stage; [] is a gallery page without cameras.
   public gallery: string[] | null = null;
 
+  // 'listen' stops camera video for this viewer only; audio and screen share
+  // keep arriving and nobody else's forwarding changes.
+  public receiveMode: 'all' | 'listen' = 'all';
+
   // Updated by the audioLevelObserver.
   public lastAudioLevel = -127;
   public lastVolumeAt = 0;
