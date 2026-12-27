@@ -16,7 +16,7 @@ Mở các đường dẫn dưới đây **trên máy chủ OpenRoom của bạn*
 ## Vào phòng với tư cách khách
 
 1. Mở liên kết mời riêng, quét mã QR hoặc nhập mã mời tại `/`. Bạn chỉ cần tên hiển thị, **không cần tài khoản**. Nếu chỉ có lịch công khai, hãy xin chủ phòng gửi lời mời. Với phòng mã hóa, bạn cần nhận thêm [khóa giải mã](#e2ee) qua kênh riêng.
-2. Chọn **Vào phòng**. Nếu bật phòng chờ, bạn có thể chờ chủ phòng duyệt tối đa năm phút hoặc hủy yêu cầu. Mic và camera vẫn tắt. Nếu lời mời không còn hiệu lực, hãy xin liên kết mới. Liên kết `localhost` chỉ dùng được trên máy chạy OpenRoom.
+2. Chọn **Vào phòng**. Nếu bật phòng chờ, bạn có thể chờ chủ phòng duyệt tối đa năm phút hoặc hủy yêu cầu. Mic và camera vẫn tắt. Nếu lời mời không còn hiệu lực, hãy xin liên kết mới. Liên kết `localhost` chỉ dùng được trên máy chạy OpenRoom. Trước khi vào, nút **Thử thiết bị** (không bắt buộc) phát một âm ngắn để kiểm tra loa; đóng hộp thoại thì âm thử dừng ngay.
 3. Ban đầu bạn chỉ nghe, xem và trò chuyện. Nếu trình duyệt chặn âm thanh, hãy làm theo lời nhắc để bật tiếng. Chú ý thông báo ghi hình. Nếu không đồng ý, hãy yêu cầu chủ phòng dừng hoặc rời phòng. Khi kết nối lại, bạn cần lời mời còn hiệu lực và phải được duyệt lại nếu có phòng chờ.
 
 <a id="rooms"></a>
