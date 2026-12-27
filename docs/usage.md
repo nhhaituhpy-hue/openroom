@@ -80,6 +80,8 @@ In an ordinary room, obtain everyone’s consent for audio, video and shared scr
 
 Each recording browser mixes the media it receives and its own microphone, not every participant separately. It saves numbered WebM parts (roughly two minutes or 12 MiB, whichever comes first). Use a browser with WebM MediaRecorder support. **Stop** and wait for confirmation before leaving, signing out or closing the tab.
 
+While parts are being saved, the recorder lists each part and its state: **Sending**, **Saved on server**, **No answer yet** or **Refused by server**. A missing answer is never shown as saved or as lost, and the list only covers the server copy — Drive export is shown separately in the library. Parts that are unclear or refused keep a download link in the tab.
+
 | Warning | What to do |
 | --- | --- |
 | Five minutes left in the two-hour window | **Record another 2 hours** starts a fresh window from the click, including for solo lessons. Otherwise recording stops, not the meeting. |

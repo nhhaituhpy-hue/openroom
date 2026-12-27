@@ -76,6 +76,14 @@ dialog::backdrop {overflow:hidden;overscroll-behavior:contain;}
 #local-parts:not(:empty){position:fixed;z-index:101;inset:0 0 auto;padding:14px;background:var(--danger-soft);display:grid;gap:8px;text-align:center;overflow-wrap:anywhere;}
 #local-parts a {color:var(--danger);font-weight:600;}
 
+.rec-parts {position:fixed;z-index:100;left:14px;bottom:92px;max-width:min(320px,calc(100vw - 28px));display:grid;gap:6px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-2);font-size:12px;color:var(--ink-3);}
+.rec-parts strong {font-size:12px;color:var(--ink);}
+.rec-part {display:flex;justify-content:space-between;gap:12px;}
+.rec-part-state {font-weight:600;text-align:right;}
+.rec-part.confirmed .rec-part-state {color:var(--ok);}
+.rec-part.unclear .rec-part-state,.rec-part.rejected .rec-part-state {color:var(--danger);}
+.rec-parts-note {color:var(--ink-3);}
+
 #break-preview {display:block; margin-top:6px;color:var(--accent-ink);font-size:13px;font-weight:600;}
 #break-dialog input:focus-visible {box-shadow:none;}
 #break-dialog button:disabled {cursor:wait;}

@@ -80,6 +80,8 @@ Trong phòng thường, xin phép mọi người về việc ghi âm, ghi hình 
 
 Mỗi trình duyệt ghi độc lập, kết hợp hình và tiếng nhận được với mic của mình, không ghi riêng từng người. Dùng trình duyệt hỗ trợ MediaRecorder với WebM. Các phần được đánh số, mỗi phần khoảng hai phút hoặc 12 MiB, tùy mốc nào đến trước. **Dừng** và chờ xác nhận lưu trước khi rời phòng, đăng xuất hoặc đóng thẻ.
 
+Trong lúc lưu, danh sách phần hiện từng phần và trạng thái: **Đang gửi**, **Đã lưu trên máy chủ**, **Chưa rõ kết quả** hoặc **Máy chủ từ chối**. Thiếu phản hồi không bao giờ bị hiện là đã lưu hay chắc chắn mất, và danh sách chỉ nói về bản trên máy chủ — trạng thái xuất Drive xem riêng trong thư viện. Phần chưa rõ hoặc bị từ chối vẫn giữ liên kết tải về trong thẻ.
+
 | Cảnh báo | Cách xử lý |
 | --- | --- |
 | Còn năm phút trong giới hạn hai giờ | Chọn **Ghi thêm 2 giờ** để tính lại từ lúc bấm, kể cả khi tự ghi bài một mình. Nếu không, chỉ bản ghi dừng, cuộc họp vẫn tiếp tục. |
