@@ -162,6 +162,8 @@ class App {
   private galleryIndex: number | null = null;
   private galleryBudget = 6;
   private galleryRequest: string[] | null = null;
+  // 'listen' asks the SFU to stop camera video for this viewer only.
+  private receiveMode: 'all' | 'listen' = 'all';
   private readonly motion = new StageMotion();
   private models: TileModel[] = [];
   private readonly tiles = new Map<string, HTMLElement>();
@@ -331,6 +333,9 @@ class App {
       if (this.selfRole !== 'host' || this.rest.paused || !this.socket?.connected) return;
       this.galleryIndex = this.galleryIndex === null ? 0 : null;
       this.renderStage();
+    });
+    $<HTMLButtonElement>('#receive-btn').addEventListener('click', () => {
+      void this.setReceiveMode(this.receiveMode === 'all' ? 'listen' : 'all');
     });
     for (const delta of [-1, 1]) {
       $(delta < 0 ? '#gallery-prev' : '#gallery-next').addEventListener('click', () => {
@@ -866,6 +871,10 @@ class App {
         toast(t('waiting.admitted'), { key: 'admitted', messageKey: 'waiting.admitted', cue: 'admitted', tone: 'ok', ms: 3600 });
       }
       this.render();
+      // The preference lives in this tab; a reconnect joins a fresh peer.
+      if (this.receiveMode === 'listen') {
+        socket.timeout(5000).emit('receive-mode:set', { mode: 'listen' }, () => {});
+      }
       if (!this.rest.paused) await this.openMedia();
       if (this.socket!==socket || !socket.connected) return;
       this.retryCount=0;
@@ -1989,6 +1998,7 @@ class App {
     this.selfHandRaised = false;
     this.speakerIds = [];
     this.dominantId = null;
+    this.receiveMode = 'all';
     this.pinnedKey = this.autoMainKey = null;
     this.layerByConsumer.clear();
     for (const el of this.tiles.values()) this.dropTile(el);
@@ -2075,6 +2085,25 @@ class App {
     }
     if (note.textContent !== text) note.textContent = text;
     note.classList.toggle('hidden', !text);
+
+    // Listen-only: the viewer stops camera video; audio and screen stay.
+    const listenOn = this.receiveMode === 'listen';
+    const receiveBtn = $<HTMLButtonElement>('#receive-btn');
+    receiveBtn.classList.toggle('on', listenOn);
+    receiveBtn.setAttribute('aria-pressed', String(listenOn));
+    receiveBtn.title = t(listenOn ? 'receive.titleOn' : 'receive.title');
+    receiveBtn.setAttribute('aria-label', receiveBtn.title);
+    const receiveIcon = listenOn ? 'video-off' : 'video';
+    const receiveIco = receiveBtn.querySelector<HTMLElement>('.ico');
+    if (receiveIco && receiveIco.dataset.icon !== receiveIcon) {
+      receiveIco.dataset.icon = receiveIcon;
+      receiveIco.innerHTML = icon(receiveIcon);
+    }
+    const receiveNote = $<HTMLElement>('#receive-note');
+    // A listener already has the guidance pill above; do not stack two notes.
+    const receiveText = listenOn && !text ? t('receive.note') : '';
+    if (receiveNote.textContent !== receiveText) receiveNote.textContent = receiveText;
+    receiveNote.classList.toggle('hidden', !receiveText);
 
     // Show what is actually being sent: no producer means the device is off.
     const micOff = this.micMuted || !this.micProducer;
@@ -2221,6 +2250,30 @@ class App {
     const joined = (m: TileModel): number => this.peers.get(m.peerId)?.joinedAt ?? 0;
     if (!gallery) people.sort((a, b) => Number(!!b.track) - Number(!!a.track) || joined(a) - joined(b));
     return [...screens, ...people];
+  }
+
+  /**
+   * Ask the server to stop or resume camera video for this viewer. Audio and
+   * screen sharing are never affected and other participants stay unchanged.
+   */
+  private async setReceiveMode(mode: 'all' | 'listen'): Promise<void> {
+    const socket = this.socket;
+    if (!socket?.connected || this.receiveMode === mode) return;
+    const previous = this.receiveMode;
+    this.receiveMode = mode;
+    if (mode === 'listen' && this.galleryIndex !== null) {
+      // The camera page needs cameras; leave it instead of showing empty tiles.
+      this.galleryIndex = null;
+      this.renderStage();
+    }
+    this.renderControls();
+    socket.timeout(5000).emit('receive-mode:set', { mode }, (err: Error | null, ack?: { ok?: boolean }) => {
+      if (this.socket !== socket) return;
+      if (!err && ack?.ok) return;
+      if (this.receiveMode === mode) this.receiveMode = previous;
+      this.renderControls();
+      toast(t('receive.error'), { key: 'receive', tone: 'warn' });
+    });
   }
 
   // Select by admission order, not camera availability. Sending the visible

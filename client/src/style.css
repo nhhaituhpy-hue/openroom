@@ -1959,7 +1959,8 @@ dialog h2 {
 }
 
 .ctrl.raise,
-.ctrl.record {
+.ctrl.record,
+#receive-btn {
   width: auto;
   padding: 0 18px;
   border-radius: 24px;
