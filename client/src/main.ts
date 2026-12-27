@@ -29,6 +29,8 @@ import './attention.css';
 import { RecordingGuardView } from './record-guard-view';
 import { guardCopy } from './record-guard-strings';
 import {Intermission,type Clock} from './intermission';
+import { DeviceCheck } from './device-check';
+import './device-check.css';
 
 // ---- helpers -------------------------------------------------------------
 
@@ -194,6 +196,7 @@ class App {
   private recVideos = new Map<string, HTMLVideoElement>();
   private recStatus: 'idle' | 'recording' | 'saving' | 'saved' | 'failed' = 'idle';
   private recStatusTimer: number | null = null;
+  private deviceCheck?: DeviceCheck;
 
   constructor() {
     initI18n();
@@ -254,6 +257,7 @@ class App {
     };
     $<HTMLButtonElement>('#tab-guest').addEventListener('click', () => this.showTab('guest'));
     $<HTMLButtonElement>('#tab-host').addEventListener('click', () => this.showTab('host'));
+    this.deviceCheck = new DeviceCheck(document, { t });
 
     $('#waiting-cancel').addEventListener('click', () => this.cancelWait?.());
     $<HTMLButtonElement>('#guest-join').addEventListener('click', () => void this.guestJoin());
@@ -468,6 +472,7 @@ class App {
   }
 
   private showTab(mode: 'guest' | 'host'): void {
+    this.deviceCheck?.close();
     if (mode === 'host' && this.signInDeferred) this.loadSignInOptions();
     $<HTMLButtonElement>('#tab-guest').classList.toggle('active', mode === 'guest');
     $<HTMLButtonElement>('#tab-host').classList.toggle('active', mode === 'host');
@@ -721,6 +726,7 @@ class App {
     this.joining = true;
     const epoch = ++this.epoch;
     if (!retry) {
+      this.deviceCheck?.close();
       // The public commitment pins the requested mode across reconnects.
       try {
         if (payload.role === 'guest') {
@@ -876,6 +882,7 @@ class App {
   private setWaiting(active: boolean): void {
     $('#waiting-status').classList.toggle('hidden', !active);
     $('#guest-form').classList.toggle('hidden', active);
+    $('#device-check-open').classList.toggle('hidden', active);
     for (const id of ['#tab-host', '#tab-guest']) $<HTMLButtonElement>(id).disabled = active;
     if (active) $('#waiting-cancel').focus();
   }
@@ -1174,6 +1181,7 @@ class App {
 
   private showMeeting(): void {
     this.showJoinError('');
+    this.deviceCheck?.close();
     $<HTMLDivElement>('#join-screen').classList.add('hidden');
     $<HTMLDivElement>('#meeting-screen').classList.remove('hidden');
   }

@@ -126,6 +126,10 @@
             </div>
           </div>
 
+          <button id="device-check-open" type="button" class="ghost block device-check-open">
+            <span class="ico" data-icon="settings" aria-hidden="true"></span><span data-i18n="deviceCheck.open"></span>
+          </button>
+
           <div id="waiting-status" class="hidden" role="status">
             <svg class="waiting-door" viewBox="0 0 152 94" width="152" height="94" aria-hidden="true"
                  fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -166,6 +170,30 @@
       <p id="compare-code" dir="ltr"></p>
       <p data-i18n="secure.compare"></p>
       <form method="dialog" class="dialog-actions"><button class="primary" data-i18n="admin.close"></button></form>
+    </dialog>
+
+    <dialog id="device-check-dialog" class="device-check" aria-labelledby="device-check-title" aria-describedby="device-check-intro">
+      <div class="dialog-head">
+        <h2 id="device-check-title" data-i18n="deviceCheck.title"></h2>
+        <button type="button" class="ghost icon-only" id="device-check-x" data-icon="x" data-i18n-title="panel.close"></button>
+      </div>
+      <p id="device-check-intro" class="note" data-i18n="deviceCheck.intro"></p>
+      <ul class="dc-list">
+        <li class="dc-row" data-check="speaker">
+          <h3><span class="ico" data-icon="radio" aria-hidden="true"></span><span data-i18n="deviceCheck.speaker"></span></h3>
+          <button type="button" class="ghost compact" id="dc-speaker" data-i18n="deviceCheck.speaker.test"></button>
+          <p class="dc-status" id="dc-speaker-status" role="status" aria-live="polite"></p>
+          <div class="dc-ask" id="dc-speaker-ask" hidden>
+            <span data-i18n="deviceCheck.speaker.ask"></span>
+            <button type="button" class="ghost compact" id="dc-speaker-yes" data-i18n="deviceCheck.speaker.yes"></button>
+            <button type="button" class="ghost compact" id="dc-speaker-no" data-i18n="deviceCheck.speaker.no"></button>
+          </div>
+        </li>
+      </ul>
+      <p class="note dc-hint" data-i18n="deviceCheck.optional"></p>
+      <div class="dialog-actions">
+        <button type="button" class="primary" id="device-check-done" data-i18n="deviceCheck.done"></button>
+      </div>
     </dialog>
 
     <!-- Meeting screen -->

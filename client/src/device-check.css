@@ -1,0 +1,101 @@
+/* Optional pre-join device check dialog. */
+
+.device-check {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 24px);
+}
+
+.device-check .note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.device-check-open {
+  margin-top: 10px;
+}
+
+.device-check-open .ico {
+  display: inline-flex;
+  margin-right: 8px;
+  vertical-align: -4px;
+}
+
+.dc-list {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+
+.dc-row h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dc-row h3 .ico {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.dc-row button {
+  min-height: 40px;
+}
+
+.dc-status {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.dc-status:empty {
+  display: none;
+}
+
+.dc-status[data-state='ok'] {
+  color: var(--ok);
+}
+
+.dc-status[data-state='warn'] {
+  color: var(--warn);
+}
+
+.dc-status[data-state='error'] {
+  color: var(--danger);
+}
+
+.dc-ask {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.dc-ask[hidden] {
+  display: none;
+}
+
+.dc-hint {
+  margin-top: 14px;
+}
