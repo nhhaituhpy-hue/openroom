@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AudioLossMeter, ConnectionQuality, audioSources, readRttMs, statList } from '../src/connection-quality.ts';
+import {
+  AudioLossMeter,
+  CLEAR_SAMPLES,
+  ConnectionQuality,
+  NetworkMonitor,
+  WEAK_SAMPLES,
+  audioSources,
+  readRttMs,
+  statList,
+} from '../src/connection-quality.ts';
 
 const pair = (over = {}) => ({ type: 'candidate-pair', state: 'succeeded', nominated: true, currentRoundTripTime: 0.042, ...over });
 const transport = (stats) => ({ getStats: async () => stats });
@@ -48,7 +57,7 @@ test('RP-06 the sampler reports nothing until a transport answers, then samples 
     },
     clearInterval: (timer) => { timer.cleared = true; },
   });
-  assert.deepEqual(quality.sample, { rttMs: null, lossPercent: null });
+  assert.deepEqual(quality.sample, { rttMs: null, lossPercent: null, state: 'normal' });
 
   quality.start();
   await new Promise((r) => setImmediate(r));
@@ -60,16 +69,16 @@ test('RP-06 the sampler reports nothing until a transport answers, then samples 
   current = transport([pair({ currentRoundTripTime: 0.05 })]);
   timers[0].cb();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples.at(-1), { rttMs: 50, lossPercent: null });
+  assert.deepEqual(samples.at(-1), { rttMs: 50, lossPercent: null, state: 'normal' });
 
   current = transport([pair({ currentRoundTripTime: 0.08 })]);
   timers[0].cb();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples.at(-1), { rttMs: 80, lossPercent: null });
+  assert.deepEqual(samples.at(-1), { rttMs: 80, lossPercent: null, state: 'normal' });
 
   quality.stop();
   assert.equal(timers[0].cleared, true);
-  assert.deepEqual(samples.at(-1), { rttMs: null, lossPercent: null }, 'leaving the call clears the panel');
+  assert.deepEqual(samples.at(-1), { rttMs: null, lossPercent: null, state: 'normal' }, 'leaving the call clears the panel');
 });
 
 test('RP-06 switching transports clears the old number before any new sample', async () => {
@@ -88,7 +97,7 @@ test('RP-06 switching transports clears the old number before any new sample', a
   });
   quality.start();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples.at(-1), { rttMs: 40, lossPercent: null });
+  assert.deepEqual(samples.at(-1), { rttMs: 40, lossPercent: null, state: 'normal' });
 
   // Reconnect: a new transport whose first stats call is still pending.
   let release;
@@ -96,11 +105,11 @@ test('RP-06 switching transports clears the old number before any new sample', a
   current = { getStats: () => pending };
   timers[0].cb();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples.at(-1), { rttMs: null, lossPercent: null }, 'the previous connection’s 40 ms is gone at once');
+  assert.deepEqual(samples.at(-1), { rttMs: null, lossPercent: null, state: 'normal' }, 'the previous connection’s 40 ms is gone at once');
 
   release([pair({ currentRoundTripTime: 0.11 })]);
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples.at(-1), { rttMs: 110, lossPercent: null });
+  assert.deepEqual(samples.at(-1), { rttMs: 110, lossPercent: null, state: 'normal' });
 });
 
 test('RP-06 latency falls back to the send transport while nothing is being received', async () => {
@@ -121,28 +130,28 @@ test('RP-06 latency falls back to the send transport while nothing is being rece
   });
   quality.start();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples.at(-1), { rttMs: 30, lossPercent: null }, 'a publishing host still sees a number');
+  assert.deepEqual(samples.at(-1), { rttMs: 30, lossPercent: null, state: 'normal' }, 'a publishing host still sees a number');
 
   // Receiving starts: the receive transport's own pair wins.
   recv = transport([pair({ currentRoundTripTime: 0.05 })]);
   timers[0].cb();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples.at(-1), { rttMs: 50, lossPercent: null });
+  assert.deepEqual(samples.at(-1), { rttMs: 50, lossPercent: null, state: 'normal' });
 
   // A replaced send transport clears the old value before the next sample.
   const before = samples.length;
   send = transport([pair({ currentRoundTripTime: 0.08 })]);
   timers[0].cb();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples[before], { rttMs: null, lossPercent: null }, 'the replaced connection’s number is cleared first');
-  assert.deepEqual(samples.at(-1), { rttMs: 50, lossPercent: null });
+  assert.deepEqual(samples[before], { rttMs: null, lossPercent: null, state: 'normal' }, 'the replaced connection’s number is cleared first');
+  assert.deepEqual(samples.at(-1), { rttMs: 50, lossPercent: null, state: 'normal' });
 
   // Neither transport has a sample: no number is invented.
   recv = transport([]);
   send = transport([]);
   timers[0].cb();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples.at(-1), { rttMs: null, lossPercent: null });
+  assert.deepEqual(samples.at(-1), { rttMs: null, lossPercent: null, state: 'normal' });
 });
 
 test('RP-06 a late stats result from an old transport is ignored', async () => {
@@ -169,17 +178,17 @@ test('RP-06 a late stats result from an old transport is ignored', async () => {
   current = newTransport;
   releaseOld([pair({ currentRoundTripTime: 0.9 })]);
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples.at(-1), { rttMs: null, lossPercent: null }, 'the old transport’s late 900 ms is ignored');
+  assert.deepEqual(samples.at(-1), { rttMs: null, lossPercent: null, state: 'normal' }, 'the old transport’s late 900 ms is ignored');
 
   timers[0].cb();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples.at(-1), { rttMs: 70, lossPercent: null }, 'the next sample comes from the new transport');
+  assert.deepEqual(samples.at(-1), { rttMs: 70, lossPercent: null, state: 'normal' }, 'the next sample comes from the new transport');
 
   // A stats call that throws leaves the panel with no number, not a stale one.
   current = { getStats: async () => { throw new Error('closed'); } };
   timers[0].cb();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples.at(-1), { rttMs: null, lossPercent: null }, 'a new transport that fails has no number');
+  assert.deepEqual(samples.at(-1), { rttMs: null, lossPercent: null, state: 'normal' }, 'a new transport that fails has no number');
 });
 
 
@@ -238,18 +247,105 @@ test('RP-07 the sampler carries the loss of the current transport and clears it 
   });
   quality.start();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples.at(-1), { rttMs: 50, lossPercent: null }, 'no delta yet');
+  assert.deepEqual(samples.at(-1), { rttMs: 50, lossPercent: null, state: 'normal' }, 'no delta yet');
 
   stats = [pair({ currentRoundTripTime: 0.05 }), inbound(7, 190, 10)];
   timers[0].cb();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples.at(-1), { rttMs: 50, lossPercent: 10 });
+  assert.deepEqual(samples.at(-1), { rttMs: 50, lossPercent: 10, state: 'normal' });
 
   // Same transport, no new audio packets: the loss is unknown, not 0 %.
   timers[0].cb();
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(samples.at(-1), { rttMs: 50, lossPercent: null });
+  assert.deepEqual(samples.at(-1), { rttMs: 50, lossPercent: null, state: 'normal' });
 
   quality.stop();
-  assert.deepEqual(samples.at(-1), { rttMs: null, lossPercent: null });
+  assert.deepEqual(samples.at(-1), { rttMs: null, lossPercent: null, state: 'normal' });
+});
+
+
+// ---- RP-08: weak network hint ---------------------------------------------
+
+test('RP-08 one bad sample never warns and a single good sample never clears the hint', () => {
+  const monitor = new NetworkMonitor();
+  assert.equal(monitor.push(40), 'normal', 'one bad sample is not a pattern');
+  assert.equal(monitor.push(40), 'normal');
+  assert.equal(monitor.push(40), 'weak', `${WEAK_SAMPLES} bad samples in a row warn once`);
+  assert.equal(monitor.push(60), 'weak', 'the hint stays on while the loss lasts');
+  assert.equal(monitor.push(0), 'weak', 'one good sample is not recovery yet');
+  assert.equal(monitor.push(0), 'weak');
+  assert.equal(monitor.push(0), 'normal', `${CLEAR_SAMPLES} good samples in a row clear it`);
+});
+
+test('RP-08 a good sample between bad ones resets the streak, and missing samples neither warn nor clear', () => {
+  const monitor = new NetworkMonitor();
+  monitor.push(30);
+  monitor.push(30);
+  monitor.push(0);
+  monitor.push(30);
+  monitor.push(30);
+  assert.equal(monitor.push(30), 'weak', 'three in a row after the break');
+  monitor.push(null);
+  monitor.push(null);
+  assert.equal(monitor.push(null), 'weak', 'unknown samples do not clear a warning');
+  assert.equal(monitor.push(3), 'weak', 'between the two thresholds the hint does not change');
+  assert.equal(monitor.push(0), 'weak', 'the recovery streak starts again');
+  assert.equal(monitor.push(0), 'weak');
+  assert.equal(monitor.push(0), 'normal');
+
+  const quiet = new NetworkMonitor();
+  quiet.push(null);
+  quiet.push(null);
+  assert.equal(quiet.push(null), 'normal', 'missing data is not a weak network either');
+  quiet.push(1);
+  quiet.push(1);
+  assert.equal(quiet.push(1), 'normal', 'low loss stays quiet');
+
+  monitor.reset();
+  assert.equal(monitor.current, 'normal');
+  assert.equal(monitor.push(30), 'normal', 'reset needs a fresh streak');
+});
+
+test('RP-08 the sampler turns the hint on after sustained loss and clears it after recovery', async () => {
+  const samples = [];
+  const timers = [];
+  let stats = [pair({ currentRoundTripTime: 0.05 }), inbound(9, 100, 0)];
+  const current = { getStats: async () => stats };
+  const quality = new ConnectionQuality({
+    getTransport: () => current,
+    onSample: (s) => samples.push(s),
+    setInterval: (cb, ms) => {
+      const timer = { cb, ms, cleared: false };
+      timers.push(timer);
+      return timer;
+    },
+    clearInterval: (timer) => { timer.cleared = true; },
+  });
+  quality.start();
+  await new Promise((r) => setImmediate(r));
+
+  // Three consecutive 2-second windows with 10 % loss.
+  let received = 100;
+  for (let i = 0; i < 3; i++) {
+    received += 90;
+    stats = [pair({ currentRoundTripTime: 0.05 }), inbound(9, received, 10 * (i + 1))];
+    timers[0].cb();
+    await new Promise((r) => setImmediate(r));
+  }
+  assert.deepEqual(samples.at(-1), { rttMs: 50, lossPercent: 10, state: 'weak' });
+  assert.equal(quality.sample.state, 'weak');
+
+  // Recovery: three good windows clear the hint again.
+  for (let i = 0; i < 3; i++) {
+    received += 100;
+    stats = [pair({ currentRoundTripTime: 0.05 }), inbound(9, received, 30)];
+    timers[0].cb();
+    await new Promise((r) => setImmediate(r));
+  }
+  assert.deepEqual(samples.at(-1), { rttMs: 50, lossPercent: 0, state: 'normal' });
+
+  // Leaving the call clears the hint with the transport.
+  quality.stop();
+  assert.equal(quality.sample.state, 'normal');
+  assert.deepEqual(samples.at(-1), { rttMs: null, lossPercent: null, state: 'normal' });
 });
