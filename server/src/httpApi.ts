@@ -10,6 +10,7 @@ import { changeRoot, FolderError, listFolders, recordingDay } from './driveFolde
 import { releaseLocal } from './localRelease.js';
 import { auditMedia, serveDriveMedia } from './recordingMedia.js';
 import { recordingMeta } from './recordingMeta.js';
+import { compareContent, partIdentity, partKey, storedPart, withPartLock } from './recordingDedupe.js';
 import { handleKeys } from './apiKeys.js';
 import { handleMcp } from './mcp.js';
 import { setupOpen, passwordWork, hashPassword, verifyPassword } from './owner.js';
@@ -991,8 +992,33 @@ export async function handleApi(
     const size = fs.statSync(filePath).size;
     const uploadedAt = Date.now();
     const day = recordingDay(url.searchParams.get('day'), uploadedAt);
-    try { saveRecording({...metadata.fields, id, roomName, fileName, size, uploadedAt}, day, sha256, intent, driveInitialized); }
-    catch { return sendJson(res, 503, { error:'storage-unavailable' }); }
+    // A retried part keeps its identity: same content returns the stored part,
+    // different content is a conflict. Permission was checked above on every try.
+    const part = partIdentity(s.email, metadata.fields ?? {});
+    try {
+      if (part) {
+        const outcome = await withPartLock(partKey(part), () => {
+          const existing = storedPart(part);
+          if (existing) return compareContent(existing, sha256, size);
+          saveRecording({...metadata.fields, id, recorder: part.recorder, roomName, fileName, size, uploadedAt}, day, sha256, intent, driveInitialized);
+          return { kind: 'stored' as const, id, size };
+        });
+        if (outcome.kind !== 'stored') {
+          await fs.promises.rm(filePath, { force: true });
+          if (outcome.kind === 'same') {
+            logger.info(`[recording] ${s.email} re-sent ${fileName}; already stored as ${outcome.id}`);
+            return sendJson(res, 200, { ok: true, id: outcome.id, size: outcome.size, duplicate: true });
+          }
+          logger.warn(`[recording] ${s.email} sent different bytes for ${fileName}; kept ${outcome.id}`);
+          return sendJson(res, 409, { error: 'part-conflict', id: outcome.id });
+        }
+      } else {
+        saveRecording({...metadata.fields, id, roomName, fileName, size, uploadedAt}, day, sha256, intent, driveInitialized);
+      }
+    } catch {
+      await fs.promises.rm(filePath, { force: true });
+      return sendJson(res, 503, { error:'storage-unavailable' });
+    }
     pruneSummaries();
     logger.info(`[recording] ${s.email} uploaded ${fileName} (${size} bytes)`);
     return sendJson(res, 200, { ok: true, id, size });

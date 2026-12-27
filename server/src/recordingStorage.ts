@@ -228,6 +228,7 @@ export function recordingIntent() {
 }
 
 export function saveRecording(record: RecordingRecord, day: string, sha256: string, intent: ReturnType<typeof recordingIntent>, initialized: () => void) {
+  record.sha256 = sha256;
   if (intent) record.export = { ...intent, day, sha256,
     state:intent.destination === destination() && store.data.storage?.policy.mode !== 'server' ? 'pending' : 'blocked' };
   store.data.recordings[record.id] = record;

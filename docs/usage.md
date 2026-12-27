@@ -82,6 +82,8 @@ Each recording browser mixes the media it receives and its own microphone, not e
 
 While parts are being saved, the recorder lists each part and its state: **Sending**, **Saved on server**, **No answer yet** or **Refused by server**. A missing answer is never shown as saved or as lost, and the list only covers the server copy — Drive export is shown separately in the library. Parts that are unclear or refused keep a download link in the tab.
 
+If a part is sent again, the server matches it by recorder, room, session and part number. Identical bytes return the part already stored without a second copy; different bytes are refused as a conflict and never overwrite it.
+
 | Warning | What to do |
 | --- | --- |
 | Five minutes left in the two-hour window | **Record another 2 hours** starts a fresh window from the click, including for solo lessons. Otherwise recording stops, not the meeting. |

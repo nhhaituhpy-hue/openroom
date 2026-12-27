@@ -92,6 +92,10 @@ export interface RecordingRecord {
   part?: number;
   startedAt?: number;
   durationMs?: number;
+  /** Account that uploaded the part; scopes duplicate matching. */
+  recorder?: string;
+  /** Content hash of the stored bytes; absent on rows written before it existed. */
+  sha256?: string;
   id: string;
   roomName: string;
   fileName: string;

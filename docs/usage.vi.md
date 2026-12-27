@@ -82,6 +82,8 @@ Mỗi trình duyệt ghi độc lập, kết hợp hình và tiếng nhận đư
 
 Trong lúc lưu, danh sách phần hiện từng phần và trạng thái: **Đang gửi**, **Đã lưu trên máy chủ**, **Chưa rõ kết quả** hoặc **Máy chủ từ chối**. Thiếu phản hồi không bao giờ bị hiện là đã lưu hay chắc chắn mất, và danh sách chỉ nói về bản trên máy chủ — trạng thái xuất Drive xem riêng trong thư viện. Phần chưa rõ hoặc bị từ chối vẫn giữ liên kết tải về trong thẻ.
 
+Nếu một phần được gửi lại, máy chủ đối chiếu theo người ghi, phòng, phiên và số phần: cùng nội dung thì trả về phần đã lưu, không tạo bản thứ hai; khác nội dung thì báo xung đột và không ghi đè.
+
 | Cảnh báo | Cách xử lý |
 | --- | --- |
 | Còn năm phút trong giới hạn hai giờ | Chọn **Ghi thêm 2 giờ** để tính lại từ lúc bấm, kể cả khi tự ghi bài một mình. Nếu không, chỉ bản ghi dừng, cuộc họp vẫn tiếp tục. |
