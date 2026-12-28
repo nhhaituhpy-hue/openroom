@@ -141,7 +141,6 @@ class App {
   private speakerId = '';
   private speakerChecked = false;
   private lastReactionAt = 0;
-  private selfRoleHostSeen = false;
   private audioOptions: AudioOptions = readAudioOptions(localStorage.getItem(AUDIO_OPTION_KEY));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private webcamProducer: any = null;
