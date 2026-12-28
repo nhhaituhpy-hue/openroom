@@ -8,6 +8,7 @@ import { storageReport } from './storageReport.js';
 import { HostResources, resourceReport } from './resourceMonitor.js';
 import { readPolicy, savePolicy, usageReport } from './usageStats.js';
 import { exportConfigBackup } from './configBackup.js';
+import { readWebhook, saveWebhook, sendEvent } from './webhook.js';
 import { MAX_LOGO_BYTES, readBranding, readLogo, removeBrandLogo, resetBranding, saveBrandAccent, saveBrandLogo, saveBrandName } from './branding.js';
 import { applyRestore, previewRestore, undoAvailable, undoRestore } from './configRestore.js';
 import { aiSettings, readAI, saveAI } from './aiSettings.js';
@@ -981,6 +982,30 @@ export async function handleApi(
       const code = ['stale', 'too-big', 'invalid-image', 'contrast'].includes(message) ? message : 'invalid';
       return sendJson(res, status, { error: code });
     }
+  }
+
+  // RP-58: the n8n webhook. One event (meeting.ended), a destination the
+  // administrator sets and can test, an event id per delivery, and an off switch.
+  if (path === '/api/admin/webhook' || path === '/api/admin/webhook/test') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    if (path === '/api/admin/webhook' && method === 'GET') return sendJson(res, 200, readWebhook());
+    if (path === '/api/admin/webhook' && method === 'PUT') {
+      const input = await body(req);
+      if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+      const result = saveWebhook(input);
+      if (!result.ok) return sendJson(res, result.error === 'stale' ? 409 : result.error === 'invalid-url' || result.error === 'blocked-host' ? 400 : 400, { error: result.error });
+      return sendJson(res, 200, { ok: true, ...result.settings });
+    }
+    if (path === '/api/admin/webhook/test' && method === 'POST') {
+      if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+      if (!readWebhook().url) return sendJson(res, 409, { error: 'no-url' });
+      const result = await sendEvent({ meetingId: 'test', startedAt: new Date().toISOString(), endedAt: new Date().toISOString(),
+        durationSeconds: 0, peakParticipants: 0, joins: 0 }, { test: true, force: true });
+      return sendJson(res, 200, result);
+    }
+    return sendJson(res, 405, { error: 'invalid' });
   }
 
   // RP-55: preview and apply a configuration restore, and undo the last one.
