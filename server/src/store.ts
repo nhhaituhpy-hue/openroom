@@ -130,6 +130,20 @@ interface StateShape {
   rooms: Record<string, RoomRecord>; // keyed by inviteCode
   meetings: Record<string, MeetingRecord>; // keyed by roomId
   recordings: Record<string, RecordingRecord>; // keyed by recording id
+  templates?: Record<string, RoomTemplate>; // RP-30 saved room settings, keyed by template id
+}
+
+// Only ordinary room settings: never a guest, a secret, an invite code, a
+// public flag or a recording.
+export interface RoomTemplate {
+  id: string;
+  name: string;
+  waitingRoom: boolean;
+  durationMinutes: number;
+  audience?: string;
+  description?: string;
+  important?: boolean;
+  createdAt: number;
 }
 
 const DEFAULT_STATE: StateShape = {
@@ -167,7 +181,7 @@ function snapshot(raw: Partial<StateShape>): StateShape {
       (raw.retentionDays !== undefined && (!Number.isInteger(raw.retentionDays) || raw.retentionDays < 0 || raw.retentionDays > 3650)) ||
       (raw.downloads !== undefined && (!Array.isArray(raw.downloads) || raw.downloads.some(d =>
         !record(d) || !Number.isSafeInteger(d.ts) || typeof d.email !== 'string' || typeof d.recordingId !== 'string'))) ||
-      [raw.rooms, raw.meetings, raw.recordings].some(v => v !== undefined && !record(v))) {
+      [raw.rooms, raw.meetings, raw.recordings, raw.templates].some(v => v !== undefined && !record(v))) {
     throw new Error('Invalid openroom.json structure; restore a protected backup');
   }
   return {
@@ -183,6 +197,7 @@ function snapshot(raw: Partial<StateShape>): StateShape {
     ...(raw.storage && {storage: raw.storage}),
     downloads: raw.downloads ?? [], retentionDays: raw.retentionDays ?? 0,
     rooms: raw.rooms ?? {}, meetings: raw.meetings ?? {}, recordings: raw.recordings ?? {},
+    ...(raw.templates && Object.keys(raw.templates).length ? { templates: raw.templates } : {}),
   };
 }
 
