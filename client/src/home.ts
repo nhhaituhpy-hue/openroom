@@ -571,7 +571,7 @@ function bind(): void {
         skip, durationMinutes: 60, waitingRoom: true,
       },
     }).then((res) => {
-      if (res.error) { seriesStatus.textContent = t('series.failed'); return; }
+      if (res.error) { seriesStatus.textContent = t(res.error === 'forbidden' ? 'series.adminOnly' : 'series.failed'); return; }
       seriesStatus.textContent = `${t('series.saved')} (${res.created?.length ?? 0})`;
     });
   });
