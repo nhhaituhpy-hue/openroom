@@ -7,7 +7,7 @@ import { api } from './api';
 import { bindLogout } from './logout';
 import { localDate, type ScheduleRoom } from './schedule-form';
 import { bindSchedule } from './schedule-form-dialog';
-import { newSeriesId, weeklyDays } from './series-form';
+import { dailyDays, monthlyDays, newSeriesId, weeklyDays } from './series-form';
 import { scheduleText } from './schedule-form-copy';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
@@ -509,7 +509,14 @@ function bind(): void {
     seriesWeekday.value = chosen;
   };
   const renderSeries = () => {
-    const days = weeklyDays(seriesStart.value, Number(seriesWeekday.value), Number(seriesCount.value));
+    const repeat = $<HTMLSelectElement>('#series-repeat').value;
+    $('#series-dom-field').hidden = repeat !== 'monthly';
+    const dom = Number($<HTMLInputElement>('#series-dom').value);
+    const days = repeat === 'daily'
+      ? dailyDays(seriesStart.value, Number(seriesCount.value))
+      : repeat === 'monthly'
+        ? monthlyDays(seriesStart.value, Number(seriesCount.value), dom >= 1 && dom <= 31 ? dom : undefined)
+        : weeklyDays(seriesStart.value, Number(seriesWeekday.value), Number(seriesCount.value));
     seriesList.replaceChildren();
     for (const day of days) {
       const item = document.createElement('li');
@@ -536,10 +543,16 @@ function bind(): void {
   $('#series').addEventListener('click', openSeries);
   $('#series-cancel').addEventListener('click', () => seriesDialog.close());
   $('#series-close').addEventListener('click', () => seriesDialog.close());
-  for (const input of [seriesStart, seriesCount, seriesWeekday]) input.addEventListener('change', renderSeries);
+  for (const input of [seriesStart, seriesCount, seriesWeekday, $('#series-repeat'), $('#series-dom')]) input.addEventListener('change', renderSeries);
   $('#series-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    const days = weeklyDays(seriesStart.value, Number(seriesWeekday.value), Number(seriesCount.value));
+    const repeat = $<HTMLSelectElement>('#series-repeat').value;
+    const dom = Number($<HTMLInputElement>('#series-dom').value);
+    const days = repeat === 'daily'
+      ? dailyDays(seriesStart.value, Number(seriesCount.value))
+      : repeat === 'monthly'
+        ? monthlyDays(seriesStart.value, Number(seriesCount.value), dom >= 1 && dom <= 31 ? dom : undefined)
+        : weeklyDays(seriesStart.value, Number(seriesWeekday.value), Number(seriesCount.value));
     const skip = days.filter(day => {
       const box = document.querySelector<HTMLInputElement>(`#series-day-${day}`);
       return box && !box.checked;
@@ -550,7 +563,8 @@ function bind(): void {
     void api<{ created?: string[]; error?: string }>('/api/series', {
       method: 'POST',
       body: {
-        seriesId, name, weekday: Number(seriesWeekday.value), startDay: seriesStart.value,
+        seriesId, name, repeat, ...(repeat === 'monthly' ? { dayOfMonth: dom } : {}),
+        weekday: Number(seriesWeekday.value), startDay: seriesStart.value,
         timeOfDay: $<HTMLInputElement>('#series-time').value, count: days.length - skip.length,
         skip, durationMinutes: 60, waitingRoom: true,
       },
