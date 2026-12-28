@@ -80,7 +80,7 @@ Trong phòng thường, xin phép mọi người về việc ghi âm, ghi hình 
 
 Mỗi trình duyệt ghi độc lập, kết hợp hình và tiếng nhận được với mic của mình, không ghi riêng từng người. Dùng trình duyệt hỗ trợ MediaRecorder với WebM. Các phần được đánh số, mỗi phần khoảng hai phút hoặc 12 MiB, tùy mốc nào đến trước. **Dừng** và chờ xác nhận lưu trước khi rời phòng, đăng xuất hoặc đóng thẻ.
 
-Trong lúc lưu, danh sách phần hiện từng phần và trạng thái: **Đang gửi**, **Đã lưu trên máy chủ**, **Chưa rõ kết quả** hoặc **Máy chủ từ chối**. Thiếu phản hồi không bao giờ bị hiện là đã lưu hay chắc chắn mất, và danh sách chỉ nói về bản trên máy chủ — trạng thái xuất Drive xem riêng trong thư viện. Phần chưa rõ hoặc bị từ chối vẫn giữ liên kết tải về trong thẻ.
+Trong lúc lưu, danh sách phần hiện từng phần và trạng thái: **Đang gửi**, **Đã lưu trên máy chủ**, **Chưa rõ kết quả** hoặc **Máy chủ từ chối**. Thiếu phản hồi không bao giờ bị hiện là đã lưu hay chắc chắn mất, và danh sách chỉ nói về bản trên máy chủ — trạng thái xuất Drive xem riêng trong thư viện. Phần chưa rõ hoặc bị từ chối vẫn giữ liên kết tải về trong thẻ. Chủ phòng có thể chọn **Giữ phần chưa gửi trên máy này** trong bảng phần ghi: phần chưa xác nhận được lưu trong trình duyệt này 7 ngày, tối đa 500 MB, phần cũ nhất bị xóa trước, và chỉ tài khoản đang đăng nhập đã ghi phần đó mới thấy, gửi lại hay xóa được. Mặc định tắt và không tự gửi cho đến khi bạn chọn **Gửi lại**.
 
 Phần chưa có phản hồi hoặc bị từ chối vẫn giữ bản trong thẻ và hiện nút **Gửi lại**. Bấm để gửi lại đúng phần đó, kể cả khi máy chủ đã lưu — khi đó máy chủ trả về phần đã lưu chứ không tạo bản trùng. Không có lần gửi lại tự động, liên kết tải về vẫn còn cho đến khi phần được xác nhận; nếu đã hết quyền, máy chủ từ chối.
 
