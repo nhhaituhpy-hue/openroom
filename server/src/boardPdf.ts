@@ -22,6 +22,28 @@ export function jpegSize(bytes: Buffer): { w: number; h: number } | null {
   return null;
 }
 
+// Browsers tag a canvas JPEG with JFIF, an ICC profile and Adobe markers;
+// several readers (poppler among them) then draw the image blank. Dropping
+// those metadata segments before embedding leaves a plain JFIF-free JPEG that
+// every reader decodes — the picture itself is untouched.
+export function stripJpegMetadata(bytes: Buffer): Buffer {
+  if (!(bytes[0] === 0xff && bytes[1] === 0xd8)) return bytes;
+  const out: Buffer[] = [bytes.subarray(0, 2)];
+  let i = 2;
+  while (i + 3 < bytes.length) {
+    if (bytes[i] !== 0xff) { i++; continue; }
+    const marker = bytes[i + 1];
+    if (marker === 0xda || marker === 0xd9) { out.push(bytes.subarray(i)); return Buffer.concat(out); }
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { out.push(bytes.subarray(i, i + 2)); i += 2; continue; }
+    const len = bytes.readUInt16BE(i + 2);
+    if (len < 2 || i + 2 + len > bytes.length) return bytes;
+    if (marker >= 0xe0 && marker <= 0xef || marker === 0xfe) { i += 2 + len; continue; }
+    out.push(bytes.subarray(i, i + 2 + len));
+    i += 2 + len;
+  }
+  return bytes;
+}
+
 const rgb = (hex: string): [number, number, number] => {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   if (!m) return [0.12, 0.1, 0.09];
@@ -32,7 +54,7 @@ const f = (n: number): string => (Math.round(n * 100) / 100).toString();
 export function boardPdf(board: { strokes: Stroke[]; images: BoardImage[] }): Buffer {
   const images: { img: BoardImage; bytes: Buffer; w: number; h: number }[] = [];
   for (const img of board.images) {
-    const bytes = Buffer.from(img.data, 'base64');
+    const bytes = stripJpegMetadata(Buffer.from(img.data, 'base64'));
     const size = jpegSize(bytes);
     if (size) images.push({ img, bytes, w: size.w, h: size.h });
   }
