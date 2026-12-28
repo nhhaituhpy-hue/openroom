@@ -1348,10 +1348,27 @@ class App {
       toast(t(data.on ? 'captions.peerOn' : 'captions.peerOff', { name: data.name ?? '' }), { key: `captions-${data.peerId}`, tone: 'info' });
       if (data.peerId === this.selfId && !data.on && this.captionOn) this.stopCaptions();
     });
-    this.socket.on('caption:text', (data: { peerId: string; name: string; text: string }) => {
+    this.socket.on('caption:text', (data: { peerId: string; name: string; text: string; lang?: string }) => {
       if (!data?.text) return;
       this.captionLines = [...this.captionLines.slice(-2), { name: data.name ?? '', text: data.text }];
       this.syncCaptionUi();
+    });
+    this.socket.on('caption:translation', (data: { peerId: string; name: string; text: string; lang?: string }) => {
+      if (!data?.text || !this.captionLines.length) return;
+      const last = this.captionLines[this.captionLines.length - 1];
+      if (last.name !== (data.name ?? '')) return;
+      this.captionLines = [...this.captionLines.slice(0, -1), { ...last, translation: data.text, failed: false }];
+      this.syncCaptionUi();
+    });
+    this.socket.on('caption:translation-failed', (data: { peerId: string; lang?: string }) => {
+      if (!this.captionLines.length) return;
+      const last = this.captionLines[this.captionLines.length - 1];
+      this.captionLines = [...this.captionLines.slice(0, -1), { ...last, failed: true }];
+      this.syncCaptionUi();
+    });
+    this.socket.on('caption:translate', (data: { peerId: string; name: string; lang: string | null }) => {
+      if (!data?.peerId) return;
+      toast(t('captions.peerTranslate', { name: data.name ?? '' }), { key: `captions-tr-${data.peerId}`, tone: 'info' });
     });
     this.socket.on('group:warning', (data: { secondsLeft: number }) => {
       if (data?.secondsLeft) toast(t('group.timerWarn', { n: String(data.secondsLeft) }), { key: 'group', tone: 'warn' });
@@ -1925,7 +1942,8 @@ class App {
   // RP-47: live captions. Off until this speaker agrees; stopping stops the work.
   private captionRecorder: MediaRecorder | null = null;
   private captionOn = false;
-  private captionLines: { name: string; text: string }[] = [];
+  private captionLines: { name: string; text: string; translation?: string; failed?: boolean }[] = [];
+  private captionTranslate = false;
   private boardDraft: [number, number][] | null = null;
 
   private setupBoard(): void {
@@ -2426,6 +2444,22 @@ class App {
       off.textContent = t('captions.off');
       off.addEventListener('click', () => this.stopCaptions());
     }
+    // RP-48: an optional English line under the Vietnamese source. The source
+    // line stays whatever happens to the translation.
+    const translateLabel = $('#captions-translate-label');
+    if (translateLabel) translateLabel.textContent = t('captions.translate');
+    const translate = $<HTMLSelectElement>('#captions-translate');
+    if (translate) {
+      const off = translate.querySelector<HTMLOptionElement>('option[value="off"]');
+      const en = translate.querySelector<HTMLOptionElement>('option[value="en"]');
+      if (off) off.textContent = t('captions.translateOff');
+      if (en) en.textContent = t('captions.translateEn');
+      translate.value = this.captionTranslate ? 'en' : 'off';
+      translate.addEventListener('change', () => {
+        this.captionTranslate = translate.value === 'en';
+        if (this.socket?.connected) this.socket.emit('caption:translate', { lang: this.captionTranslate ? 'en' : 'off' });
+      });
+    }
     const toggle = $('#captions-btn');
     if (toggle) {
       toggle.setAttribute('title', t('captions.title'));
@@ -2443,6 +2477,7 @@ class App {
     if (!track || track.readyState !== 'live') { toast(t('captions.needMic'), { key: 'captions', tone: 'warn' }); return; }
     this.socket.emit('caption:start', {}, (ack: any) => {
       if (!ack?.ok) { toast(t('captions.disabled'), { key: 'captions', tone: 'warn' }); return; }
+      if (this.captionTranslate) this.socket?.emit('caption:translate', { lang: 'en' });
       this.beginCaptionRecording(track);
     });
   }
@@ -2498,6 +2533,17 @@ class App {
         const who = document.createElement('strong');
         who.textContent = `${line.name}: `;
         item.append(who, document.createTextNode(line.text));
+        if (line.translation) {
+          const translated = document.createElement('span');
+          translated.className = 'caption-translation';
+          translated.textContent = line.translation;
+          item.append(translated);
+        } else if (line.failed) {
+          const note = document.createElement('span');
+          note.className = 'caption-failed';
+          note.textContent = t('captions.translationFailed');
+          item.append(note);
+        }
         layer.append(item);
       }
     }

@@ -34,7 +34,7 @@ import { annotationStoreFor } from '../annotations.js';
 import { dropGroupRegistry, groupRegistryFor, groupsBlock, isGroupRoom } from '../groups.js';
 import { distribute, verifyPlan, type Candidate } from '../groupAssign.js';
 import { planTimer, remainingSeconds } from '../groupTimer.js';
-import { CAPTION_LANGUAGE, CaptionSession, captionsAvailable, openaiCaptionProvider } from '../captions.js';
+import { CAPTION_LANGUAGE, CaptionSession, captionsAvailable, openaiCaptionProvider, openaiCaptionTranslator } from '../captions.js';
 import { readAI } from '../aiSettings.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
@@ -1369,7 +1369,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       let settings;
       try { settings = readAI(); } catch { return null; }
       if (!captionsAvailable(settings)) return null;
-      const created = new CaptionSession(openaiCaptionProvider(settings));
+      const created = new CaptionSession(openaiCaptionProvider(settings), undefined, openaiCaptionTranslator(settings));
       captionSessions.set(id, created);
       return created;
     };
@@ -1400,8 +1400,25 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       const audio = Buffer.from(data.audio, 'base64');
       const result = await session.chunk(peer.id, audio, String(data?.mime ?? 'audio/webm'));
       if (!result.ok) return ack?.({ error: result.reason });
-      io.to(roomId).emit('caption:text', { peerId: peer.id, name: peer.displayName, text: result.text });
+      // RP-48: the source caption is sent first and on its own; a translation
+      // is an extra line that may fail without taking the source with it.
+      io.to(roomId).emit('caption:text', { peerId: peer.id, name: peer.displayName, text: result.text, lang: CAPTION_LANGUAGE });
+      if (session.translating) {
+        const translated = await session.translateFor(peer.id, result.text);
+        if (translated.ok) io.to(roomId).emit('caption:translation', { peerId: peer.id, name: peer.displayName, text: translated.text, lang: session.translating });
+        else io.to(roomId).emit('caption:translation-failed', { peerId: peer.id, lang: session.translating });
+      }
       ack?.({ ok: true });
+    });
+
+    socket.on('caption:translate', (data: any, ack?: Ack) => {
+      if (!peer || !roomId) return ack?.({ error: 'not-joined' });
+      const session = captionSessions.get(roomId);
+      if (!session || !session.has(peer.id)) return ack?.({ error: 'no-consent' });
+      const target = data?.lang === 'en' ? 'en' : null;
+      session.setTranslate(target);
+      io.to(roomId).emit('caption:translate', { peerId: peer.id, name: peer.displayName, lang: target });
+      ack?.({ ok: true, lang: target });
     });
 
     const onLeave = (): void => {
