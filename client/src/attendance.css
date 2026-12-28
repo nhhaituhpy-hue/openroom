@@ -1,0 +1,7 @@
+/* RP-28/29: the attendance dialog in the admin dashboard. */
+dialog.attend { max-width: min(760px, 94vw); width: 100%; padding: 1.4rem 1.5rem; border-radius: 18px; }
+dialog.attend h2 { margin: 0 0 .35rem; font-size: 1.15rem; }
+.attend-table { width: 100%; border-collapse: collapse; margin: .8rem 0; font-size: .92rem; }
+.attend-table th, .attend-table td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--border, #e2d6bd); }
+.attend-table th { font-weight: 600; color: var(--muted-foreground, #5f5140); }
+.attend-table tr[data-verified='connection'] td:first-child::after { content: ' •'; color: var(--muted-foreground, #5f5140); }

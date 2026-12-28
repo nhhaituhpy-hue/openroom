@@ -7,6 +7,7 @@ import { initConfigBackup } from './config-backup';
 import { initConfigRestore } from './config-restore';
 import { initBrandingAdmin } from './branding-admin';
 import { initWebhook } from './webhook';
+import { initAttendance } from './attendance-view';
 import { copyCode } from './invite-copy';
 import { initDriveSettings } from './drive-settings';
 import { initAdminRoom } from './admin-room';
@@ -48,6 +49,7 @@ const configBackup = initConfigBackup();
 const configRestore = initConfigRestore();
 const brandingAdmin = initBrandingAdmin();
 const webhookAdmin = initWebhook();
+initAttendance();
 void showBranding();
 const drive = initDriveSettings(cfg => {
   storage.load(cfg);
@@ -475,6 +477,7 @@ function renderRooms(rooms: RoomRecord[]): void {
         ${status}
         <span class="r-host">${fmtDateTime(r.createdAt)}</span>
         <button data-copy="${esc(r.inviteCode)}">${t('admin.copy')}</button>
+        <button data-attendance="${esc(r.roomId)}" data-attendance-name="${esc(r.name)}">${t('attend.button')}</button>
         <button class="close" data-close="${esc(r.roomId)}">${t('admin.close')}</button>
       </div>`;
     })
