@@ -24,9 +24,19 @@ import { validateSession, watchSession, type Session } from '../auth.js';
 import { preserveManagerTails, type ManagerRecorder, logMeetingEvent, touchMeetingPeak, memberStatus, pause, resume, stop } from '../sessions.js';
 import { isReactionIcon, ReactionLimiter } from '../reactions.js';
 import { QuestionStore } from '../questions.js';
+import { PollStore } from '../poll.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
 const questionStores = new Map<string, QuestionStore>();
+
+// Same rule as questions: the poll store is resolved per room on first use,
+// never captured while the socket is still outside any room.
+const pollStores = new Map<string, PollStore>();
+function pollStoreFor(roomId: string): PollStore {
+  let store = pollStores.get(roomId);
+  if (!store) { store = new PollStore(); pollStores.set(roomId, store); }
+  return store;
+}
 
 // One store per room, created on first use. It must not be captured when the
 // socket connects: at that moment the peer has not joined a room yet.
@@ -777,6 +787,30 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (!peer || !roomId) return;
       if (!questionStoreFor(roomId).setAnswered(String(data?.id ?? ''), Boolean(data?.answered), peer.role)) return;
       broadcastQuestions();
+    });
+
+    // --- Quick poll ------------------------------------------------------
+    // A host opens and closes; every joined peer gets one ballot that can be
+    // changed. Peers waiting in the lobby are not in the peer list.
+    const broadcastPoll = (): void => {
+      if (!roomId) return;
+      const store = pollStoreFor(roomId);
+      const poll = store.view();
+      for (const other of sfu.getRoom(roomId)?.listPeers() ?? []) {
+        io.to(other.id).emit('poll', { poll, mine: store.myVote(other.id) ?? null });
+      }
+    };
+    socket.on('poll:open', (data: any) => {
+      if (!peer || !roomId) return;
+      if (pollStoreFor(roomId).open(peer.role, data?.question, data?.options)) broadcastPoll();
+    });
+    socket.on('poll:vote', (data: any) => {
+      if (!peer || !roomId) return;
+      if (pollStoreFor(roomId).vote(String(data?.optionId ?? ''), peer.id)) broadcastPoll();
+    });
+    socket.on('poll:close', () => {
+      if (!peer || !roomId) return;
+      if (pollStoreFor(roomId).close(peer.role)) broadcastPoll();
     });
 
     socket.on('approve-speak', (data: any) => {
