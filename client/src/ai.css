@@ -78,3 +78,13 @@
 .summary-minutes-list {margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;}
 .summary-minutes-list li {display:flex;gap:8px;align-items:baseline;}
 .summary-minutes-list button {flex:none;font-variant-numeric:tabular-nums;}
+
+/* RP-44: action items from the draft, confirmed by a person. */
+.summary-actions-list {margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:10px;}
+.action-row {display:flex;flex-direction:column;gap:4px;}
+.action-text {margin:0;font-weight:600;}
+.action-fields {display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;}
+.action-fields label {display:flex;flex-direction:column;gap:2px;font-size:12px;}
+.action-fields input {padding:4px 6px;min-width:120px;}
+.action-missing {margin:0;font-size:12px;}
+.action-confirmed {margin:0;font-size:13px;font-weight:600;}
