@@ -35,6 +35,7 @@ import { ConnectionQuality, type QualitySample } from './connection-quality';
 import './connection-quality.css';
 import { RecordingParts, PART_STATE_KEY } from './recording-parts';
 import { IdbQueueStore, LocalQueue, partKey, queueEnabled, QUEUE_SETTING, type QueuedPart } from './recording-queue';
+type QaItem = { id: string; peerId: string; displayName: string; text: string; ts: number; answered: boolean };
 import { REACTION_COOLDOWN_MS, REACTION_ICONS, REACTION_SHOW_MS, REACTION_SVG, reactionAllowed, reactionVisible, type ReactionIcon } from './reactions';
 import { AUDIO_OPTION_KEY, AUDIO_OPTION_KEYS, audioConstraints, readAudioOptions, supportedAudioOptions, type AudioOptionKey, type AudioOptions } from './audio-options';
 
@@ -343,6 +344,7 @@ class App {
     navigator.mediaDevices?.addEventListener?.('devicechange', () => void this.fillSpeakerSelect());
     this.setupAudioOptions();
     this.setupReactions();
+    this.setupQa();
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
@@ -1291,6 +1293,7 @@ class App {
       this.render();
     });
     this.socket.on('reaction:show', (msg: { peerId: string; displayName: string; icon: ReactionIcon; ts: number }) => this.showReaction(msg));
+    this.socket.on('questions', (list: QaItem[]) => this.renderQuestions(list));
     this.socket.on('chat', (msg: { peerId: string; displayName: string; text: string; ts: number }) => {
       this.addChatMessage(msg);
     });
@@ -1733,6 +1736,63 @@ class App {
     bubble.append(label);
     layer.append(bubble);
     window.setTimeout(() => { if (!reactionVisible(shownAt, Date.now(), REACTION_SHOW_MS)) bubble.remove(); }, REACTION_SHOW_MS);
+  }
+
+  // Q&A panel. The list only ever arrives for peers who are in the room, so
+  // a guest still waiting in the lobby sees nothing here. Only a host is
+  // offered the answered toggle; the server refuses the call from anyone else.
+  private setupQa(): void {
+    const panel = $('#qa-panel');
+    const form = $<HTMLFormElement>('#qa-form');
+    if (!panel || !form) return;
+    const title = $('#qa-title');
+    if (title) title.textContent = t('qa.title');
+    const input = $<HTMLInputElement>('#qa-input');
+    if (input) input.placeholder = t('qa.placeholder');
+    const send = $('#qa-send');
+    if (send) send.textContent = t('qa.send');
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const text = input?.value.trim() ?? '';
+      if (!text || !this.socket?.connected) return;
+      this.socket.emit('question:add', { text });
+      if (input) input.value = '';
+    });
+    panel.classList.remove('hidden');
+  }
+
+  private renderQuestions(list: QaItem[]): void {
+    const host = $('#qa-list');
+    if (!host) return;
+    host.replaceChildren(...list.map((item) => {
+      const row = document.createElement('li');
+      row.className = item.answered ? 'qa-item answered' : 'qa-item';
+      row.dataset.id = item.id;
+      const who = document.createElement('span');
+      who.className = 'qa-who';
+      who.textContent = item.displayName;
+      const text = document.createElement('span');
+      text.className = 'qa-text';
+      text.textContent = item.text;
+      row.append(who, text);
+      if (item.answered) {
+        const badge = document.createElement('span');
+        badge.className = 'qa-badge';
+        badge.textContent = t('qa.answered');
+        row.append(badge);
+      }
+      if (this.selfRole === 'host') {
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'qa-toggle';
+        toggle.textContent = item.answered ? t('qa.unmark') : t('qa.mark');
+        toggle.addEventListener('click', () => {
+          if (this.socket?.connected) this.socket.emit('question:answer', { id: item.id, answered: !item.answered });
+        });
+        row.append(toggle);
+      }
+      return row;
+    }));
   }
 
   private async toggleMic(): Promise<void> {
