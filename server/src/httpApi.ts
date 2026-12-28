@@ -34,6 +34,8 @@ import { store, validPolicy, type StoragePolicy } from './store.js';
 import { createSeries, editSeriesOccurrence } from './agentRooms.js';
 import { attendanceRows } from './attendance.js';
 import { attendanceSheet } from './attendance-export.js';
+import { runRoomTool } from './agentRooms.js';
+import { listTemplates, saveTemplate } from './templates.js';
 import { canHost, currentRoom, transferRoom } from './roomAccess.js';
 import { activeAccount } from './departmentAccounts.js';
 import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
@@ -443,6 +445,31 @@ export async function handleApi(
       const message = error instanceof Error ? error.message : 'error';
       const status = message === 'invalid-input' ? 400 : message === 'not-found' ? 404 : message === 'forbidden' ? 403 : 409;
       return sendJson(res, status, { error: message });
+    }
+  }
+  // RP-30: room templates (admin sessions). A template keeps only ordinary
+  // settings; creating a room from it never copies guests, secrets, invite
+  // codes, the public flag or recordings.
+  if (path === '/api/templates' || path === '/api/templates/apply') {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    if (s.role !== 'admin') return sendJson(res, 403, { error: 'forbidden' });
+    if (method === 'GET' && path === '/api/templates') return sendJson(res, 200, { templates: listTemplates() });
+    const b = await body(req);
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return sendJson(res, 400, { error: 'invalid-input' });
+    try {
+      if (method === 'POST' && path === '/api/templates') {
+        const room = Object.values(store.data.rooms).find((r) => r.roomId === String((b as any).roomId ?? ''));
+        if (!room) return sendJson(res, 404, { error: 'not-found' });
+        return sendJson(res, 200, { ok: true, template: saveTemplate(room, typeof (b as any).name === 'string' ? (b as any).name : undefined) });
+      }
+      if (method === 'POST' && path === '/api/templates/apply') {
+        const made = runRoomTool('templates_create', b as Record<string, unknown>, sfu, true);
+        return sendJson(res, 200, { ok: true, room: made });
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return sendJson(res, message === 'not-found' ? 404 : 400, { error: message });
     }
   }
   if (method === 'POST' && path === '/api/rooms') {

@@ -6,6 +6,7 @@ import { closeMeeting, createMeeting } from './sessions.js';
 import type { SfuManager } from './sfu/SfuManager.js';
 import { store, type RoomRecord } from './store.js';
 import { dailyOccurrences, monthlyOccurrences, parseDay, seriesKey, weeklyOccurrences } from './scheduleSeries.js';
+import { deleteTemplate, listTemplates, saveTemplate, templateArgs } from './templates.js';
 
 // Require matching open records in both indexes, including for web-created rooms.
 function managed(roomId: string): RoomRecord | undefined {
@@ -147,6 +148,19 @@ export function runRoomTool(name: string, args: Record<string, unknown>, sfu: Sf
   if (name === 'rooms_create') return summary(create(args, canPublish), sfu);
   if (name === 'rooms_series_create') return createSeries(args, sfu, canPublish);
   if (name === 'rooms_series_edit') return editSeriesOccurrence(args, sfu, canPublish);
+  if (name === 'templates_list') return { templates: listTemplates() };
+  if (name === 'templates_save') {
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === String(args.roomId ?? ''));
+    if (!room) throw new Error('not-found');
+    return { template: saveTemplate(room, typeof args.name === 'string' ? args.name : undefined) };
+  }
+  if (name === 'templates_delete') return { deleted: deleteTemplate(String(args.id ?? '')) };
+  if (name === 'templates_create') {
+    const template = (store.data.templates ?? {})[String(args.id ?? '')];
+    if (!template) throw new Error('not-found');
+    const roomName = typeof args.name === 'string' && args.name.trim() ? args.name.trim() : template.name;
+    return summary(create(templateArgs(template, roomName), canPublish), sfu);
+  }
   if (name === 'rooms_list') {
     const offset = integer(args.offset, 0, Number.MAX_SAFE_INTEGER, 0);
     const limit = integer(args.limit, 1, 100, 25);
