@@ -40,7 +40,7 @@ function writeDeadline(token: AbortController, fail: () => void) {
 function initSettings(expire: () => void) {
   const panel = el('ai-settings'), editor = el('ai-editor'), edit = button('ai-edit');
   const form = el('ai-form') as HTMLFormElement, fields = el('ai-fields') as HTMLFieldSetElement;
-  const key = input('ai-key'), minutes = input('ai-minutes'), enabled = input('ai-enabled'), remove = input('ai-remove');
+  const key = input('ai-key'), minutes = input('ai-minutes'), enabled = input('ai-enabled'), remove = input('ai-remove'), localUrl = input('ai-local-url');
   const language = select('ai-language'), model = select('ai-model');
   let current: Settings | undefined, request: AbortController | undefined;
   let status = '', error = '', badKey = '', badMinutes = '';
@@ -92,6 +92,7 @@ function initSettings(expire: () => void) {
       language.value = data.language;
       model.value = data.summaryModel;
       minutes.value = String(data.maxMinutes);
+      localUrl.value = data.localAsrUrl ?? '';
       render();
       if (document.activeElement === edit || document.activeElement === el('ai-reload')) enabled.focus();
     } catch (failure) { if (request === token) failed(failure); }
@@ -110,7 +111,7 @@ function initSettings(expire: () => void) {
     event.preventDefault();
     if (!current || request || error || panel.hidden) return;
     const maxMinutes = Number(minutes.value);
-    badKey = (key.value ? !validKey(key.value) : enabled.checked && !current.hasKey) ? 'keyInvalid' : '';
+    badKey = (key.value ? !validKey(key.value) : enabled.checked && !current.hasKey && !localUrl.value.trim()) ? 'keyInvalid' : '';
     badMinutes = validMinutes(maxMinutes) ? '' : 'minutesInvalid';
     if (badKey || badMinutes) {
       render();
@@ -122,7 +123,8 @@ function initSettings(expire: () => void) {
     status = 'working';
     render();
     try {
-      const data = await saveSettings({ ...current, maxMinutes, enabled: enabled.checked,
+      const localAsrUrl = localUrl.value.trim();
+      const data = await saveSettings({ ...current, maxMinutes, enabled: enabled.checked, ...(localAsrUrl ? { localAsrUrl } : { localAsrUrl: undefined }),
         language: language.value as Settings['language'], summaryModel: model.value as Settings['summaryModel'] },
         key.value, removing, token.signal);
       if (request !== token) return;
