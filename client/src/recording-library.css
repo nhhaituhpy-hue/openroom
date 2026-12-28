@@ -163,3 +163,5 @@
   #library-page { order: -1; width: 100%; text-align: center; }
   #library-filters :is(input, .wrapping-select) { font-size: max(1em, 16px); }
 }
+
+.library-missing {display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:var(--danger-soft);color:var(--danger);font-size:12px;font-weight:600;}

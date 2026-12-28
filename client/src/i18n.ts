@@ -672,6 +672,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
 
     // Recording controls (host)
     'record.local': 'Upload not confirmed. Download',
+    'lib.missing': 'Missing part {n} in this session',
     'rec.parts.title': 'Recording parts',
     'rec.parts.part': 'Part {n}',
     'rec.parts.note': 'Server storage only. Drive export is shown separately in the library.',
@@ -1397,6 +1398,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
 
     // Recording controls (host)
     'record.local': 'Chưa xác nhận tải lên. Tải về',
+    'lib.missing': 'Thiếu phần {n} trong phiên này',
     'rec.parts.title': 'Các phần bản ghi',
     'rec.parts.part': 'Phần {n}',
     'rec.parts.note': 'Chỉ nói về việc lưu trên máy chủ. Xuất Drive xem riêng trong thư viện.',

@@ -3,7 +3,7 @@ import { t, lang as getLang } from './i18n';
 import { icon } from './icons';
 import { copy, type Message } from './recording-library-copy';
 import {
-  changeRecording, createPlayer, groupRecordings, libraryPage, local, readPart, removal,
+  changeRecording, createPlayer, groupRecordings, libraryPage, local, missingParts, readPart, removal,
   start, status, statuses, storage, validDriveId, validLibrary, type Group, type Playback, type Recording, type Removal,
 } from './recording-library-model';
 import './recording-library.css';
@@ -161,6 +161,8 @@ export function initRecordingLibrary(size: (bytes: number) => string, date: (ts:
     if (parts.every(p => p.durationMs != null)) info.push(duration(parts.reduce((n, p) => n + p.durationMs!, 0)));
     heading.append(node('strong', first.roomName), node('span', info.join(' · ')));
     summary.append(heading);
+    const missing = missingParts(parts);
+    if (missing.length) summary.append(node('span', t('lib.missing', { n: missing.join(', ') }), 'library-missing'));
     const tools = node('div', '', 'library-tools');
     if (parts.length > 1 && playable(first)) {
       const all = action('playAll', () => play(group, 0, all), 'play', 'primary');
