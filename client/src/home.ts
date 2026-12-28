@@ -1,5 +1,6 @@
 import { bindReschedule } from './host-reschedule';
 import { showBranding } from './branding';
+import { registerPwa } from './pwa';
 import { extractCode, takeActivation, roomScope, canReschedule, type HostAccount, type RoomOwnership } from './host-model';
 import { hostText, translateHost } from './host-copy';
 import { bindPassword } from './host-password';
@@ -634,3 +635,4 @@ async function init(): Promise<void> {
 
 void init();
 void showBranding();
+registerPwa();
