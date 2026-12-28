@@ -22,6 +22,7 @@ import { sameOrigin, sessionCookie } from '../browserSession.js';
 import { canHost, currentRoom } from '../roomAccess.js';
 import { validateSession, watchSession, type Session } from '../auth.js';
 import { preserveManagerTails, type ManagerRecorder, logMeetingEvent, touchMeetingPeak, memberStatus, pause, resume, stop } from '../sessions.js';
+import { isReactionIcon, ReactionLimiter } from '../reactions.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
 const ROOM_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -724,6 +725,22 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       target.handRaisedAt = 0;
       if (!own) io.to(target.id).emit('hand-lowered', {});
       announce(target);
+    });
+
+    // --- Quick reactions -------------------------------------------------
+    // Ephemeral: nothing is stored, the hand queue is not touched, and a
+    // connection can only send one reaction per interval.
+    const reactions = new ReactionLimiter();
+    socket.on('reaction:send', (data: any) => {
+      if (!peer || !roomId) return;
+      const icon = data?.icon;
+      if (!isReactionIcon(icon)) return;
+      const now = Date.now();
+      if (!reactions.allow(peer.id, now)) return;
+      const message = { peerId: peer.id, displayName: peer.displayName, icon, ts: now };
+      for (const other of sfu.getRoom(roomId)?.listPeers() ?? []) {
+        io.to(other.id).emit('reaction:show', message);
+      }
     });
 
     socket.on('approve-speak', (data: any) => {
