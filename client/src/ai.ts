@@ -7,6 +7,7 @@ import {
 import { local, start, validDriveId, type Group } from './recording-library-model';
 import { buildMinutes } from './minutes-model';
 import { actionsText, confirmAction, extractActions, type ActionConfirmed, type ActionDraft } from './actions-model';
+import { approveQuestion, extractQuestions, questionsText, type ApprovedQuestion, type ReviewDraft } from './review-model';
 import './ai.css';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -201,6 +202,10 @@ export function initAi(date: (ts: number) => string, expire: () => void) {
   // only. Nothing is sent; an item exists only after a person confirms it.
   let confirmedActions: ActionConfirmed[] = [];
   let actionsKey = '';
+  // RP-45: review questions stay drafts until a named reviewer writes the
+  // answer and approves them. Nothing here publishes on its own.
+  let approvedQuestions: ApprovedQuestion[] = [];
+  let reviewKey = '';
   const active = () => group?.parts[0].id;
 
   function reconcile(target: Group) {
@@ -240,6 +245,8 @@ export function initAi(date: (ts: number) => string, expire: () => void) {
     writing = suspended = false;
     confirmedActions = [];
     actionsKey = '';
+    approvedQuestions = [];
+    reviewKey = '';
     error = notice = exported = '';
     clearConsent();
     for (const key of ['text','target','info','models','details','status','error','blocked','export']) part(key).textContent = '';
@@ -288,6 +295,7 @@ export function initAi(date: (ts: number) => string, expire: () => void) {
     part('text').lang = saved?.language ?? '';
     renderMinutes(part('output').hidden || mode !== 'view' ? undefined : saved);
     renderActions(part('output').hidden || mode !== 'view' ? undefined : saved);
+    renderReview(part('output').hidden || mode !== 'view' ? undefined : saved);
     part('details').textContent = saved ? `${msg(saved.kind)} · ${msg(saved.language)} · ${date(saved.createdAt)}` : '';
     part('export').textContent = msg(exported);
     part('confirmation').hidden = mode !== 'delete';
@@ -438,6 +446,88 @@ export function initAi(date: (ts: number) => string, expire: () => void) {
   function missingText(missing: ActionDraft['missing']): string {
     const names = missing.map((field) => msg(field === 'owner' ? 'actionsOwnerShort' : 'actionsDueShort'));
     return msg('actionsMissing').replace('{fields}', names.join(', '));
+  }
+
+  // RP-45: review questions from a lesson draft. A draft shows no answer; the
+  // reviewer types one and approves, and only approved items can be copied.
+  function renderReview(saved: SummaryState['summary'] | undefined) {
+    const box = document.getElementById('summary-review');
+    const list = document.getElementById('summary-review-list');
+    const note = document.getElementById('summary-review-note');
+    const status = document.getElementById('summary-review-status');
+    const copy = document.getElementById('summary-review-copy') as HTMLButtonElement | null;
+    if (!box || !list || !note || !status || !copy || !group) return;
+    // Only a lesson summary carries review questions.
+    const show = !!saved && saved.kind === 'lesson';
+    box.hidden = !show;
+    if (!saved || !show) return;
+    const drafts = extractQuestions(saved.text);
+    note.textContent = drafts.length ? msg('reviewNote') : msg('reviewNone');
+    const key = `${group.parts[0].id}:${saved.createdAt}:${saved.text}`;
+    if (key === reviewKey) { paintReviewStatus(status, copy); return; }
+    reviewKey = key;
+    approvedQuestions = [];
+    list.textContent = '';
+    copy.textContent = msg('reviewCopy');
+    copy.hidden = true;
+    for (const draft of drafts) list.append(reviewRow(draft, status, copy));
+    paintReviewStatus(status, copy);
+  }
+
+  function paintReviewStatus(status: HTMLElement, copy: HTMLButtonElement | null) {
+    if (status.textContent === '') status.textContent = msg('reviewNonePublished');
+    if (copy) copy.hidden = approvedQuestions.length === 0;
+  }
+
+  function reviewRow(draft: ReviewDraft, status: HTMLElement, copy: HTMLButtonElement | null): HTMLLIElement {
+    const row = document.createElement('li');
+    row.className = 'action-row';
+    const prompt = document.createElement('p');
+    prompt.className = 'action-text';
+    prompt.textContent = draft.prompt;
+    const tag = document.createElement('p');
+    tag.className = 'muted action-missing';
+    tag.textContent = msg('reviewDraft');
+    const fields = document.createElement('div');
+    fields.className = 'action-fields';
+    const answerLabel = document.createElement('label');
+    answerLabel.textContent = msg('reviewAnswer');
+    const answer = document.createElement('textarea');
+    answer.rows = 2;
+    answer.name = 'answer';
+    answerLabel.append(answer);
+    const byLabel = document.createElement('label');
+    byLabel.textContent = msg('reviewBy');
+    const by = document.createElement('input');
+    by.type = 'text';
+    by.name = 'approvedBy';
+    by.autocomplete = 'off';
+    byLabel.append(by);
+    const approve = document.createElement('button');
+    approve.type = 'button';
+    approve.className = 'ghost compact';
+    approve.textContent = msg('reviewApprove');
+    approve.onclick = () => {
+      const result = approveQuestion(draft, { by: by.value, answer: answer.value, now: Date.now() });
+      if (!result.ok) {
+        status.textContent = msg(result.reason === 'no-answer' ? 'reviewNoAnswer' : 'reviewNoApprover');
+        (result.reason === 'no-answer' ? answer : by).focus();
+        return;
+      }
+      approvedQuestions.push(result.item);
+      const published = document.createElement('p');
+      published.className = 'action-confirmed';
+      published.textContent = `${msg('reviewPublished')} · ${result.item.approvedBy}`;
+      const shown = document.createElement('p');
+      shown.className = 'action-answer';
+      shown.textContent = result.item.answer;
+      row.replaceChildren(prompt, shown, published);
+      status.textContent = '';
+      paintReviewStatus(status, copy);
+    };
+    fields.append(answerLabel, byLabel, approve);
+    row.append(prompt, tag, fields);
+    return row;
   }
 
   function failure(id: string, failure: unknown) {
@@ -623,6 +713,17 @@ export function initAi(date: (ts: number) => string, expire: () => void) {
       void navigator.clipboard?.writeText(text).then(() => {
         const status = document.getElementById('summary-actions-status');
         if (status) status.textContent = msg('actionsCopied');
+      }).catch(() => { /* clipboard refused: the list stays on screen */ });
+    };
+  }
+  const reviewCopy = document.getElementById('summary-review-copy');
+  if (reviewCopy) {
+    reviewCopy.onclick = () => {
+      const text = questionsText(approvedQuestions);
+      if (!text) return;
+      void navigator.clipboard?.writeText(text).then(() => {
+        const status = document.getElementById('summary-review-status');
+        if (status) status.textContent = msg('reviewCopied');
       }).catch(() => { /* clipboard refused: the list stays on screen */ });
     };
   }
