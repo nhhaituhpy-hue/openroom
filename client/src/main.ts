@@ -34,6 +34,7 @@ import './device-check.css';
 import { ConnectionQuality, type QualitySample } from './connection-quality';
 import './connection-quality.css';
 import { RecordingParts, PART_STATE_KEY } from './recording-parts';
+import { IdbQueueStore, LocalQueue, partKey, queueEnabled, QUEUE_SETTING, type QueuedPart } from './recording-queue';
 
 // ---- helpers -------------------------------------------------------------
 
@@ -198,6 +199,9 @@ class App {
   private unsaved?: { blob: Blob; name:string };
   private recParts = new RecordingParts();
   private partLinks = new Map<number, HTMLAnchorElement>();
+  private recQueue?: LocalQueue;
+  private queueList: QueuedPart[] = [];
+  private queueLoaded?: string;
   private recCanvas: HTMLCanvasElement | null = null;
   private recInterval: number | null = null;
   private recAudioCtx: AudioContext | null = null;
@@ -1947,6 +1951,7 @@ class App {
           this.recParts.unclear(part);
           run.failed=true;run.active=false;
           this.offerFile(blob,name,part);
+          void this.keepLocally(part,blob,upload,run.section);
           if (this.recorder) void this.stopRecording();
         } finally {window.clearTimeout(timer);run.pending--;this.renderPartStatus();}
       }
@@ -2120,9 +2125,10 @@ class App {
     const box = $('#rec-parts');
     if (!box) return;
     const rows = this.recParts.list();
-    box.classList.toggle('hidden', rows.length === 0);
+    const kept = this.queueList;
+    box.classList.toggle('hidden', rows.length === 0 && kept.length === 0 && !queueEnabled(localStorage.getItem(QUEUE_SETTING)));
     box.replaceChildren();
-    if (!rows.length) return;
+    if (rows.length === 0 && kept.length === 0 && !queueEnabled(localStorage.getItem(QUEUE_SETTING))) return;
     const title = document.createElement('strong');
     title.textContent = t('rec.parts.title');
     box.append(title);
@@ -2150,6 +2156,111 @@ class App {
     note.className = 'rec-parts-note';
     note.textContent = t('rec.parts.note');
     box.append(note);
+    if (kept.length) {
+      const keptTitle = document.createElement('strong');
+      keptTitle.textContent = t('rec.queue.title');
+      box.append(keptTitle);
+      for (const item of kept) {
+        const line = document.createElement('div');
+        line.className = 'rec-part';
+        const num = document.createElement('span');
+        num.textContent = t('rec.parts.part', { n: String(item.part) });
+        line.append(num);
+        const send = document.createElement('button');
+        send.type = 'button';
+        send.className = 'rec-part-resend';
+        send.textContent = t('rec.part.resend');
+        send.onclick = () => { void this.resendQueued(item.key); };
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'rec-part-resend';
+        del.textContent = t('rec.queue.remove');
+        del.onclick = () => { void this.removeQueued(item.key); };
+        line.append(send, del);
+        box.append(line);
+      }
+      const keptNote = document.createElement('span');
+      keptNote.className = 'rec-parts-note';
+      keptNote.textContent = t('rec.queue.note');
+      box.append(keptNote);
+    }
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'rec-part-resend';
+    toggle.textContent = queueEnabled(localStorage.getItem(QUEUE_SETTING)) ? t('rec.queue.turnOff') : t('rec.queue.turnOn');
+    toggle.onclick = () => { this.toggleQueue(); };
+    box.append(toggle);
+    if (this.hostEmail && queueEnabled(localStorage.getItem(QUEUE_SETTING)) && this.queueLoaded !== this.hostEmail) {
+      this.queueLoaded = this.hostEmail;
+      void this.loadQueue();
+    }
+  }
+
+  private queue(): LocalQueue | undefined {
+    if (!this.hostEmail) return undefined;
+    if (!this.recQueue) this.recQueue = new LocalQueue(new IdbQueueStore(), () => this.hostEmail);
+    return this.recQueue;
+  }
+
+  private toggleQueue(): void {
+    const on = queueEnabled(localStorage.getItem(QUEUE_SETTING));
+    if (on) localStorage.removeItem(QUEUE_SETTING);
+    else localStorage.setItem(QUEUE_SETTING, 'on');
+    this.queueList = [];
+    this.queueLoaded = undefined;
+    this.renderPartStatus();
+  }
+
+  private async loadQueue(): Promise<void> {
+    const queue = this.queue();
+    if (!queue) return;
+    try {
+      await queue.prune();
+      this.queueList = await queue.list();
+    } catch { this.queueList = []; }
+    this.renderPartStatus();
+  }
+
+  private async keepLocally(part: number, blob: Blob, upload: { url: string; meta: string }, section: string): Promise<void> {
+    if (!queueEnabled(localStorage.getItem(QUEUE_SETTING))) return;
+    const queue = this.queue();
+    const row = this.recParts.list().find((r) => r.part === part);
+    if (!queue || !row || !this.hostEmail) return;
+    try {
+      const saved = await queue.save({ key: partKey(this.hostEmail, section, part), owner: this.hostEmail, part,
+        name: row.name, size: blob.size, savedAt: Date.now(), url: upload.url, meta: upload.meta }, blob);
+      if (saved) await this.loadQueue();
+    } catch { /* storage blocked or full */ }
+  }
+
+  private async resendQueued(key: string): Promise<void> {
+    const queue = this.queue();
+    if (!queue) return;
+    const found = await queue.take(key);
+    if (!found) { await this.loadQueue(); return; }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 60000);
+    try {
+      const resp = await fetch(found.item.url, { method: 'POST', credentials: 'same-origin',
+        headers: { 'X-OpenRoom': '1', 'X-OpenRoom-Part': found.item.meta }, body: found.blob, signal: controller.signal });
+      if (!resp.ok) { toast(t('rec.part.rejected'), { tone: 'error', key: 'rec-queue-send' }); return; }
+      const result = await resp.json();
+      if (!result.ok || result.size !== found.blob.size) { toast(t('rec.part.unclear'), { tone: 'error', key: 'rec-queue-send' }); return; }
+      await queue.remove(key);
+      toast(t('rec.part.resent'), { tone: 'ok', key: 'rec-queue-send' });
+    } catch {
+      toast(t('rec.part.unclear'), { tone: 'error', key: 'rec-queue-send' });
+    } finally {
+      window.clearTimeout(timer);
+      await this.loadQueue();
+    }
+  }
+
+  private async removeQueued(key: string): Promise<void> {
+    const queue = this.queue();
+    if (!queue) return;
+    try { await queue.remove(key); } catch { /* storage blocked */ }
+    await this.loadQueue();
   }
 
   private renderControls(): void {

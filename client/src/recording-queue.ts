@@ -98,3 +98,53 @@ export class LocalQueue {
     }
   }
 }
+
+// Browser storage: one IndexedDB database, one object store keyed by part.
+export class IdbQueueStore implements QueueStore {
+  private db: Promise<IDBDatabase> | null = null;
+
+  private open(): Promise<IDBDatabase> {
+    if (!this.db) {
+      this.db = new Promise((resolve, reject) => {
+        const request = indexedDB.open('openroom-recording-queue', 1);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains('parts')) request.result.createObjectStore('parts', { keyPath: 'key' });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+    return this.db;
+  }
+
+  private async run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('parts', mode);
+      const request = work(tx.objectStore('parts'));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+
+  async put(item: QueuedPart, blob: Blob): Promise<void> {
+    await this.run('readwrite', (store) => store.put({ ...item, blob }));
+  }
+
+  async get(key: string): Promise<{ item: QueuedPart; blob: Blob } | undefined> {
+    const row = await this.run('readonly', (store) => store.get(key)) as (QueuedPart & { blob: Blob }) | undefined;
+    if (!row) return undefined;
+    const { blob, ...item } = row;
+    return { item, blob };
+  }
+
+  async list(): Promise<QueuedPart[]> {
+    const rows = await this.run('readonly', (store) => store.getAll()) as (QueuedPart & { blob: Blob })[];
+    return rows.map(({ blob: _blob, ...item }) => item);
+  }
+
+  async delete(key: string): Promise<void> {
+    await this.run('readwrite', (store) => store.delete(key));
+  }
+}

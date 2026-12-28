@@ -74,3 +74,23 @@ test('RP-13 nothing in the queue sends a part on its own', async () => {
   assert.ok(!/fetch\(/.test(src), 'the queue module never uploads');
   assert.ok(!/setTimeout|setInterval/.test(src), 'no timer retries');
 });
+
+test('RP-13 the panel is opt-in, bound to the signed-in account and never sends by itself', async () => {
+  const { readFileSync } = await import('node:fs');
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const queue = readFileSync(new URL('../src/recording-queue.ts', import.meta.url), 'utf8');
+  assert.match(queue, /export class IdbQueueStore implements QueueStore/);
+  assert.match(main, /new LocalQueue\(new IdbQueueStore\(\), \(\) => this\.hostEmail\)/);
+  assert.match(main, /queueEnabled\(localStorage\.getItem\(QUEUE_SETTING\)\)/);
+  assert.ok(main.includes("localStorage.setItem(QUEUE_SETTING, 'on')"), 'only a click turns it on');
+  assert.ok(!/localStorage\.setItem\(QUEUE_SETTING/.test(main.slice(0, main.indexOf('private toggleQueue('))), 'nothing enables it at load');
+  const resend = main.slice(main.indexOf('private async resendQueued('), main.indexOf('private async removeQueued('));
+  assert.match(resend, /queue\.take\(key\)/);
+  assert.match(resend, /await queue\.remove\(key\)/);
+  assert.ok(!/setInterval/.test(resend), 'no timer in the resend path');
+  assert.equal(main.split('void this.resendQueued(').length - 1, 1, 'only the button starts a resend');
+  const i18n = readFileSync(new URL('../src/i18n.ts', import.meta.url), 'utf8');
+  for (const key of ['rec.queue.turnOn', 'rec.queue.turnOff', 'rec.queue.title', 'rec.queue.remove', 'rec.queue.note']) {
+    assert.equal(i18n.split(`'${key}'`).length - 1, 2, `${key} in both languages`);
+  }
+});
