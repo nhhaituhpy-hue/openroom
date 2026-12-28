@@ -107,6 +107,8 @@ Thời gian lưu tạm tính từ lần xác minh thành công đầu tiên. Khi
 
 ## Recording library / Thư viện bản ghi
 
+A session whose numbered parts have a gap between the first and the last part present is marked **Missing part N in this session**; the mark disappears once the part arrives. The last part is never assumed and parts are never grouped by room name.
+
 Only administrators can browse saved files in **Admin → Recordings**. Each new press of Record starts a separate recording session, even if the room is reused or another host records at the same time. Older parts without an identifier are shown separately. Times and durations come from the recording browser; they do not establish attendance. Search by room or file and filter by local date or status. A matching part shows its whole group.
 
 Open a session and play its parts in order. The player requests one part at a time (server first when present, otherwise Drive), not a merged movie. Use the next or previous controls or retry if playback stops. A missing file, a revoked grant or unsupported codecs can prevent playback. Each media request goes through the authenticated server and is audited, including requests for playback. Direct links to Google require the viewer’s own Drive access, do not change sharing, and are not counted as OpenRoom downloads.

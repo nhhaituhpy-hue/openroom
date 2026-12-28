@@ -388,3 +388,20 @@ test('the wrapping status text follows filtering and clearing, including the def
   get('library-reset').onclick();
   assert.equal(label.textContent, 'All statuses');
 });
+
+test('RP-12 a gap between numbered parts of one session is reported, the last part is not guessed', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { missingParts } = await import('../src/recording-library-model.ts');
+  const row = (part, sessionId = 's1') => ({ id: 'id' + part, roomName: 'R', fileName: 'f' + part + '.webm', size: 1, uploadedAt: 1, startedAt: part, part, sessionId });
+  assert.deepEqual(missingParts([row(1), row(3)]), [2], 'part 2 missing');
+  assert.deepEqual(missingParts([row(1), row(2), row(3)]), [], 'nothing missing once part 2 arrives');
+  assert.deepEqual(missingParts([row(1)]), [], 'a single part is not a gap');
+  assert.deepEqual(missingParts([row(2), row(4)]), [3], 'leading and trailing parts are never guessed');
+  assert.deepEqual(missingParts([{ ...row(1), part: undefined }, row(3)]), [], 'rows without part numbers are not compared');
+  assert.deepEqual(missingParts([row(1), row(3), row(5)]), [2, 4]);
+  const src = readFileSync(new URL('../src/recording-library.ts', import.meta.url), 'utf8');
+  assert.match(src, /missingParts\(parts\)/);
+  assert.ok(src.includes("t('lib.missing', { n: missing.join(', ')"));
+  const i18n = readFileSync(new URL('../src/i18n.ts', import.meta.url), 'utf8');
+  assert.equal(i18n.split("'lib.missing'").length - 1, 2);
+});
