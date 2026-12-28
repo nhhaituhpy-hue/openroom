@@ -1,5 +1,6 @@
 import type { Session } from './auth.js';
 import { store } from './store.js';
+import { notifyMeetingEnded } from './webhook.js';
 
 // One persistent room, multiple active intervals. Old rows keep their original events.
 function clock(id: string) {
@@ -229,5 +230,7 @@ export function closeMeeting(roomId: string): void {
     m.events.push({ ts: Date.now(), type: 'closed', displayName: '' });
     if (m.events.length > 200) m.events.splice(0, m.events.length - 200);
     store.save();
+    // RP-58: one webhook event per closed meeting, only if the admin enabled it.
+    try { notifyMeetingEnded(m); } catch { /* the webhook never blocks closing */ }
   }
 }

@@ -107,6 +107,28 @@
           <section id="mail-settings" class="admin-section"></section>
           <section id="api-keys" class="admin-section" aria-labelledby="key-title" hidden></section>
           <section id="protection-settings" class="admin-section" aria-labelledby="protection-title" hidden></section>
+          <section id="webhook" class="admin-section" aria-labelledby="webhook-title" hidden>
+            <h2 id="webhook-title" data-i18n="webhook.title"></h2>
+            <p data-i18n="webhook.description"></p>
+            <div class="ai-field">
+              <label for="webhook-url" data-i18n="webhook.url"></label>
+              <input id="webhook-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://n8n.example.com/webhook/..." aria-describedby="webhook-url-example">
+              <small id="webhook-url-example" class="field-example" data-i18n="webhook.urlExample"></small>
+            </div>
+            <div class="ai-field ai-check">
+              <label for="webhook-enabled" data-i18n="webhook.enabled"></label>
+              <input id="webhook-enabled" type="checkbox" autocomplete="off" aria-describedby="webhook-enabled-example">
+              <small id="webhook-enabled-example" class="field-example" data-i18n="webhook.enabledExample"></small>
+            </div>
+            <div class="row-actions">
+              <button id="webhook-save" class="primary compact" type="button" data-i18n="webhook.save"></button>
+              <button id="webhook-test" class="ghost compact" type="button" data-i18n="webhook.test"></button>
+            </div>
+            <p id="webhook-status" class="muted" role="status"></p>
+            <h3 data-i18n="webhook.recent"></h3>
+            <ul id="webhook-deliveries"></ul>
+            <p class="muted" data-i18n="webhook.note"></p>
+          </section>
           <section id="branding" class="admin-section" aria-labelledby="branding-title" hidden>
             <h2 id="branding-title" data-i18n="brand.title"></h2>
             <p data-i18n="brand.description"></p>

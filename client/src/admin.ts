@@ -6,6 +6,7 @@ import { initUsage } from './usage';
 import { initConfigBackup } from './config-backup';
 import { initConfigRestore } from './config-restore';
 import { initBrandingAdmin } from './branding-admin';
+import { initWebhook } from './webhook';
 import { copyCode } from './invite-copy';
 import { initDriveSettings } from './drive-settings';
 import { initAdminRoom } from './admin-room';
@@ -46,6 +47,7 @@ const usage = initUsage();
 const configBackup = initConfigBackup();
 const configRestore = initConfigRestore();
 const brandingAdmin = initBrandingAdmin();
+const webhookAdmin = initWebhook();
 void showBranding();
 const drive = initDriveSettings(cfg => {
   storage.load(cfg);
@@ -276,6 +278,7 @@ async function loadDashboard(): Promise<void> {
     configBackup?.show();
     configRestore?.show();
     brandingAdmin?.show();
+    webhookAdmin?.show();
     $('#privacy-section').hidden = !Number.isInteger(privacy.retentionDays) || !Array.isArray(privacy.downloads);
     daysInput.value = String(privacy.retentionDays ?? '');
     downloads = privacy.downloads ?? [];
