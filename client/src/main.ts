@@ -886,6 +886,7 @@ class App {
       this.selfId = ack.selfId;
       this.selfRole = ack.role;
     this.syncPollForm();
+    this.syncAgendaForm();
       this.galleryBudget = ack.activeSpeakerVideoCount ?? 6;
       this.selfCanSpeak = !!ack.canSpeak;
       this.selfHandRaised = false;
@@ -1956,6 +1957,13 @@ class App {
 
   // The host form is only shown once the join reply has told us the role: at
   // setup() time selfRole is still unset, so the form starts hidden.
+  // Same as the poll form: the role is known only after the join reply.
+  private syncAgendaForm(): void {
+    const host = this.selfRole === 'host';
+    $('#agenda-form')?.classList.toggle('hidden', !host);
+    $('#agenda-clear')?.classList.toggle('hidden', !host);
+  }
+
   private syncPollForm(): void {
     const form = $('#poll-form');
     if (form) form.classList.toggle('hidden', this.selfRole !== 'host' || document.querySelectorAll('.poll-close').length > 0);
