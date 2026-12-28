@@ -35,7 +35,7 @@ import { ConnectionQuality, type QualitySample } from './connection-quality';
 import './connection-quality.css';
 import { RecordingParts, PART_STATE_KEY } from './recording-parts';
 import { IdbQueueStore, LocalQueue, partKey, queueEnabled, QUEUE_SETTING, type QueuedPart } from './recording-queue';
-type QaItem = { id: string; peerId: string; displayName: string; text: string; ts: number; answered: boolean };
+type QaItem = { id: string; peerId: string; displayName: string; text: string; ts: number; answered: boolean; votes: number };
 import { REACTION_COOLDOWN_MS, REACTION_ICONS, REACTION_SHOW_MS, REACTION_SVG, reactionAllowed, reactionVisible, type ReactionIcon } from './reactions';
 import { AUDIO_OPTION_KEY, AUDIO_OPTION_KEYS, audioConstraints, readAudioOptions, supportedAudioOptions, type AudioOptionKey, type AudioOptions } from './audio-options';
 
@@ -1768,13 +1768,23 @@ class App {
       const row = document.createElement('li');
       row.className = item.answered ? 'qa-item answered' : 'qa-item';
       row.dataset.id = item.id;
+      const upvote = document.createElement('button');
+      upvote.type = 'button';
+      upvote.className = 'qa-vote';
+      upvote.dataset.id = item.id;
+      upvote.setAttribute('aria-label', t('qa.vote'));
+      upvote.title = t('qa.vote');
+      upvote.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l7 9H5z"/></svg><span class="qa-count">${item.votes}</span>`;
+      upvote.addEventListener('click', () => {
+        if (this.socket?.connected) this.socket.emit('question:vote', { id: item.id });
+      });
       const who = document.createElement('span');
       who.className = 'qa-who';
       who.textContent = item.displayName;
       const text = document.createElement('span');
       text.className = 'qa-text';
       text.textContent = item.text;
-      row.append(who, text);
+      row.append(upvote, who, text);
       if (item.answered) {
         const badge = document.createElement('span');
         badge.className = 'qa-badge';
