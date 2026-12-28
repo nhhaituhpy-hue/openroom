@@ -43,6 +43,8 @@ export interface CalendarRoom extends Session {
   roomId: string;
   description: string;
   publicSchedule: boolean;
+  seriesId?: string;
+  seriesDay?: string;
 }
 
 type Room = Partial<CalendarRoom> & { name: string; roomId: string };
@@ -56,6 +58,8 @@ export function scheduledRooms(rooms: Room[]): CalendarRoom[] {
       durationMinutes: room.durationMinutes ?? 60, audience: room.audience ?? '',
       description: room.description ?? '', important: room.important === true,
       publicSchedule: room.publicSchedule === true,
+      ...(typeof room.seriesId === 'string' && room.seriesId ? { seriesId: room.seriesId } : {}),
+      ...(typeof room.seriesDay === 'string' && room.seriesDay ? { seriesDay: room.seriesDay } : {}),
     });
   }
   return result.sort((a, b) => a.scheduledAt - b.scheduledAt);
