@@ -40,6 +40,8 @@ import { normalizeReminder } from './reminders.js';
 import { DOC_MAX_BYTES, DOC_MAX_COUNT, checkUpload } from './documents.js';
 import { newDocId, readDocBytes, saveDocBytes } from './docStore.js';
 import { findGrant, hashToken, newGrantToken, normalizeGrant } from './docGrants.js';
+import { boardPdf } from './boardPdf.js';
+import { boardStoreFor } from './boardRegistry.js';
 import { canHost, currentRoom, transferRoom } from './roomAccess.js';
 import { activeAccount } from './departmentAccounts.js';
 import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
@@ -807,6 +809,27 @@ export async function handleApi(
       return sendJson(res, 200, { ok: true, grant: { id: grant.id, revokedAt: grant.revokedAt } });
     }
     return sendJson(res, 405, { error: 'method-not-allowed' });
+  }
+
+  // RP-37: export the board that is on screen to a PDF. Host only; built here
+  // from the in-memory board (strokes as vectors, images as JPEG), nothing is
+  // fetched from outside.
+  if (method === 'GET' && path.startsWith('/api/rooms/') && path.endsWith('/board.pdf')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/board.pdf'.length);
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!room) return sendJson(res, 404, { error: 'not-found' });
+    if (!canHost(s, room)) return sendJson(res, 403, { error: 'forbidden' });
+    const pdf = boardPdf(boardStoreFor(roomId).view());
+    res.writeHead(200, {
+      'Content-Type': 'application/pdf',
+      'Content-Length': pdf.length,
+      'Content-Disposition': `attachment; filename="board-${roomId.slice(0, 8)}.pdf"`,
+      'Cache-Control': 'no-store',
+    });
+    res.end(pdf);
+    return true;
   }
 
   if (method === 'DELETE' && path.startsWith('/api/rooms/')) {

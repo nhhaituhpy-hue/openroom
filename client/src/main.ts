@@ -1309,7 +1309,7 @@ class App {
     this.socket.on('reaction:show', (msg: { peerId: string; displayName: string; icon: ReactionIcon; ts: number }) => this.showReaction(msg));
     this.socket.on('questions', (list: QaItem[]) => this.renderQuestions(list));
     this.socket.on('poll', (data: { poll: PollView | null; mine: string | null }) => this.renderPoll(data.poll, data.mine));
-    this.socket.on('board', (data: { strokes: { id: string; color: string; width: number; points: [number, number][] }[] }) => { this.boardStrokes = data.strokes; this.renderBoard(); });
+    this.socket.on('board', (data: { strokes: { id: string; color: string; width: number; points: [number, number][] }[]; images: { id: string; x: number; y: number; w: number; h: number; data: string }[] }) => { this.boardStrokes = data.strokes; this.boardImages = data.images ?? []; this.renderBoard(); });
     this.socket.on('links', (data: { links: { id: string; title: string; url: string }[] }) => { this.pinnedLinks = data.links; this.renderLinks(); });
     this.socket.on('agenda', (data: { items: { id: string; title: string; presenter: string; minutes: number }[]; elapsedMs: number }) => this.applyAgenda(data));
     this.socket.on('assistant:state', (data: { assistant: boolean }) => { this.assistant = data.assistant === true; this.renderWaiting(); this.renderPeople(); });
@@ -1848,6 +1848,8 @@ class App {
   // everyone joined watches the same board. Points are normalised, so the
   // board looks the same at any window size.
   private boardStrokes: { id: string; color: string; width: number; points: [number, number][] }[] = [];
+  private boardImages: { id: string; x: number; y: number; w: number; h: number; data: string }[] = [];
+  private boardCache = new Map<string, HTMLImageElement>();
   private boardDraft: [number, number][] | null = null;
 
   private setupBoard(): void {
@@ -1857,6 +1859,10 @@ class App {
     if (title) title.textContent = t('board.title');
     const clear = $('#board-clear');
     if (clear) clear.textContent = t('board.clear');
+    const imageBtn = $('#board-image-btn');
+    if (imageBtn) imageBtn.textContent = t('board.image');
+    const pdfBtn = $('#board-pdf');
+    if (pdfBtn) pdfBtn.textContent = t('board.pdf');
     const hint = $('#board-hint');
     if (hint) hint.textContent = this.selfRole === 'host' ? t('board.draw') : t('board.watch');
     const canvas = $<HTMLCanvasElement>('#board-canvas');
@@ -1886,6 +1892,32 @@ class App {
     canvas?.addEventListener('pointerup', finish);
     canvas?.addEventListener('pointercancel', finish);
     clear?.addEventListener('click', () => this.socket?.emit('board:clear'));
+    const input = $<HTMLInputElement>('#board-image-input');
+    imageBtn?.addEventListener('click', () => input?.click());
+    input?.addEventListener('change', () => {
+      const file = input.files?.[0];
+      input.value = '';
+      if (!file || this.selfRole !== 'host' || !this.socket?.connected) return;
+      if (file.type !== 'image/jpeg') { toast(t('board.imageType'), { key: 'board-image', tone: 'warn' }); return; }
+      if (file.size > 400 * 1024) { toast(t('board.imageTooBig'), { key: 'board-image', tone: 'warn' }); return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const url = String(reader.result ?? '');
+        const comma = url.indexOf(',');
+        if (comma < 0) return;
+        const data = url.slice(comma + 1);
+        const probe = new Image();
+        probe.onload = () => {
+          const ratio = probe.height / Math.max(1, probe.width);
+          const w = 0.4;
+          const h = Math.min(0.8, w * ratio);
+          this.socket?.emit('board:image', { data, x: 0.1, y: 0.1, w, h });
+        };
+        probe.src = url;
+      };
+      reader.readAsDataURL(file);
+    });
+    pdfBtn?.addEventListener('click', () => void this.exportBoardPdf());
     panel.classList.remove('hidden');
     this.renderBoard();
     if (this.socket?.connected) this.socket.emit('board:get');
@@ -1905,10 +1937,29 @@ class App {
   private syncBoardRole(): void {
     const host = this.selfRole === 'host';
     $('#board-clear')?.classList.toggle('hidden', !host);
+    $('#board-image-btn')?.classList.toggle('hidden', !host);
+    $('#board-pdf')?.classList.toggle('hidden', !host);
     const hint = $('#board-hint');
     if (hint) hint.textContent = host ? t('board.draw') : t('board.watch');
     const canvas = $<HTMLCanvasElement>('#board-canvas');
     if (canvas?.style) canvas.style.cursor = host ? 'crosshair' : 'default';
+  }
+
+  // RP-37: the server builds the PDF from the board that is on screen; the
+  // browser only saves the file it gets back.
+  private async exportBoardPdf(): Promise<void> {
+    if (!this.roomId) return;
+    try {
+      const res = await fetch(`/api/rooms/${encodeURIComponent(this.roomId)}/board.pdf`, { credentials: 'same-origin' });
+      if (!res.ok) { toast(t('board.pdfFailed'), { key: 'board-pdf', tone: 'warn' }); return; }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `board-${this.roomId.slice(0, 8)}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch { toast(t('board.pdfFailed'), { key: 'board-pdf', tone: 'warn' }); }
   }
 
   private renderBoard(): void {
@@ -1935,6 +1986,16 @@ class App {
       ctx.stroke();
     };
     for (const stroke of this.boardStrokes) paint(stroke);
+    for (const image of this.boardImages) {
+      let el = this.boardCache.get(image.id);
+      if (!el) {
+        el = new Image();
+        el.onload = () => this.renderBoard();
+        el.src = `data:image/jpeg;base64,${image.data}`;
+        this.boardCache.set(image.id, el);
+      }
+      if (el.complete && el.naturalWidth) ctx.drawImage(el, image.x * w, image.y * h, image.w * w, image.h * h);
+    }
     if (this.boardDraft) paint({ color: '#1f1a17', width: 3, points: this.boardDraft });
   }
 
