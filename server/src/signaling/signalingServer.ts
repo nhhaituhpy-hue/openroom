@@ -23,6 +23,7 @@ import { canHost, currentRoom } from '../roomAccess.js';
 import { validateSession, watchSession, type Session } from '../auth.js';
 import { preserveManagerTails, type ManagerRecorder, logMeetingEvent, touchMeetingPeak, memberStatus, pause, resume, stop } from '../sessions.js';
 import { isReactionIcon, ReactionLimiter } from '../reactions.js';
+import { closeAttendance, noteAttendance } from '../attendance-store.js';
 import { QUESTION_INTERVAL_MS, QuestionStore } from '../questions.js';
 import { PollStore } from '../poll.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
@@ -438,6 +439,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         socket.join(targetRoomId!);
         const firstHost = role === 'host' && !memberStatus(targetRoomId!).since;
         logMeetingEvent(targetRoomId!, 'joined', displayName, role);
+        noteAttendance(targetRoomId!, { id: peer.id, name: displayName, role, ...(peer.email ? { email: peer.email } : {}), from: peer.joinedAt });
         if (firstHost) socket.to(targetRoomId!).emit('meeting:state',memberStatus(targetRoomId!));
         touchMeetingPeak(targetRoomId!, room.peerCount);
 
@@ -948,6 +950,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         }
         io.to(roomId).emit('peerLeft', peer.id);
         logMeetingEvent(roomId, 'left', peer.displayName);
+        closeAttendance(roomId, peer.id, Date.now());
         logger.info(`[room:${roomId}] ${peer.role} ${peer.id} left`);
       }
       roomId = null;
