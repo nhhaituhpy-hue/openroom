@@ -1732,9 +1732,7 @@ class App {
     if (!select) return;
     if (!this.webcamProducer || this.camOff || !navigator.mediaDevices?.enumerateDevices) { select.classList.add('hidden'); return; }
     try {
-      const all = await navigator.mediaDevices.enumerateDevices();
-      const devices = all.filter((device) => device.kind === 'videoinput');
-      console.warn('cam-select', { producer: !!this.webcamProducer, camOff: this.camOff, total: all.length, count: devices.length });
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'videoinput');
       if (devices.length < 2) { select.replaceChildren(); select.classList.add('hidden'); return; }
       select.replaceChildren(...devices.map((device, index) => {
         const option = document.createElement('option');
@@ -1744,7 +1742,7 @@ class App {
         return option;
       }));
       select.classList.remove('hidden');
-    } catch (error) { console.warn('cam-select failed', error); select.classList.add('hidden'); }
+    } catch { select.classList.add('hidden'); }
   }
 
   // Swap the live webcam: publish the new one first, then close the old. A
