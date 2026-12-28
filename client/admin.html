@@ -107,6 +107,25 @@
           <section id="mail-settings" class="admin-section"></section>
           <section id="api-keys" class="admin-section" aria-labelledby="key-title" hidden></section>
           <section id="protection-settings" class="admin-section" aria-labelledby="protection-title" hidden></section>
+          <section id="config-restore" class="admin-section" aria-labelledby="config-restore-title" hidden>
+            <h2 id="config-restore-title" data-i18n="restore.title"></h2>
+            <p data-i18n="restore.description"></p>
+            <div class="ai-field">
+              <label for="config-restore-file" data-i18n="restore.file"></label>
+              <input id="config-restore-file" type="file" accept=".json,application/json" autocomplete="off" aria-describedby="config-restore-file-example">
+              <small id="config-restore-file-example" class="field-example" data-i18n="restore.fileExample"></small>
+            </div>
+            <div class="row-actions">
+              <button id="config-restore-preview" class="ghost compact" type="button" data-i18n="restore.preview"></button>
+              <button id="config-restore-apply" class="primary compact" type="button" data-i18n="restore.apply" disabled></button>
+              <button id="config-restore-undo" class="ghost compact" type="button" data-i18n="restore.undo" disabled></button>
+            </div>
+            <p id="config-restore-status" class="muted" role="status"></p>
+            <ul id="config-restore-changes"></ul>
+            <ul id="config-restore-skipped"></ul>
+            <p id="config-restore-result" role="status"></p>
+            <p class="muted" data-i18n="restore.undoNote"></p>
+          </section>
           <section id="config-backup" class="admin-section" aria-labelledby="config-backup-title" data-state="unmeasured" hidden>
             <div class="section-head">
               <h2 id="config-backup-title" data-i18n="backup.title"></h2>
