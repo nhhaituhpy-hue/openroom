@@ -9,6 +9,7 @@ import { initBrandingAdmin } from './branding-admin';
 import { initWebhook } from './webhook';
 import { initAttendance } from './attendance-view';
 import { initTemplates } from './templates-view';
+import { initReminders } from './reminder-view';
 import { copyCode } from './invite-copy';
 import { initDriveSettings } from './drive-settings';
 import { initAdminRoom } from './admin-room';
@@ -52,6 +53,7 @@ const brandingAdmin = initBrandingAdmin();
 const webhookAdmin = initWebhook();
 initAttendance();
 initTemplates();
+initReminders();
 void showBranding();
 const drive = initDriveSettings(cfg => {
   storage.load(cfg);
@@ -255,6 +257,8 @@ interface RoomRecord {
   createdAt: number;
   inviteUrl?: string;
   peers?: number;
+  scheduledAt?: number;
+  reminder?: { enabled: boolean; leadMinutes: number };
 }
 
 async function loadDashboard(): Promise<void> {
@@ -479,6 +483,7 @@ function renderRooms(rooms: RoomRecord[]): void {
         ${status}
         <span class="r-host">${fmtDateTime(r.createdAt)}</span>
         <button data-copy="${esc(r.inviteCode)}">${t('admin.copy')}</button>
+        ${typeof r.scheduledAt === 'number' ? `<button data-reminder="${esc(r.roomId)}" data-reminder-name="${esc(r.name)}" data-reminder-enabled="${r.reminder?.enabled ? '1' : '0'}" data-reminder-lead="${r.reminder?.leadMinutes ?? 15}" data-reminder-host="${esc(r.hostEmail ?? '')}">${t('remind.button')}</button>` : ''}
         <button data-template="${esc(r.roomId)}" data-template-name="${esc(r.name)}">${t('tpl.save')}</button>
         <button data-attendance="${esc(r.roomId)}" data-attendance-name="${esc(r.name)}">${t('attend.button')}</button>
         <button class="close" data-close="${esc(r.roomId)}">${t('admin.close')}</button>
