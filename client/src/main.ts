@@ -35,6 +35,7 @@ import { ConnectionQuality, type QualitySample } from './connection-quality';
 import './connection-quality.css';
 import { RecordingParts, PART_STATE_KEY } from './recording-parts';
 import { IdbQueueStore, LocalQueue, partKey, queueEnabled, QUEUE_SETTING, type QueuedPart } from './recording-queue';
+import { REACTION_COOLDOWN_MS, REACTION_ICONS, REACTION_SHOW_MS, REACTION_SVG, reactionAllowed, reactionVisible, type ReactionIcon } from './reactions';
 import { AUDIO_OPTION_KEY, AUDIO_OPTION_KEYS, audioConstraints, readAudioOptions, supportedAudioOptions, type AudioOptionKey, type AudioOptions } from './audio-options';
 
 // ---- helpers -------------------------------------------------------------
@@ -138,6 +139,7 @@ class App {
   private camDeviceId = '';
   private speakerId = '';
   private speakerChecked = false;
+  private lastReactionAt = 0;
   private audioOptions: AudioOptions = readAudioOptions(localStorage.getItem(AUDIO_OPTION_KEY));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private webcamProducer: any = null;
@@ -340,6 +342,7 @@ class App {
     speakerSelect.addEventListener('change', () => { if (speakerSelect.value) void this.setSpeaker(speakerSelect.value); });
     navigator.mediaDevices?.addEventListener?.('devicechange', () => void this.fillSpeakerSelect());
     this.setupAudioOptions();
+    this.setupReactions();
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
@@ -1287,6 +1290,7 @@ class App {
       this.dominantId = data.peerId;
       this.render();
     });
+    this.socket.on('reaction:show', (msg: { peerId: string; displayName: string; icon: ReactionIcon; ts: number }) => this.showReaction(msg));
     this.socket.on('chat', (msg: { peerId: string; displayName: string; text: string; ts: number }) => {
       this.addChatMessage(msg);
     });
@@ -1683,6 +1687,52 @@ class App {
 
   private revokeSpeak(peerId: string): void {
     this.socket.emit('revoke-speak', { peerId });
+  }
+
+  // Six fixed SVG buttons. One press is sent, the buttons rest for the same
+  // interval the server enforces, and a reaction never touches the hand queue.
+  private setupReactions(): void {
+    const bar = $('#reactions');
+    if (!bar) return;
+    bar.replaceChildren(...REACTION_ICONS.map((name) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'reaction-btn';
+      button.dataset.icon = name;
+      button.setAttribute('aria-label', t(`react.${name}`));
+      button.title = t(`react.${name}`);
+      button.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${REACTION_SVG[name]}</svg>`;
+      button.addEventListener('click', () => this.sendReaction(name));
+      return button;
+    }));
+    bar.classList.remove('hidden');
+  }
+
+  private sendReaction(icon: ReactionIcon): void {
+    const now = Date.now();
+    if (!reactionAllowed(this.lastReactionAt, now, REACTION_COOLDOWN_MS)) return;
+    if (!this.socket?.connected) return;
+    this.lastReactionAt = now;
+    this.socket.emit('reaction:send', { icon });
+    const bar = $('#reactions');
+    if (bar) {
+      bar.classList.add('resting');
+      window.setTimeout(() => bar.classList.remove('resting'), REACTION_COOLDOWN_MS);
+    }
+  }
+
+  private showReaction(msg: { peerId: string; displayName: string; icon: ReactionIcon; ts: number }): void {
+    const layer = $('#reaction-layer');
+    if (!layer || !REACTION_ICONS.includes(msg.icon)) return;
+    const shownAt = Date.now();
+    const bubble = document.createElement('div');
+    bubble.className = 'reaction-bubble';
+    bubble.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${REACTION_SVG[msg.icon]}</svg>`;
+    const label = document.createElement('span');
+    label.textContent = `${msg.displayName} · ${t(`react.${msg.icon}`)}`;
+    bubble.append(label);
+    layer.append(bubble);
+    window.setTimeout(() => { if (!reactionVisible(shownAt, Date.now(), REACTION_SHOW_MS)) bubble.remove(); }, REACTION_SHOW_MS);
   }
 
   private async toggleMic(): Promise<void> {
