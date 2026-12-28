@@ -41,7 +41,8 @@ function driveLink(id: string, folder = false) {
 
 export function initRecordingLibrary(size: (bytes: number) => string, date: (ts: number) => string,
   saveRows: (rows: Recording[]) => void, refreshAudit: () => Promise<void>,
-  summaries?: { button(group: Group): HTMLButtonElement; clear(): void }) {
+  summaries?: { button(group: Group): HTMLButtonElement; clear(): void;
+    setSeek?(fn: (group: Group, index: number, offsetMs: number) => void): void }) {
   const root = document.getElementById('dash-recordings')!;
   const dash = document.getElementById('dash-view')!;
   const dialog = el('dialog') as HTMLDialogElement;
@@ -54,6 +55,19 @@ export function initRecordingLibrary(size: (bytes: number) => string, date: (ts:
   let download: AbortController | undefined;
   let poll: number | undefined;
   const player = createPlayer(video, renderPlayer, read);
+
+  // RP-43: open a recording at the exact part and offset a minutes entry names.
+  summaries?.setSeek?.((group, index, offsetMs) => {
+    dialog.close();
+    void player.play(group, index).then(() => {
+      const apply = () => {
+        try { video.currentTime = Math.max(0, offsetMs / 1000); } catch { /* seek is best effort */ }
+      };
+      if (video.readyState >= 1) apply();
+      else video.addEventListener('loadedmetadata', apply, { once: true });
+      video.focus({ preventScroll: true });
+    });
+  });
 
   function feedback(info?: Message, failure?: Message) {
     notice = info;
