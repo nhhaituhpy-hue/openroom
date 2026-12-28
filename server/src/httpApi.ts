@@ -37,6 +37,8 @@ import { attendanceSheet } from './attendance-export.js';
 import { runRoomTool } from './agentRooms.js';
 import { listTemplates, saveTemplate } from './templates.js';
 import { normalizeReminder } from './reminders.js';
+import { DOC_MAX_BYTES, DOC_MAX_COUNT, checkUpload } from './documents.js';
+import { newDocId, readDocBytes, saveDocBytes } from './docStore.js';
 import { canHost, currentRoom, transferRoom } from './roomAccess.js';
 import { activeAccount } from './departmentAccounts.js';
 import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
@@ -97,6 +99,23 @@ function readBody(req: http.IncomingMessage): Promise<any> {
       }
     });
     req.on('error', reject);
+  });
+}
+
+// Raw upload reader with its own cap; the JSON reader stays at 1 MB.
+function readRaw(req: http.IncomingMessage, max: number): Promise<Buffer | null> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let done = false;
+    req.on('data', (c: Buffer) => {
+      if (done) return;
+      size += c.length;
+      if (size > max) { done = true; resolve(null); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => { if (!done) { done = true; resolve(Buffer.concat(chunks)); } });
+    req.on('error', () => { if (!done) { done = true; resolve(null); } });
   });
 }
 
@@ -705,6 +724,54 @@ export async function handleApi(
     store.save();
     return sendJson(res, 200, { ok: true, reminder, scheduledAt: room.scheduledAt ?? null });
   }
+  // RP-34: private documents of one meeting. Upload is host-only and limited
+  // by type (allowlist + magic bytes) and size; every download checks the
+  // session and the host again and is always sent as an attachment with
+  // nosniff, never rendered in the page.
+  if (path.startsWith('/api/rooms/') && path.includes('/documents')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const rest = path.slice('/api/rooms/'.length);
+    const [roomId, tail, docId] = rest.split('/');
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!room) return sendJson(res, 404, { error: 'not-found' });
+    if (!canHost(s, room)) return sendJson(res, 403, { error: 'forbidden' });
+    const meeting = store.data.meetings[roomId];
+    if (!meeting) return sendJson(res, 404, { error: 'not-found' });
+    if (method === 'POST' && tail === 'documents' && !docId) {
+      const name = new URL(req.url ?? '/', 'http://x').searchParams.get('name') ?? '';
+      const raw = await readRaw(req, DOC_MAX_BYTES);
+      if (!raw) return sendJson(res, 413, { error: 'too-large' });
+      const checked = checkUpload(name, raw);
+      if (!checked.ok) return sendJson(res, 400, { error: checked.error });
+      const docs = (meeting.documents ??= []);
+      if (docs.length >= DOC_MAX_COUNT) return sendJson(res, 409, { error: 'too-many' });
+      const id = newDocId();
+      saveDocBytes(roomId, id, raw);
+      const meta = { id, name: checked.name, type: checked.type, size: raw.length, uploadedAt: Date.now() };
+      docs.push(meta);
+      store.save();
+      return sendJson(res, 200, { ok: true, document: meta });
+    }
+    if (method === 'GET' && tail === 'documents' && docId) {
+      const meta = meeting.documents?.find((d) => d.id === docId);
+      if (!meta) return sendJson(res, 404, { error: 'not-found' });
+      const bytes = readDocBytes(roomId, docId);
+      if (!bytes) return sendJson(res, 404, { error: 'not-found' });
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': bytes.length,
+        'Content-Disposition': `attachment; filename="${meta.name.replace(/[^\x20-\x7e]/g, '_')}"`,
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "sandbox; default-src 'none'",
+        'Cache-Control': 'no-store',
+      });
+      res.end(bytes);
+      return true;
+    }
+    return sendJson(res, 405, { error: 'method-not-allowed' });
+  }
+
   if (method === 'DELETE' && path.startsWith('/api/rooms/')) {
     const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });

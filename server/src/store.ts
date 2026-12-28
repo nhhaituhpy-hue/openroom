@@ -75,6 +75,7 @@ export interface MeetingRecord {
   attendance?: { id: string; name: string; role: string; email?: string; from: number; to?: number }[];
   agenda?: { id: string; title: string; presenter: string; minutes: number }[];
   links?: { id: string; title: string; url: string }[];
+  documents?: { id: string; name: string; type: string; size: number; uploadedAt: number }[];
   breaks?: { from: number; to?: number }[];
   clock?: {
     elapsed: number;
