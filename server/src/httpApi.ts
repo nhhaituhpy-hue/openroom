@@ -5,6 +5,7 @@ import { createSummaryJobs } from './summaryJobs.js';
 import { extractAudio } from './summaryAudio.js';
 import { processSummary } from './openaiSummary.js';
 import { storageReport } from './storageReport.js';
+import { HostResources, resourceReport } from './resourceMonitor.js';
 import { aiSettings, readAI, saveAI } from './aiSettings.js';
 import { driveAccessToken, recordingStatus, recordingIntent, listRecordings, saveRecording, retryRecording, sweepRecordings } from './recordingStorage.js';
 import { changeRoot, FolderError, listFolders, recordingDay } from './driveFolders.js';
@@ -59,6 +60,8 @@ import {
   validateSession,
   verifyOtp,
 } from './auth.js';
+
+const hostResources = new HostResources();
 
 function sendJson(res: http.ServerResponse, status: number, obj: unknown): true {
   res.writeHead(status, {
@@ -910,6 +913,16 @@ export async function handleApi(
       }
       return sendJson(res, 500, { error: 'storage' });
     }
+  }
+
+  // RP-52: host CPU, memory and per-worker load for the administrator. Anything
+  // not measurable or stale is reported as unknown, and no machine details
+  // (host name, address, path, process id) are included.
+  if (path === '/api/admin/resources' && method === 'GET') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    return sendJson(res, 200, resourceReport(hostResources, sfu.workerReports()));
   }
 
   // RP-51: recording storage headroom for the administrator. Read-only: it
