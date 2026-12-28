@@ -64,6 +64,7 @@ interface PeerPublic {
 
 interface RemoteVideo {
   consumerId: string;
+  producerId: string;
   peerId: string;
   appData: { mediaType?: string };
   track: MediaStreamTrack;
@@ -83,6 +84,8 @@ interface TileModel {
   consumerId: string | null;
   micOff: boolean;
   speaking: boolean;
+  /** RP-39: screen producer this tile shows (the key of its annotation layer). */
+  producerId?: string | null;
 }
 
 type RosterKind = 'queue' | 'presenter' | 'listener';
@@ -1309,6 +1312,13 @@ class App {
     this.socket.on('reaction:show', (msg: { peerId: string; displayName: string; icon: ReactionIcon; ts: number }) => this.showReaction(msg));
     this.socket.on('questions', (list: QaItem[]) => this.renderQuestions(list));
     this.socket.on('poll', (data: { poll: PollView | null; mine: string | null }) => this.renderPoll(data.poll, data.mine));
+    this.socket.on('annot', (data: { producerId: string; strokes: { id: string; color: string; width: number; points: [number, number][] }[] }) => {
+      if (data?.producerId) {
+        if (data.strokes?.length) this.annotations.set(data.producerId, data.strokes);
+        else this.annotations.delete(data.producerId);
+      }
+      this.renderStage();
+    });
     this.socket.on('pointer', (data: { peerId: string; x: number; y: number; active: boolean }) => {
       if (!data.active) this.pointers.delete(data.peerId);
       else this.pointers.set(data.peerId, { x: data.x, y: data.y });
@@ -1500,6 +1510,7 @@ class App {
       } else {
         this.remoteVideos.set(data.consumerId, {
           consumerId: data.consumerId,
+          producerId: data.producerId,
           peerId: data.peerId,
           appData: data.appData ?? {},
           track: consumer.track,
@@ -1857,6 +1868,10 @@ class App {
   private boardCache = new Map<string, HTMLImageElement>();
   // RP-38: presenter pointers, keyed by the peer who is sharing a screen.
   private pointers = new Map<string, { x: number; y: number }>();
+  // RP-39: notes drawn over a shared screen, keyed by the screen producer.
+  private annotations = new Map<string, { id: string; color: string; width: number; points: [number, number][] }[]>();
+  private annotDraft: { color: string; width: number; points: [number, number][] } | null = null;
+  private annotErase = false;
   private boardDraft: [number, number][] | null = null;
 
   private setupBoard(): void {
@@ -1934,11 +1949,14 @@ class App {
   // request would be dropped. After the join reply we ask again — this is what
   // lets a late joiner see the agenda, the pinned links and the whiteboard.
   private requestPanels(): void {
-    const sock = this.socket as unknown as { connected?: boolean; emit?: (event: string) => void } | undefined;
+    const sock = this.socket as unknown as { connected?: boolean; emit?: (event: string, ...args: unknown[]) => void } | undefined;
     if (!sock?.connected || typeof sock.emit !== 'function') return;
     sock.emit('links:get');
     sock.emit('board:get');
     sock.emit('agenda:get');
+    sock.emit('annot:get', {}, (res: { producerId?: string | null; strokes?: { id: string; color: string; width: number; points: [number, number][] }[] } | undefined) => {
+      if (res?.producerId && res.strokes?.length) { this.annotations.set(res.producerId, res.strokes); this.renderStage(); }
+    });
   }
 
   private syncBoardRole(): void {
@@ -1967,6 +1985,130 @@ class App {
       a.click();
       URL.revokeObjectURL(url);
     } catch { toast(t('board.pdfFailed'), { key: 'board-pdf', tone: 'warn' }); }
+  }
+
+  // RP-39: the notes layer over a shared screen. It is a canvas on top of the
+  // tile — nothing is written to the shared source. Only the peer who is
+  // sharing can draw; the strokes are kept per screen producer, so a new share
+  // starts with a blank layer.
+  private syncAnnotLayer(el: HTMLElement, m: TileModel): void {
+    const producerId = m.producerId ?? '';
+    el.dataset.annotProducer = producerId;
+    let layer = el.querySelector<HTMLCanvasElement>('.screen-annot');
+    if (!layer) {
+      layer = document.createElement('canvas');
+      layer.className = 'screen-annot';
+      el.append(layer);
+    }
+    const mine = m.peerId === this.selfId;
+    layer.classList.toggle('drawing', mine);
+    if (mine && !el.querySelector('.screen-annot-tools')) {
+      const tools = document.createElement('div');
+      tools.className = 'screen-annot-tools';
+      const make = (label: string, act: string) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ghost compact';
+        b.dataset.act = act;
+        b.textContent = label;
+        return b;
+      };
+      const pen = make(t('annot.pen'), 'pen');
+      const eraser = make(t('annot.eraser'), 'eraser');
+      const clear = make(t('annot.clear'), 'clear');
+      const syncTools = () => {
+        pen.classList.toggle('on', !this.annotErase);
+        eraser.classList.toggle('on', this.annotErase);
+      };
+      pen.addEventListener('click', () => { this.annotErase = false; syncTools(); });
+      eraser.addEventListener('click', () => { this.annotErase = true; syncTools(); });
+      clear.addEventListener('click', () => {
+        const id = el.dataset.annotProducer;
+        if (id) this.socket?.emit('annot:clear', {});
+        this.annotations.delete(id ?? '');
+        this.renderStage();
+      });
+      tools.append(pen, eraser, clear);
+      syncTools();
+      el.append(tools);
+    }
+    if (!layer.dataset.bound) {
+      layer.dataset.bound = '1';
+      layer.addEventListener('pointerdown', (event) => {
+        const id = el.dataset.annotProducer;
+        if (!id || !this.socket?.connected) return;
+        const rect = layer!.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const point = (): [number, number] => [
+          Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
+          Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
+        ];
+        if (this.annotErase) {
+          const hit = this.annotHit(id, point(), rect);
+          if (hit) { this.socket.emit('annot:erase', { id: hit }); this.renderStage(); }
+          return;
+        }
+        layer!.setPointerCapture(event.pointerId);
+        this.annotDraft = { color: '#b4552d', width: 3, points: [point()] };
+        this.renderStage();
+      });
+      layer.addEventListener('pointermove', (event) => {
+        if (!this.annotDraft) return;
+        const rect = layer!.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const p: [number, number] = [
+          Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
+          Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
+        ];
+        const last = this.annotDraft.points[this.annotDraft.points.length - 1];
+        if (Math.hypot((p[0] - last[0]) * rect.width, (p[1] - last[1]) * rect.height) < 2) return;
+        this.annotDraft.points.push(p);
+        this.renderStage();
+      });
+      const finish = () => {
+        const draft = this.annotDraft;
+        this.annotDraft = null;
+        const id = el.dataset.annotProducer;
+        if (!draft || !id) { this.renderStage(); return; }
+        if (draft.points.length >= 2) this.socket?.emit('annot:draw', draft);
+        else this.renderStage();
+      };
+      layer.addEventListener('pointerup', finish);
+      layer.addEventListener('pointercancel', finish);
+    }
+    const w = el.clientWidth;
+    const h = el.clientHeight;
+    if (!w || !h) return;
+    if (layer.width !== w || layer.height !== h) { layer.width = w; layer.height = h; }
+    const ctx = layer.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+    const strokes = [...(this.annotations.get(producerId) ?? [])];
+    if (this.annotDraft) strokes.push({ id: 'draft', ...this.annotDraft });
+    const scale = Math.max(0.6, w / 700);
+    for (const stroke of strokes) {
+      if (stroke.points.length < 2) continue;
+      ctx.beginPath();
+      ctx.strokeStyle = stroke.color;
+      ctx.lineWidth = Math.max(1, stroke.width * scale);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      stroke.points.forEach(([x, y], i) => {
+        if (i === 0) ctx.moveTo(x * w, y * h);
+        else ctx.lineTo(x * w, y * h);
+      });
+      ctx.stroke();
+    }
+  }
+
+  // The stroke under the eraser: the first one with a point close enough.
+  private annotHit(producerId: string, point: [number, number], rect: { width: number; height: number }): string | null {
+    for (const stroke of [...(this.annotations.get(producerId) ?? [])].reverse()) {
+      for (const [x, y] of stroke.points) {
+        if (Math.hypot((x - point[0]) * rect.width, (y - point[1]) * rect.height) <= 14) return stroke.id;
+      }
+    }
+    return null;
   }
 
   private renderBoard(): void {
@@ -3221,6 +3363,7 @@ class App {
           consumerId: v.consumerId,
           micOff: false,
           speaking: false,
+          producerId: v.producerId,
         });
       } else if (!v.paused && (!gallery || v.track.readyState === 'live')) {
         cams.set(v.peerId, v);
@@ -3242,6 +3385,7 @@ class App {
         consumerId: null,
         micOff: false,
         speaking: false,
+        producerId: this.screen.producer?.id ?? null,
       });
     }
 
@@ -3434,6 +3578,8 @@ class App {
         });
       }
     }
+
+    if (m.kind === 'screen') this.syncAnnotLayer(el, m);
 
     const trackId = m.track?.id ?? '';
     if (el.dataset.track !== trackId) {

@@ -30,6 +30,7 @@ import { normalizeAgenda } from '../agenda.js';
 import { normalizeLinks } from '../links.js';
 import { boardStoreFor } from '../boardRegistry.js';
 import { normalizePointer, pointerAllowed } from '../pointer.js';
+import { annotationStoreFor } from '../annotations.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
@@ -188,6 +189,9 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (screenProducers.get(peer.id) === producerId) {
         screenProducers.delete(peer.id);
         io.to(room.id).emit('pointer', { peerId: peer.id, x: 0, y: 0, active: false });
+        // RP-39: the layer goes with the screen it was drawn on.
+        annotationStoreFor(room.id).clear(producerId);
+        io.to(room.id).emit('annot', { peerId: peer.id, producerId, strokes: [] });
       }
     });
     // One peer's state changed (mic, camera, hand, permission). Send just that
@@ -601,7 +605,12 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           data?.rtpParameters,
           data?.appData ?? {},
         );
-        if (data?.appData?.mediaType === 'screen') screenProducers.set(peer.id, producer.id);
+        if (data?.appData?.mediaType === 'screen') {
+          screenProducers.set(peer.id, producer.id);
+          // RP-39: a new screen starts with a blank annotation layer.
+          annotationStoreFor(roomId).reset(producer.id);
+          io.to(roomId).emit('annot', { peerId: peer.id, producerId: producer.id, strokes: [] });
+        }
         ack?.({ ok: true, id: producer.id });
       } catch (err) {
         ackErr(ack, (err as Error).message);
@@ -858,6 +867,41 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       for (const other of sfu.getRoom(roomId)?.listPeers() ?? []) {
         if (other.id !== peer.id) io.to(other.id).emit('pointer', { peerId: peer.id, x: pos.x, y: pos.y, active: true });
       }
+      ack?.({ ok: true });
+    });
+
+    // --- Notes on the shared screen (RP-39) ------------------------------
+    // The layer belongs to the screen producer that is being shared: only the
+    // peer who is sharing right now may draw or erase, and a new share starts
+    // blank. Nothing is written to the source screen — this is an overlay.
+    socket.on('annot:get', (data: any, ack?: Ack) => {
+      if (!peer || !roomId) return ack?.({ error: 'not-joined' });
+      const view = annotationStoreFor(roomId).view();
+      ack?.({ ok: true, ...view });
+    });
+    socket.on('annot:draw', (data: any, ack?: Ack) => {
+      if (!peer || !roomId) return ack?.({ error: 'not-joined' });
+      const producerId = screenProducers.get(peer.id);
+      if (!producerId) return ack?.({ error: 'not-sharing' });
+      const stroke = annotationStoreFor(roomId).draw(producerId, data);
+      if (!stroke) return ack?.({ error: 'invalid-input' });
+      io.to(roomId).emit('annot', { peerId: peer.id, producerId, strokes: annotationStoreFor(roomId).view().strokes });
+      ack?.({ ok: true, id: stroke.id });
+    });
+    socket.on('annot:erase', (data: any, ack?: Ack) => {
+      if (!peer || !roomId) return ack?.({ error: 'not-joined' });
+      const producerId = screenProducers.get(peer.id);
+      if (!producerId) return ack?.({ error: 'not-sharing' });
+      if (!annotationStoreFor(roomId).erase(producerId, data?.id)) return ack?.({ error: 'not-found' });
+      io.to(roomId).emit('annot', { peerId: peer.id, producerId, strokes: annotationStoreFor(roomId).view().strokes });
+      ack?.({ ok: true });
+    });
+    socket.on('annot:clear', (data: any, ack?: Ack) => {
+      if (!peer || !roomId) return ack?.({ error: 'not-joined' });
+      const producerId = screenProducers.get(peer.id);
+      if (!producerId) return ack?.({ error: 'not-sharing' });
+      annotationStoreFor(roomId).clear(producerId);
+      io.to(roomId).emit('annot', { peerId: peer.id, producerId, strokes: [] });
       ack?.({ ok: true });
     });
 
