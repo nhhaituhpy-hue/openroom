@@ -107,6 +107,15 @@
           <section id="mail-settings" class="admin-section"></section>
           <section id="api-keys" class="admin-section" aria-labelledby="key-title" hidden></section>
           <section id="protection-settings" class="admin-section" aria-labelledby="protection-title" hidden></section>
+          <section id="resources" class="admin-section" aria-labelledby="resources-title" data-state="unmeasured">
+            <div class="section-head">
+              <h2 id="resources-title" data-i18n="res.title"></h2>
+              <button id="resources-refresh" class="ghost compact" type="button"></button>
+            </div>
+            <p id="resources-host" role="status" aria-live="polite"></p>
+            <p id="resources-scope" class="muted"></p>
+            <ul id="resources-workers"></ul>
+          </section>
           <section id="disk-space" class="admin-section" aria-labelledby="disk-space-title" data-level="unmeasured">
             <div class="section-head">
               <h2 id="disk-space-title" data-i18n="disk.title"></h2>
