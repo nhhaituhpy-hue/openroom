@@ -27,6 +27,7 @@ import { closeAttendance, noteAttendance } from '../attendance-store.js';
 import { QUESTION_INTERVAL_MS, QuestionStore } from '../questions.js';
 import { PollStore } from '../poll.js';
 import { normalizeAgenda } from '../agenda.js';
+import { normalizeLinks } from '../links.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
@@ -834,6 +835,29 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     socket.on('poll:close', () => {
       if (!peer || !roomId) return;
       if (pollStoreFor(roomId).close(peer.role)) broadcastPoll();
+    });
+
+    // --- Pinned links (RP-33) -------------------------------------------
+    // Only joined peers receive them; the server never requests the address.
+    const broadcastLinks = (): void => {
+      if (!roomId) return;
+      const links = store.data.meetings[roomId]?.links ?? [];
+      for (const other of sfu.getRoom(roomId)?.listPeers() ?? []) io.to(other.id).emit('links', { links });
+    };
+    socket.on('links:get', () => {
+      if (!peer || !roomId) return;
+      io.to(peer.id).emit('links', { links: store.data.meetings[roomId]?.links ?? [] });
+    });
+    socket.on('links:set', (data: any, ack?: Ack) => {
+      if (!peer || !roomId || peer.role !== 'host') return ack?.({ error: 'forbidden' });
+      const links = normalizeLinks(data?.links);
+      if (!links) return ack?.({ error: 'invalid-input' });
+      const meeting = store.data.meetings[roomId];
+      if (!meeting) return ack?.({ error: 'not-found' });
+      meeting.links = links;
+      store.save();
+      broadcastLinks();
+      ack?.({ ok: true, links });
     });
 
     // --- Agenda (RP-31) --------------------------------------------------
