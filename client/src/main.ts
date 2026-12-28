@@ -1324,6 +1324,17 @@ class App {
     this.socket.on('consumerResumed', (data: { consumerId: string }) => this.onConsumerPaused(data.consumerId, false));
     this.socket.on('producerClosed', (data: { peerId: string; producerId: string }) => this.render());
 
+    // Lobby events are only sent to hosts and assistants, so these listeners
+    // are registered for everyone: an assistant is not known at join time.
+    this.socket.on('entry:state', state => this.applyEntry(state));
+    this.socket.on('waiting:add', ({ id, displayName }) => {
+      if (this.entry?.paused || this.requests.has(id)) return;
+      this.requests.set(id, displayName);
+      this.renderWaiting(true);
+    });
+    this.socket.on('waiting:remove', ({ id }) => {
+      if (this.requests.delete(id)) this.renderWaiting();
+    });
     if (this.selfRole === 'host') {
       this.socket.on('invite:changed', () => void this.refreshInvite());
       this.socket.on('protection:state', state => this.syncProtection(state));
@@ -1331,15 +1342,6 @@ class App {
         if (this.entry?.paused || this.selfRole !== 'host') return;
         const message = t('protect.alert', { n: String(count) });
         if (!updateToast('protection', message)) toast(message, { key: 'protection', tone: 'warn' });
-      });
-      this.socket.on('entry:state', state => this.applyEntry(state));
-      this.socket.on('waiting:add', ({ id, displayName }) => {
-        if (this.entry?.paused || this.requests.has(id)) return;
-        this.requests.set(id, displayName);
-        this.renderWaiting(true);
-      });
-      this.socket.on('waiting:remove', ({ id }) => {
-        if (this.requests.delete(id)) this.renderWaiting();
       });
     }
 
