@@ -155,3 +155,52 @@ OpenRoom works without OpenAI. With consent for external audio processing, enter
 While your microphone is on, a picker appears next to the mic button when the browser reports more than one input. Choosing another input publishes it at once and stops the old one, and a microphone that is unplugged or loses permission is closed instead of staying published.
 
 An **Audio processing** panel appears when the browser offers audio constraints (echo cancellation, noise suppression, automatic gain). Each row is shown only if `getSupportedConstraints()` reports it, ticking one republishes a live, unmuted microphone with the new constraints, and nothing there turns a microphone on.
+
+<a id="room-tools"></a>
+## Tools in the room
+
+These controls are optional; nothing starts on its own.
+
+| Tool | How it works |
+| --- | --- |
+| Quick reactions | A fixed set of inline icons on the control bar. One reaction per connection per ~1.5 s, broadcast to the room and never stored; it does not touch the raise-hand queue. |
+| Questions and upvotes | Anyone admitted can ask; the list stays in memory for the room, so people still waiting see nothing and late joiners see only what is there. A host marks a question answered; guests can upvote once per connection. A refused question keeps the typed text. |
+| Quick poll | A host opens one question with up to a few choices, everyone votes once and may change the ballot, the host closes it. After closing no vote is accepted; the summary never shows who chose what. |
+| Host assistant | A host can make an admitted guest an assistant: they may admit people and coordinate speaking, but stay a guest — no settings, polls, recording or invitations. The role ends when they leave. |
+| Agenda | A host keeps a list of items (title, presenter, minutes). The item running now is derived from the clock; the agenda never controls the real meeting clock. |
+| Whiteboard | The host draws with the pointer, inserts a JPEG and clears the board; everyone admitted watches. A late joiner gets the current board, other rooms never see it. **Export PDF** saves the board as it is shown, with no outside service. |
+| Presenter pointer and notes | While a screen is shared, the presenter can point at a spot and draw or erase notes on a layer over the shared picture. The shared source itself is not modified; the layer is cleared when the share ends or the source changes. |
+| Breakout groups | A host splits guests into groups (manually or evenly at random), each group is its own media room with its own chat. Screen share is refused inside a group; a return timer warns before the end and brings everyone back. Mic and camera start off after a move. |
+| Live captions | Off by default. A speaker turns captions on for themselves and sees what is sent; the server keeps consent per speaker per session and stops the request when they stop or leave. An optional English translation adds a line and always keeps the source. |
+| Device pickers and audio processing | Microphone, camera and (where the browser supports it) speaker pickers appear only when the browser reports more than one device. The audio panel shows only the processing the browser really offers; nothing is switched on for you. |
+
+<a id="reports"></a>
+## Attendance, documents and templates
+
+| Task | How it works |
+| --- | --- |
+| Attendance report | **Admin → Attendance** on a room row lists every person by account or by connection, with the verified level, time present (min:sec, never rounded up), connection count and whether they are still in the room. Two guests with the same name stay two rows; break time is not counted. **Download .xlsx** exports the same rows. |
+| Private documents | **Admin → Documents** uploads PDF, PNG, JPEG or plain text (5 MB each, 10 files per room), lists them, downloads them as attachments and creates time-limited links (1, 7, 30 or 90 days). A link is shown once when created and can be revoked; an expired or revoked link stops working. The room invite code is never a document credential. |
+| Room templates | **Save template** on a room row keeps only its ordinary settings (waiting room, planned length, audience, description, importance). **Use template** creates a fresh private room with its own invite code; **Delete** removes the template and leaves existing rooms alone. |
+| E-mail reminders | A room with a scheduled time has **Reminder**: opt in, choose 5 minutes to 24 hours before the start. The mail goes only to the host's mailbox, needs mail set up, is sent at most once per start time and never after a cancel or a new time. |
+
+<a id="calendar-tools"></a>
+## Calendar tools
+
+| Task | How it works |
+| --- | --- |
+| Add to calendar | Each calendar row offers **Add to calendar (.ics)**: UTC times, the room name and planned length only — no invite code or guest link. |
+| This occurrence | On a calendar row that belongs to a series, **This occurrence** moves that one day to another time or cancels just it. The other days keep their time; a room that is running or on a break is refused. |
+
+<a id="admin-tools"></a>
+## Administrator tools
+
+| Tool | What it shows and what it never does |
+| --- | --- |
+| Recording storage | Free and total space, recordings size and a low-space state. It deletes nothing; an unmeasurable state is shown as unmeasured, never as safe. |
+| Server load | CPU and memory of the host plus per-worker rooms, peers and CPU with the scope stated. A stale or missing sample reads unknown; no host name, address or path is shown. |
+| Usage statistics | Off until the administrator approves a policy. Then daily/monthly totals per department (joins, bytes, round-trip samples) with units and coverage; a join is a join, not a unique person, and turning the policy off deletes what was collected. |
+| Configuration backup and restore | A JSON package with a manifest of what is included and what is not. Secrets and personal data are listed as excluded and cannot be restored from it. Restore previews first, rejects a wrong or unknown package without changing anything, keeps the previous configuration for one undo, and skips credential sections as manual. |
+| Name, logo and accent colour | The organisation's name, a PNG/JPEG/WebP logo (256 KB, SVG refused) and one accent colour from which the whole palette is derived. A colour that cannot keep contrast is refused, never adjusted; reset returns everything to the default. |
+| Install as an app | Supported browsers can install OpenRoom from the home page. Only the shell is kept offline — the offline page says meetings need a connection. Invite links and API responses are never cached or replayed. |
+| Webhook for n8n | One event, `meeting.ended`, to an address the administrator sets (https, or http only on a private/loopback address) and can test. The payload holds ids, times and counts only — no names, e-mails, invite code, room name or secret. Each delivery carries an event id for dedupe; the webhook can be switched off. |
