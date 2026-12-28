@@ -2225,12 +2225,13 @@ class App {
     if (!queueEnabled(localStorage.getItem(QUEUE_SETTING))) return;
     const queue = this.queue();
     const row = this.recParts.list().find((r) => r.part === part);
-    if (!queue || !row || !this.hostEmail) return;
+    if (!queue || !row) { console.warn('rec-queue: skip', { host: !!this.hostEmail, row: !!row }); return; }
     try {
       const saved = await queue.save({ key: partKey(this.hostEmail, section, part), owner: this.hostEmail, part,
         name: row.name, size: blob.size, savedAt: Date.now(), url: upload.url, meta: upload.meta }, blob);
+      console.warn('rec-queue: saved', saved, { section, part, size: blob.size });
       if (saved) await this.loadQueue();
-    } catch { /* storage blocked or full */ }
+    } catch (error) { console.warn('rec-queue: save failed', error); }
   }
 
   private async resendQueued(key: string): Promise<void> {
