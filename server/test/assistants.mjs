@@ -31,6 +31,7 @@ test('RP-22 host-only handlers stay closed to an assistant', async () => {
   const src = readFileSync(new URL('../src/signaling/signalingServer.ts', import.meta.url), 'utf8');
   const decide = src.slice(src.indexOf("socket.on('waiting:decide'"), src.indexOf("socket.on('join'"));
   assert.ok(decide.includes('canApproveGuests(peer)'), 'waiting:decide uses the shared rule');
+  assert.ok(decide.includes("if (peer.role === 'host' && !session?.active())"), 'the session check applies to hosts only');
   assert.ok(src.includes('if (p.role === \'host\' || isAssistant(p)) io.to(p.id).emit(event, data);'), 'assistants see the lobby list');
   const entry = src.slice(src.indexOf("socket.on('entry:set'"), src.indexOf("socket.on('entry:set'") + 400);
   assert.ok(entry.includes("peer?.role !== 'host'"), 'room settings stay host-only');

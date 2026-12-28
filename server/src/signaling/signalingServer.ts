@@ -286,8 +286,11 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       ack?.({ ok: true });
     });
     socket.on('waiting:decide', (data: any, ack: Ack) => {
-      if (!roomId || !peer || !canApproveGuests(peer) || !session?.active() ||
+      // A host must still hold a live session; an assistant is a guest and
+      // never has one, so the session check applies to hosts only.
+      if (!roomId || !peer || !canApproveGuests(peer) ||
           sfu.getRoom(roomId)?.getPeer(socket.id) !== peer) return ackErr(ack, 'forbidden');
+      if (peer.role === 'host' && !session?.active()) return ackErr(ack, 'forbidden');
       if (typeof data?.admit !== 'boolean' || !lobby.decide(roomId, data.id, data.admit)) {
         return ackErr(ack, 'not-waiting');
       }
