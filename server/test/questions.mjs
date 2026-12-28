@@ -61,3 +61,16 @@ test('RP-20 one vote per peer, a second press takes it back, order follows votes
   store.clear();
   assert.deepEqual(store.list(), []);
 });
+
+test('RP-24 a question has its own interval and a refusal is reported', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { QUESTION_INTERVAL_MS } = await import('../dist/questions.js');
+  assert.equal(QUESTION_INTERVAL_MS, 2000, 'slower than the reaction interval');
+  const src = readFileSync(new URL('../src/signaling/signalingServer.ts', import.meta.url), 'utf8');
+  const add = src.slice(src.indexOf("socket.on('question:add'"), src.indexOf("socket.on('question:vote'"));
+  assert.ok(src.includes('const questionLimiter = new ReactionLimiter(QUESTION_INTERVAL_MS);'), 'a separate limiter');
+  assert.ok(add.includes("return ack?.({ error: 'slow-down' })"), 'the refusal is answered');
+  assert.ok(add.includes("if (!added) return ack?.({ error: 'empty' })"));
+  assert.ok(add.includes('ack?.({ ok: true })'));
+  assert.ok(!add.includes('reactions.allow'), 'it no longer shares the reaction limiter');
+});

@@ -1777,8 +1777,11 @@ class App {
       event.preventDefault();
       const text = input?.value.trim() ?? '';
       if (!text || !this.socket?.connected) return;
-      this.socket.emit('question:add', { text });
-      if (input) input.value = '';
+      this.socket.emit('question:add', { text }, (res: { ok?: boolean; error?: string } | undefined) => {
+        if (res?.error === 'slow-down') { toast(t('qa.slow'), { tone: 'warn' }); return; }
+        if (res?.error === 'empty') return;
+        if (input) input.value = '';
+      });
     });
     panel.classList.remove('hidden');
   }
