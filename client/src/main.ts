@@ -882,6 +882,7 @@ class App {
       this.routerCaps = ack.routerRtpCapabilities;
       this.selfId = ack.selfId;
       this.selfRole = ack.role;
+    this.syncPollForm();
       this.galleryBudget = ack.activeSpeakerVideoCount ?? 6;
       this.selfCanSpeak = !!ack.canSpeak;
       this.selfHandRaised = false;
@@ -1842,6 +1843,13 @@ class App {
     });
     panel.classList.remove('hidden');
     this.renderPoll(null, null);
+  }
+
+  // The host form is only shown once the join reply has told us the role: at
+  // setup() time selfRole is still unset, so the form starts hidden.
+  private syncPollForm(): void {
+    const form = $('#poll-form');
+    if (form) form.classList.toggle('hidden', this.selfRole !== 'host' || document.querySelectorAll('.poll-close').length > 0);
   }
 
   private renderPoll(poll: PollView | null, mine: string | null): void {

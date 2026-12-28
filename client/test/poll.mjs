@@ -20,6 +20,7 @@ test('RP-21 the poll panel keeps the form for a host and renders counts for ever
   assert.ok(render.includes("row.className = option.id === mine ? 'poll-option mine' : 'poll-option'"), 'the own ballot is marked');
   assert.ok(render.includes("this.socket.emit('poll:vote', { optionId: option.id })"));
   assert.ok(render.includes("if (this.selfRole === 'host' && poll.open) {"), 'only a host gets the close button');
+  assert.ok(main.includes('this.syncPollForm();'), 'the host form appears once the role is known');
   assert.ok(main.includes("this.socket.on('poll', (data: { poll: PollView | null; mine: string | null }) => this.renderPoll(data.poll, data.mine))"));
   assert.ok(!/localStorage/.test(render), 'nothing about the poll is kept locally');
   const i18n = read('../src/i18n.ts');
