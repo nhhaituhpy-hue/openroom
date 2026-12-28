@@ -357,6 +357,7 @@ class App {
     this.setupLinks();
     this.setupBoard();
     this.setupGroups();
+    this.setupCaptions();
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
@@ -1183,6 +1184,7 @@ class App {
     if (!this.ticket || this.retry) return;
     this.joining=false;
     this.socket.removeAllListeners(); this.socket.close();
+    this.stopCaptions();
     this.releaseMedia();
     this.recordGuard.leave();
     this.rest.offline();
@@ -1338,6 +1340,18 @@ class App {
       this.groupTimer = data?.endsAt ? { endsAt: data.endsAt } : null;
       this.syncGroupUi();
       this.updateGroupTimer();
+    });
+    // RP-47: the room is told when someone turns captions on or off, and sees
+    // only the text that was transcribed after consent.
+    this.socket.on('caption:state', (data: { peerId: string; name: string; on: boolean }) => {
+      if (!data?.peerId) return;
+      toast(t(data.on ? 'captions.peerOn' : 'captions.peerOff', { name: data.name ?? '' }), { key: `captions-${data.peerId}`, tone: 'info' });
+      if (data.peerId === this.selfId && !data.on && this.captionOn) this.stopCaptions();
+    });
+    this.socket.on('caption:text', (data: { peerId: string; name: string; text: string }) => {
+      if (!data?.text) return;
+      this.captionLines = [...this.captionLines.slice(-2), { name: data.name ?? '', text: data.text }];
+      this.syncCaptionUi();
     });
     this.socket.on('group:warning', (data: { secondsLeft: number }) => {
       if (data?.secondsLeft) toast(t('group.timerWarn', { n: String(data.secondsLeft) }), { key: 'group', tone: 'warn' });
@@ -1908,6 +1922,10 @@ class App {
   private groupInvite: { groupId: string; name: string } | null = null;
   private groupPreview: { groups: { index: number; members: { id: string; name: string }[] }[]; skipped: { id: string; name: string }[] } | null = null;
   private groupTimer: { endsAt: number } | null = null;
+  // RP-47: live captions. Off until this speaker agrees; stopping stops the work.
+  private captionRecorder: MediaRecorder | null = null;
+  private captionOn = false;
+  private captionLines: { name: string; text: string }[] = [];
   private boardDraft: [number, number][] | null = null;
 
   private setupBoard(): void {
@@ -2381,6 +2399,108 @@ class App {
       this.syncGroupUi();
       void this.applyGroupState(ack);
     });
+  }
+
+  // RP-47: live captions. The notice and the explicit "Turn on captions" button
+  // are the only way audio starts flowing; "Turn off" stops the recorder and
+  // tells the server to stop processing.
+  private setupCaptions(): void {
+    const title = $('#captions-title');
+    if (title) title.textContent = t('captions.title');
+    const notice = $('#captions-notice');
+    if (notice) notice.textContent = t('captions.notice');
+    const language = $('#captions-language');
+    if (language) language.textContent = t('captions.language');
+    const open = $('#captions-on');
+    if (open) {
+      open.textContent = t('captions.on');
+      open.addEventListener('click', () => void this.startCaptions());
+    }
+    const close = $('#captions-close');
+    if (close) {
+      close.textContent = t('captions.close');
+      close.addEventListener('click', () => $('#captions-panel')?.classList.add('hidden'));
+    }
+    const off = $('#captions-off');
+    if (off) {
+      off.textContent = t('captions.off');
+      off.addEventListener('click', () => this.stopCaptions());
+    }
+    const toggle = $('#captions-btn');
+    if (toggle) {
+      toggle.setAttribute('title', t('captions.title'));
+      toggle.addEventListener('click', () => {
+        if (this.captionOn) { this.stopCaptions(); return; }
+        $('#captions-panel')?.classList.remove('hidden');
+      });
+    }
+  }
+
+  private async startCaptions(): Promise<void> {
+    $('#captions-panel')?.classList.add('hidden');
+    if (!this.socket?.connected) return;
+    const track = this.micProducer?.track;
+    if (!track || track.readyState !== 'live') { toast(t('captions.needMic'), { key: 'captions', tone: 'warn' }); return; }
+    this.socket.emit('caption:start', {}, (ack: any) => {
+      if (!ack?.ok) { toast(t('captions.disabled'), { key: 'captions', tone: 'warn' }); return; }
+      this.beginCaptionRecording(track);
+    });
+  }
+
+  private beginCaptionRecording(track: MediaStreamTrack): void {
+    try {
+      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
+      const recorder = mime ? new MediaRecorder(new MediaStream([track]), { mimeType: mime }) : new MediaRecorder(new MediaStream([track]));
+      recorder.ondataavailable = (event) => {
+        if (!event.data.size || !this.socket?.connected) return;
+        void event.data.arrayBuffer().then((buffer) => {
+          const bytes = new Uint8Array(buffer);
+          let binary = '';
+          for (const constByte of bytes) binary += String.fromCharCode(constByte);
+          this.socket?.emit('caption:chunk', { audio: btoa(binary), mime: recorder.mimeType || 'audio/webm' });
+        }).catch(() => { /* a failed read simply drops that chunk */ });
+      };
+      recorder.start(4000);
+      this.captionRecorder = recorder;
+      this.captionOn = true;
+      this.syncCaptionUi();
+    } catch {
+      this.socket?.emit('caption:stop', {});
+      toast(t('captions.disabled'), { key: 'captions', tone: 'warn' });
+    }
+  }
+
+  private stopCaptions(): void {
+    const recorder = this.captionRecorder;
+    this.captionRecorder = null;
+    if (recorder && recorder.state !== 'inactive') {
+      try { recorder.stop(); } catch { /* already stopped */ }
+    }
+    if (this.socket?.connected) this.socket.emit('caption:stop', {});
+    this.captionOn = false;
+    this.captionLines = [];
+    this.syncCaptionUi();
+  }
+
+  private syncCaptionUi(): void {
+    const bar = $('#captions-bar');
+    if (bar) bar.classList.toggle('hidden', !this.captionOn);
+    const text = $('#captions-bar-text');
+    if (text) text.textContent = this.captionOn ? t('captions.active') : '';
+    $('#captions-btn')?.setAttribute('aria-pressed', String(this.captionOn));
+    const layer = $('#caption-layer');
+    if (layer) {
+      layer.classList.toggle('hidden', this.captionLines.length === 0);
+      layer.replaceChildren();
+      for (const line of this.captionLines) {
+        const item = document.createElement('p');
+        item.className = 'caption-line';
+        const who = document.createElement('strong');
+        who.textContent = `${line.name}: `;
+        item.append(who, document.createTextNode(line.text));
+        layer.append(item);
+      }
+    }
   }
 
   private renderBoard(): void {

@@ -182,3 +182,12 @@ dialog::backdrop {overflow:hidden;overscroll-behavior:contain;}
 .group-preview-title {margin:0 0 4px;font-weight:600;}
 .group-preview-line,.group-preview-skipped {margin:2px 0;font-size:13px;}
 .group-preview-skipped {color:var(--muted-foreground);}
+
+/* RP-47: live captions — opt-in notice, active bar and caption lines. */
+.captions-panel {position:fixed;bottom:96px;left:50%;transform:translateX(-50%);max-width:min(520px,92vw);background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 16px;z-index:45;box-shadow:0 8px 24px rgba(0,0,0,.2);}
+.captions-panel h2 {margin:0 0 6px;font-size:16px;}
+.captions-panel p {margin:0 0 8px;font-size:13px;}
+.captions-actions {display:flex;gap:8px;justify-content:flex-end;}
+.captions-bar {top:56px;}
+.caption-layer {position:fixed;left:50%;bottom:150px;transform:translateX(-50%);max-width:min(720px,92vw);display:flex;flex-direction:column;gap:4px;z-index:35;pointer-events:none;}
+.caption-line {margin:0;padding:4px 10px;border-radius:10px;background:rgba(0,0,0,.62);color:#fff;font-size:15px;line-height:1.35;}

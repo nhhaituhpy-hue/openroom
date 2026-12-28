@@ -1,0 +1,104 @@
+// RP-47: live captions. Off by default and never on its own: a speaker is told
+// what happens to the audio and agrees for this session, and only then is a
+// chunk handed to the provider. Stopping aborts the request in flight and
+// refuses every later chunk — stopping means processing stops.
+import type { AISettings } from './aiSettings.js';
+
+export const CAPTION_MAX_BYTES = 1024 * 1024; // ~1 MB of encoded speech per chunk
+export const CAPTION_LANGUAGE = 'vi'; // one language in this trial
+
+export interface CaptionProvider {
+  transcribe(audio: Uint8Array, mime: string, signal: AbortSignal): Promise<string>;
+}
+
+export type CaptionResult =
+  | { ok: true; text: string }
+  | { ok: false; reason: 'no-consent' | 'empty' | 'too-big' | 'busy' | 'stopped' | 'failed' | 'silence' };
+
+export class CaptionSession {
+  private readonly allowed = new Set<string>();
+  private readonly inflight = new Map<string, AbortController>();
+
+  constructor(private readonly provider: CaptionProvider, private readonly maxBytes = CAPTION_MAX_BYTES) {}
+
+  /** Explicit consent for this session only. */
+  grant(peerId: string): void {
+    this.allowed.add(peerId);
+  }
+
+  has(peerId: string): boolean {
+    return this.allowed.has(peerId);
+  }
+
+  listeners(): string[] {
+    return [...this.allowed];
+  }
+
+  get active(): boolean {
+    return this.allowed.size > 0 || this.inflight.size > 0;
+  }
+
+  /** Stopping is final for this speaker: in-flight work is aborted and later
+   *  chunks are refused with 'no-consent'. */
+  revoke(peerId: string): void {
+    this.allowed.delete(peerId);
+    this.inflight.get(peerId)?.abort();
+    this.inflight.delete(peerId);
+  }
+
+  stopAll(): void {
+    for (const controller of this.inflight.values()) controller.abort();
+    this.inflight.clear();
+    this.allowed.clear();
+  }
+
+  /** No consent, no provider call: the check comes before anything is sent. */
+  async chunk(peerId: string, audio: Uint8Array, mime: string): Promise<CaptionResult> {
+    if (!this.allowed.has(peerId)) return { ok: false, reason: 'no-consent' };
+    if (!audio.byteLength) return { ok: false, reason: 'empty' };
+    if (audio.byteLength > this.maxBytes) return { ok: false, reason: 'too-big' };
+    if (this.inflight.has(peerId)) return { ok: false, reason: 'busy' };
+    const controller = new AbortController();
+    this.inflight.set(peerId, controller);
+    try {
+      const text = (await this.provider.transcribe(audio, mime, controller.signal)).trim();
+      if (controller.signal.aborted || !this.allowed.has(peerId)) return { ok: false, reason: 'stopped' };
+      if (!text) return { ok: false, reason: 'silence' };
+      return { ok: true, text: text.slice(0, 1000) };
+    } catch {
+      return { ok: false, reason: controller.signal.aborted ? 'stopped' : 'failed' };
+    } finally {
+      if (this.inflight.get(peerId) === controller) this.inflight.delete(peerId);
+    }
+  }
+}
+
+/** Whether this deployment can offer captions at all: the administrator has
+ *  enabled AI and stored a key. Nothing here turns captions on. */
+export function captionsAvailable(settings: AISettings): boolean {
+  return settings.enabled === true && typeof settings.apiKey === 'string' && settings.apiKey.length > 0;
+}
+
+/** The real provider: the same OpenAI transcription endpoint the summary uses.
+ *  Only ever called from CaptionSession.chunk after consent. */
+export function openaiCaptionProvider(settings: AISettings, request: typeof fetch = fetch): CaptionProvider {
+  return {
+    async transcribe(audio: Uint8Array, mime: string, signal: AbortSignal): Promise<string> {
+      if (!captionsAvailable(settings)) throw new Error('disabled');
+      const form = new FormData();
+      form.set('model', settings.transcriptionModel);
+      form.set('language', CAPTION_LANGUAGE);
+      form.set('file', new Blob([Buffer.from(audio)], { type: mime || 'audio/webm' }), 'chunk.webm');
+      const res = await request('https://api.openai.com/v1/audio/transcriptions', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${settings.apiKey}` },
+        body: form,
+        redirect: 'error',
+        signal: AbortSignal.any([AbortSignal.timeout(30_000), signal]),
+      });
+      if (!res.ok) throw new Error('provider');
+      const data = await res.json() as { text?: unknown };
+      return typeof data?.text === 'string' ? data.text : '';
+    },
+  };
+}

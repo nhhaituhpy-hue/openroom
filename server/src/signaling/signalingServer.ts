@@ -34,6 +34,8 @@ import { annotationStoreFor } from '../annotations.js';
 import { dropGroupRegistry, groupRegistryFor, groupsBlock, isGroupRoom } from '../groups.js';
 import { distribute, verifyPlan, type Candidate } from '../groupAssign.js';
 import { planTimer, remainingSeconds } from '../groupTimer.js';
+import { CAPTION_LANGUAGE, CaptionSession, captionsAvailable, openaiCaptionProvider } from '../captions.js';
+import { readAI } from '../aiSettings.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
@@ -162,6 +164,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
   // RP-42: one return timer per main room. Cleared when the room closes.
   const groupTimers = new Map<string, { endsAt: number; handles: NodeJS.Timeout[] }>();
+  // RP-47: live captions, per room, created only after a speaker agrees.
+  const captionSessions = new Map<string, CaptionSession>();
   const groupMemberIds = (mainId: string): string[] =>
     groupRegistryFor(mainId).list().flatMap((g) => g.members);
   const broadcastGroupTimer = (mainId: string, payload: { endsAt: number; secondsLeft: number } | null): void => {
@@ -239,6 +243,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         }
         dropGroupRegistry(room.id);
       }
+      captionSessions.get(room.id)?.stopAll();
+      captionSessions.delete(room.id);
       shields.get(room.id)?.silence();
       shields.delete(room.id);
       boundRooms.delete(room.id);
@@ -1354,6 +1360,50 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       ack?.({ ok: true });
     });
 
+    // RP-47: live captions. Off unless the administrator enabled AI and this
+    // speaker has agreed for this session; the consent check happens before any
+    // audio is handed to the provider, and stopping aborts what is in flight.
+    const captionSessionFor = (id: string): CaptionSession | null => {
+      const existing = captionSessions.get(id);
+      if (existing) return existing;
+      let settings;
+      try { settings = readAI(); } catch { return null; }
+      if (!captionsAvailable(settings)) return null;
+      const created = new CaptionSession(openaiCaptionProvider(settings));
+      captionSessions.set(id, created);
+      return created;
+    };
+
+    socket.on('caption:start', (_data: any, ack?: Ack) => {
+      if (!peer || !roomId) return ack?.({ error: 'not-joined' });
+      const session = captionSessionFor(roomId);
+      if (!session) return ack?.({ error: 'disabled' });
+      session.grant(peer.id);
+      io.to(roomId).emit('caption:state', { peerId: peer.id, name: peer.displayName, on: true });
+      ack?.({ ok: true, language: CAPTION_LANGUAGE });
+    });
+
+    socket.on('caption:stop', (_data: any, ack?: Ack) => {
+      if (!peer || !roomId) return ack?.({ error: 'not-joined' });
+      const session = captionSessions.get(roomId);
+      session?.revoke(peer.id);
+      io.to(roomId).emit('caption:state', { peerId: peer.id, name: peer.displayName, on: false });
+      if (session && !session.active) captionSessions.delete(roomId);
+      ack?.({ ok: true });
+    });
+
+    socket.on('caption:chunk', async (data: any, ack?: Ack) => {
+      if (!peer || !roomId) return ack?.({ error: 'not-joined' });
+      const session = captionSessions.get(roomId);
+      if (!session || !session.has(peer.id)) return ack?.({ error: 'no-consent' });
+      if (typeof data?.audio !== 'string' || !data.audio) return ack?.({ error: 'empty' });
+      const audio = Buffer.from(data.audio, 'base64');
+      const result = await session.chunk(peer.id, audio, String(data?.mime ?? 'audio/webm'));
+      if (!result.ok) return ack?.({ error: result.reason });
+      io.to(roomId).emit('caption:text', { peerId: peer.id, name: peer.displayName, text: result.text });
+      ack?.({ ok: true });
+    });
+
     const onLeave = (): void => {
       generation++;
       discardCaptcha(socket);
@@ -1374,6 +1424,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         if (isGroupRoom(roomId) && home !== roomId) {
           // RP-40: leaving a group is not leaving the meeting.
           groupRegistryFor(home).forget(peer.id);
+          captionSessions.get(home)?.revoke(peer.id);
         }
         logMeetingEvent(home, 'left', peer.displayName);
         closeAttendance(home, peer.id, Date.now());
