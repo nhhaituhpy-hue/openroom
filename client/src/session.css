@@ -191,3 +191,8 @@ dialog::backdrop {overflow:hidden;overscroll-behavior:contain;}
 .captions-bar {top:56px;}
 .caption-layer {position:fixed;left:50%;bottom:150px;transform:translateX(-50%);max-width:min(720px,92vw);display:flex;flex-direction:column;gap:4px;z-index:35;pointer-events:none;}
 .caption-line {margin:0;padding:4px 10px;border-radius:10px;background:rgba(0,0,0,.62);color:#fff;font-size:15px;line-height:1.35;}
+
+/* RP-48: bilingual captions — the Vietnamese source line stays, the English line is extra. */
+.caption-translation {display:block;font-size:13px;opacity:.9;font-style:italic;}
+.caption-failed {display:block;font-size:12px;opacity:.75;}
+.captions-panel select {margin:4px 0 10px;}

@@ -111,3 +111,85 @@ test('RP-47 the server refuses chunks without consent and stops a speaker who le
   assert.ok(src.includes('captionSessions.get(home)?.revoke(peer.id)'), 'leaving the room revokes consent');
   assert.ok(src.includes('captionSessions.get(room.id)?.stopAll()'), 'closing the room stops everything');
 });
+
+// RP-48: bilingual captions. A fake translator that can fail.
+function fakeTranslator(options = {}) {
+  const calls = [];
+  return {
+    calls,
+    translator: {
+      async translate(text, target, signal) {
+        calls.push({ text, target });
+        if (options.fail) throw new Error('provider');
+        if (options.hang) await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }));
+        return options.text ?? `[${target}] ${text}`;
+      },
+    },
+  };
+}
+
+test('RP-48 a translation is an extra line: when it fails the source caption is still there', async () => {
+  const fake = fakeProvider({ text: 'xin chào cả lớp' });
+  const broken = fakeTranslator({ fail: true });
+  const s = new CaptionSession(fake.provider, undefined, broken.translator);
+  s.grant('p1');
+  // without a chosen language no translation is attempted at all
+  const source = await s.chunk('p1', bytes(), 'audio/webm');
+  assert.deepEqual(source, { ok: true, text: 'xin chào cả lớp' });
+  assert.equal(broken.calls.length, 0, 'no target, no translation');
+  s.setTranslate('en');
+  assert.equal(s.translating, 'en');
+  const again = await s.chunk('p1', bytes(), 'audio/webm');
+  assert.deepEqual(again, { ok: true, text: 'xin chào cả lớp' }, 'the source is untouched by the translation failure');
+  const failed = await s.translateFor('p1', 'xin chào cả lớp');
+  assert.deepEqual(failed, { ok: false }, 'the failure is reported, not hidden');
+  assert.equal(broken.calls.length, 1);
+  // a hanging translation gives up and still does not touch the source
+  const hang = fakeTranslator({ hang: true });
+  const s2 = new CaptionSession(fake.provider, undefined, hang.translator);
+  s2.grant('p1');
+  s2.setTranslate('en');
+  const slow = await s2.translateFor('p1', 'xin chào cả lớp', 50);
+  assert.equal(slow.ok, false, 'a stalled translation ends without an answer');
+});
+
+test('RP-48 the Vietnamese source is always kept beside the English line', async () => {
+  const fake = fakeProvider({ text: 'Hôm nay học về phân số' });
+  const good = fakeTranslator({ text: 'Today we study fractions' });
+  const s = new CaptionSession(fake.provider, undefined, good.translator);
+  s.setTranslate('en');
+  // no consent: neither transcription nor translation happens
+  assert.deepEqual(await s.chunk('p1', bytes(), 'audio/webm'), { ok: false, reason: 'no-consent' });
+  assert.deepEqual(await s.translateFor('p1', 'Hôm nay học về phân số'), { ok: false });
+  assert.equal(good.calls.length, 0);
+  s.grant('p1');
+  const source = await s.chunk('p1', bytes(), 'audio/webm');
+  const translated = await s.translateFor('p1', 'Hôm nay học về phân số');
+  assert.deepEqual(source, { ok: true, text: 'Hôm nay học về phân số' }, 'the original is never replaced');
+  assert.deepEqual(translated, { ok: true, text: 'Today we study fractions' });
+  assert.deepEqual(good.calls, [{ text: 'Hôm nay học về phân số', target: 'en' }], 'only the source text is translated, never audio');
+  // turning translation off stops it
+  s.setTranslate(null);
+  assert.deepEqual(await s.translateFor('p1', 'Hôm nay học về phân số'), { ok: false });
+  assert.equal(good.calls.length, 1);
+  // the real translator talks to the same provider family, without storing anything
+  const seen = [];
+  const request = async (url, options) => {
+    seen.push({ url, body: JSON.parse(options.body) });
+    return { ok: true, json: async () => ({ status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Today we study fractions' }] }] }) };
+  };
+  const on = { enabled: true, transcriptionModel: 'gpt-transcribe', summaryModel: 'gpt-5.4-mini', maxMinutes: 120, language: 'vi', revision: 'r', apiKey: 'sk-' + 'x'.repeat(30) };
+  const { openaiCaptionTranslator } = await import('../dist/captions.js');
+  const text = await openaiCaptionTranslator(on, request).translate('Hôm nay học về phân số', 'en', new AbortController().signal);
+  assert.equal(text, 'Today we study fractions');
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].url, 'https://api.openai.com/v1/responses');
+  assert.equal(seen[0].body.store, false, 'nothing is stored by the provider');
+  assert.match(seen[0].body.instructions, /Translate/);
+  assert.equal(seen[0].body.input, 'Hôm nay học về phân số');
+  // the source caption is emitted before the translation is attempted
+  const src = readFileSync(new URL('../src/signaling/signalingServer.ts', import.meta.url), 'utf8');
+  const block = src.slice(src.indexOf("io.to(roomId).emit('caption:text', { peerId: peer.id, name: peer.displayName, text: result.text, lang: CAPTION_LANGUAGE })"), src.indexOf("socket.on('caption:translate'"));
+  assert.ok(block.includes("emit('caption:translation'") && block.includes("emit('caption:translation-failed'"));
+  assert.ok(src.includes("socket.on('caption:translate'") && src.includes("if (!session || !session.has(peer.id)) return ack?.({ error: 'no-consent' })"));
+});
