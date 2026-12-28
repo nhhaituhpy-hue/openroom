@@ -444,6 +444,24 @@
                   <span id="storage-note" role="status"></span>
                 </div>
               </form>
+      <dialog id="reminder-dialog" class="attend" aria-labelledby="remind-title">
+        <h2 id="remind-title"></h2>
+        <p id="remind-note" class="muted"></p>
+        <div class="ai-field ai-check">
+          <label for="reminder-enabled" data-i18n="remind.enable"></label>
+          <input id="reminder-enabled" type="checkbox" autocomplete="off" aria-describedby="reminder-enabled-example">
+          <small id="reminder-enabled-example" class="field-example" data-i18n="remind.enableExample"></small>
+        </div>
+        <div class="ai-field">
+          <label for="reminder-lead" data-i18n="remind.lead"></label>
+          <select id="reminder-lead"></select>
+        </div>
+        <p id="remind-status" class="muted" role="status"></p>
+        <div class="row-actions">
+          <button id="remind-save" class="primary compact" type="button" data-i18n="remind.save"></button>
+          <button id="remind-close" class="ghost compact" type="button" data-i18n="remind.close"></button>
+        </div>
+      </dialog>
       <dialog id="attendance-dialog" class="attend" aria-labelledby="attend-title">
         <h2 id="attend-title"></h2>
         <p id="attend-meta" class="muted" role="status"></p>
