@@ -336,6 +336,12 @@
         <button id="cam-btn" class="ctrl" data-i18n-title="cam.title"></button>
         <select id="cam-select" class="ctrl cam-select hidden" data-i18n-title="cam.device"></select>
         <select id="speaker-select" class="ctrl speaker-select hidden" data-i18n-title="speaker.title"></select>
+        <details id="audio-options" class="audio-options hidden">
+          <summary data-i18n="audio.title">Audio processing</summary>
+          <label><input type="checkbox" id="opt-echo"> <span data-i18n="audio.echo">Echo cancellation</span></label>
+          <label><input type="checkbox" id="opt-noise"> <span data-i18n="audio.noise">Noise suppression</span></label>
+          <label><input type="checkbox" id="opt-gain"> <span data-i18n="audio.gain">Automatic gain</span></label>
+        </details>
         <button id="share-btn" class="ctrl"><span class="cue-symbol" data-icon="monitor"></span><span class="cue-label" hidden></span></button>
         <button id="receive-btn" class="ctrl" aria-pressed="false" data-i18n-title="receive.title"><span class="ico" data-icon="video"></span><span class="btn-label" data-i18n="receive.label"></span></button>
         <button id="record-btn" class="ctrl record hidden" aria-describedby="record-guard-label"></button>

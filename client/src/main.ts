@@ -35,6 +35,7 @@ import { ConnectionQuality, type QualitySample } from './connection-quality';
 import './connection-quality.css';
 import { RecordingParts, PART_STATE_KEY } from './recording-parts';
 import { IdbQueueStore, LocalQueue, partKey, queueEnabled, QUEUE_SETTING, type QueuedPart } from './recording-queue';
+import { AUDIO_OPTION_KEY, AUDIO_OPTION_KEYS, audioConstraints, readAudioOptions, supportedAudioOptions, type AudioOptionKey, type AudioOptions } from './audio-options';
 
 // ---- helpers -------------------------------------------------------------
 
@@ -137,6 +138,7 @@ class App {
   private camDeviceId = '';
   private speakerId = '';
   private speakerChecked = false;
+  private audioOptions: AudioOptions = readAudioOptions(localStorage.getItem(AUDIO_OPTION_KEY));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private webcamProducer: any = null;
   private readonly screen = new ScreenShare();
@@ -337,6 +339,7 @@ class App {
     const speakerSelect = $<HTMLSelectElement>('#speaker-select');
     speakerSelect.addEventListener('change', () => { if (speakerSelect.value) void this.setSpeaker(speakerSelect.value); });
     navigator.mediaDevices?.addEventListener?.('devicechange', () => void this.fillSpeakerSelect());
+    this.setupAudioOptions();
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
@@ -1689,7 +1692,7 @@ class App {
     try {
       if (!this.micProducer) {
         // No microphone yet (denied or missing at join): ask again.
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints(this.audioOptions, navigator.mediaDevices.getSupportedConstraints(), this.micDeviceId || undefined) });
         await this.publishDevice(stream.getAudioTracks()[0], epoch);
       } else if (this.micMuted) {
         await this.micProducer.resume();
@@ -1728,6 +1731,38 @@ class App {
       }));
       select.classList.remove('hidden');
     } catch { select.classList.add('hidden'); }
+  }
+
+  // Only the options this browser reports are shown. Ticking one stores the
+  // choice and, if a microphone is already live and unmuted, republishes it
+  // with the new constraints; it never turns a microphone on.
+  private setupAudioOptions(): void {
+    const panel = $('#audio-options');
+    if (!panel || !navigator.mediaDevices?.getSupportedConstraints) return;
+    const supported = supportedAudioOptions(navigator.mediaDevices.getSupportedConstraints());
+    if (!supported.length) { panel.classList.add('hidden'); return; }
+    const inputs: Array<[string, AudioOptionKey]> = [['#opt-echo', 'echoCancellation'], ['#opt-noise', 'noiseSuppression'], ['#opt-gain', 'autoGainControl']];
+    for (const [selector, key] of inputs) {
+      const input = $<HTMLInputElement>(selector);
+      const label = input?.parentElement;
+      if (!input || !label) continue;
+      const offered = supported.includes(key);
+      label.classList.toggle('hidden', !offered);
+      input.checked = this.audioOptions[key];
+      input.addEventListener('change', () => {
+        this.audioOptions = { ...this.audioOptions, [key]: input.checked };
+        localStorage.setItem(AUDIO_OPTION_KEY, JSON.stringify(this.audioOptions));
+        void this.applyAudioOptions();
+      });
+    }
+    panel.classList.remove('hidden');
+  }
+
+  // Re-open the live microphone with the chosen processing. A missing or
+  // muted microphone is left alone: nothing here can switch a mic on.
+  private async applyAudioOptions(): Promise<void> {
+    if (!this.micProducer || this.micMuted) return;
+    await this.switchMic(this.micDeviceId);
   }
 
   // Output selection only exists where the browser can actually route audio
@@ -1816,7 +1851,7 @@ class App {
     const epoch = this.speakEpoch;
     this.mediaBusy = true;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints(this.audioOptions, navigator.mediaDevices.getSupportedConstraints(), deviceId) });
       if (epoch !== this.speakEpoch || !this.micProducer) { stream.getTracks().forEach((track) => track.stop()); return; }
       const previous = this.micProducer;
       const wasMuted = this.micMuted;

@@ -97,3 +97,7 @@ dialog::backdrop {overflow:hidden;overscroll-behavior:contain;}
 @media(max-width:520px) { .topbar:has(#verify-key:not(.hidden)) .brand { display:none; } }
 
 .mic-select, .cam-select, .speaker-select {max-width: 150px; padding: 0 8px; font: inherit; font-size: 12px;}
+
+.audio-options {position:absolute;bottom:76px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:8px 12px;font-size:13px;z-index:60;}
+.audio-options label {display:flex;gap:6px;align-items:center;padding:2px 0;}
+.audio-options summary {cursor:pointer;font-weight:600;}
