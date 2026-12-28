@@ -136,6 +136,7 @@ class App {
   private micDeviceId = '';
   private camDeviceId = '';
   private speakerId = '';
+  private speakerChecked = false;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private webcamProducer: any = null;
   private readonly screen = new ScreenShare();
@@ -2265,6 +2266,7 @@ class App {
   // ---- rendering ---------------------------------------------------------
 
   private render(): void {
+    if (!this.speakerChecked) { this.speakerChecked = true; void this.fillSpeakerSelect(); }
     if ($<HTMLElement>('#meeting-screen').classList.contains('hidden')) return;
     if (!this.rest.paused && this.socket?.connected) this.renderStage();
     this.renderPeople();
