@@ -1,4 +1,5 @@
 import { initStoragePolicy } from './storage-policy';
+import { initStorageReport } from './storage-report';
 import { copyCode } from './invite-copy';
 import { initDriveSettings } from './drive-settings';
 import { initAdminRoom } from './admin-room';
@@ -33,6 +34,7 @@ const departments = initDepartments($('#departments'), sessionExpired);
 const apiKeys = initApiKeys($('#api-keys'));
 const protection = initProtection($('#protection-settings'), api, sessionExpired);
 const storage = initStoragePolicy();
+initStorageReport();
 const drive = initDriveSettings(cfg => {
   storage.load(cfg);
   lastCfg = cfg;

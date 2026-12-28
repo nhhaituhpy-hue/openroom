@@ -4,6 +4,7 @@ import { admissionStats, refreshAdmission } from './verifyGuest.js';
 import { createSummaryJobs } from './summaryJobs.js';
 import { extractAudio } from './summaryAudio.js';
 import { processSummary } from './openaiSummary.js';
+import { storageReport } from './storageReport.js';
 import { aiSettings, readAI, saveAI } from './aiSettings.js';
 import { driveAccessToken, recordingStatus, recordingIntent, listRecordings, saveRecording, retryRecording, sweepRecordings } from './recordingStorage.js';
 import { changeRoot, FolderError, listFolders, recordingDay } from './driveFolders.js';
@@ -909,6 +910,16 @@ export async function handleApi(
       }
       return sendJson(res, 500, { error: 'storage' });
     }
+  }
+
+  // RP-51: recording storage headroom for the administrator. Read-only: it
+  // measures and warns, it never deletes, and an unmeasurable store is reported
+  // as unmeasured rather than as safe.
+  if (path === '/api/admin/storage' && method === 'GET') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    return sendJson(res, 200, await storageReport(config.recordingsDir));
   }
 
   if (path === '/api/admin/ai') {
