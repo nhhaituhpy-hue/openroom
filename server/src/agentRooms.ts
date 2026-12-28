@@ -5,6 +5,7 @@ import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './
 import { closeMeeting, createMeeting } from './sessions.js';
 import type { SfuManager } from './sfu/SfuManager.js';
 import { store, type RoomRecord } from './store.js';
+import { parseDay, seriesKey, weeklyOccurrences } from './scheduleSeries.js';
 
 // Require matching open records in both indexes, including for web-created rooms.
 function managed(roomId: string): RoomRecord | undefined {
@@ -144,6 +145,7 @@ function invitation(room: RoomRecord) {
 export function runRoomTool(name: string, args: Record<string, unknown>, sfu: SfuManager, canPublish = false): Record<string, unknown> {
   if (!store.data.admin.configured || !store.data.admin.email) throw new Error('not-found');
   if (name === 'rooms_create') return summary(create(args, canPublish), sfu);
+  if (name === 'rooms_series_create') return createSeries(args, sfu, canPublish);
   if (name === 'rooms_list') {
     const offset = integer(args.offset, 0, Number.MAX_SAFE_INTEGER, 0);
     const limit = integer(args.limit, 1, 100, 25);
@@ -172,4 +174,40 @@ export function runRoomTool(name: string, args: Record<string, unknown>, sfu: Sf
     return invitation(next);
   }
   throw new Error('invalid-input');
+}
+
+// RP-25: create the rooms of a weekly series. Every occurrence is an ordinary
+// private room; a retry with the same seriesId finds the rooms it already made
+// (same seriesId and start time) and leaves them alone, so nothing duplicates
+// and no older room is modified.
+export function createSeries(args: Record<string, unknown>, sfu: SfuManager, canPublish = false): Record<string, unknown> {
+  const { rooms } = store.data;
+  const seriesId = typeof args.seriesId === 'string' ? args.seriesId.trim() : '';
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(seriesId)) throw new Error('invalid-input');
+  const startDay = parseDay(args.startDay);
+  const time = typeof args.timeOfDay === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(args.timeOfDay) ? args.timeOfDay : undefined;
+  if (!startDay || !time) throw new Error('invalid-input');
+  if (typeof args.name !== 'string' || !args.name.trim()) throw new Error('invalid-input');
+  const skip = Array.isArray(args.skip)
+    ? args.skip.filter((d): d is string => typeof d === 'string' && !!parseDay(d))
+    : [];
+  const days = weeklyOccurrences({
+    startDay, weekday: Number(args.weekday), count: Number(args.count ?? 4), skip,
+  });
+  if (!days.length) throw new Error('invalid-input');
+  const base = args.name.trim().slice(0, 100);
+  const created: string[] = [];
+  const skipped: string[] = [];
+  for (const day of days) {
+    const scheduledAt = Date.parse(`${day}T${time}:00Z`);
+    const already = Object.values(rooms).find((r) => r.seriesId === seriesId && r.scheduledAt === scheduledAt);
+    if (already) { skipped.push(day); continue; }
+    if (!(scheduledAt > Date.now())) { skipped.push(day); continue; } // a past day is never booked
+    const room = create({ ...args, name: `${base} · ${day}`, scheduledAt: new Date(scheduledAt).toISOString() }, canPublish);
+    room.seriesId = seriesId;
+    room.seriesDay = day;
+    created.push(room.roomId);
+  }
+  store.save();
+  return { seriesId, days, created, skipped, keys: days.map((d) => seriesKey(seriesId, d)) };
 }

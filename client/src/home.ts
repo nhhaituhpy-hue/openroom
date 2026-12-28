@@ -7,6 +7,7 @@ import { api } from './api';
 import { bindLogout } from './logout';
 import { localDate, type ScheduleRoom } from './schedule-form';
 import { bindSchedule } from './schedule-form-dialog';
+import { newSeriesId, weeklyDays } from './series-form';
 import { scheduleText } from './schedule-form-copy';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
@@ -484,6 +485,80 @@ function bind(): void {
     (button || $('#schedule')).focus();
   });
   $('#schedule').addEventListener('click', () => openSchedule());
+
+  // RP-25: preview the days of a weekly series, untick the ones to skip, book.
+  const seriesDialog = $<HTMLDialogElement>('#series-dialog');
+  const seriesList = $('#series-days');
+  const seriesWeekday = $<HTMLSelectElement>('#series-weekday');
+  const seriesStatus = $('#series-status');
+  let seriesId = newSeriesId();
+  const seriesStart = $<HTMLInputElement>('#series-start');
+  const seriesCount = $<HTMLInputElement>('#series-count');
+  // The weekday list is built once when the dialog opens: rebuilding it on
+  // every preview would reset the chosen weekday.
+  const fillWeekdays = () => {
+    const chosen = seriesWeekday.value || '1';
+    const names = new Intl.DateTimeFormat(lang() === 'vi' ? 'vi-VN' : 'en-US', { weekday: 'long', timeZone: 'UTC' });
+    seriesWeekday.replaceChildren();
+    for (let d = 0; d < 7; d++) {
+      const option = document.createElement('option');
+      option.value = String(d);
+      option.textContent = names.format(new Date(Date.UTC(2024, 0, 7 + d)));
+      seriesWeekday.append(option);
+    }
+    seriesWeekday.value = chosen;
+  };
+  const renderSeries = () => {
+    const days = weeklyDays(seriesStart.value, Number(seriesWeekday.value), Number(seriesCount.value));
+    seriesList.replaceChildren();
+    for (const day of days) {
+      const item = document.createElement('li');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = true;
+      box.value = day;
+      box.id = `series-day-${day}`;
+      const label = document.createElement('label');
+      label.htmlFor = box.id;
+      label.textContent = day;
+      item.append(box, label);
+      seriesList.append(item);
+    }
+    seriesStatus.textContent = days.length ? '' : t('series.none');
+  };
+  const openSeries = () => {
+    seriesId = newSeriesId();
+    seriesStatus.textContent = '';
+    fillWeekdays();
+    renderSeries();
+    seriesDialog.showModal();
+  };
+  $('#series').addEventListener('click', openSeries);
+  $('#series-cancel').addEventListener('click', () => seriesDialog.close());
+  $('#series-close').addEventListener('click', () => seriesDialog.close());
+  for (const input of [seriesStart, seriesCount, seriesWeekday]) input.addEventListener('change', renderSeries);
+  $('#series-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const days = weeklyDays(seriesStart.value, Number(seriesWeekday.value), Number(seriesCount.value));
+    const skip = days.filter(day => {
+      const box = document.querySelector<HTMLInputElement>(`#series-day-${day}`);
+      return box && !box.checked;
+    });
+    const name = $<HTMLInputElement>('#series-name').value.trim();
+    const keep = days.length - skip.length;
+    if (!name || keep < 1) { seriesStatus.textContent = t('series.none'); return; }
+    void api<{ created?: string[]; error?: string }>('/api/series', {
+      method: 'POST',
+      body: {
+        seriesId, name, weekday: Number(seriesWeekday.value), startDay: seriesStart.value,
+        timeOfDay: $<HTMLInputElement>('#series-time').value, count: days.length - skip.length,
+        skip, durationMinutes: 60, waitingRoom: true,
+      },
+    }).then((res) => {
+      if (res.error) { seriesStatus.textContent = t('series.failed'); return; }
+      seriesStatus.textContent = `${t('series.saved')} (${res.created?.length ?? 0})`;
+    });
+  });
   $('#confirm-cancel').addEventListener('click', () => $<HTMLDialogElement>('#confirm-dialog').close());
   $('#confirm-ok').addEventListener('click', () => void confirmDelete());
   closeOnBackdrop($<HTMLDialogElement>('#confirm-dialog'));

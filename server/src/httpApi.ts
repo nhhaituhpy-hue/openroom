@@ -31,6 +31,7 @@ import { allowInvite } from './joinLimit.js';
 import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './invites.js';
 import { LegacyDriveLocked, disconnectDrive, effectiveDrive, applyDriveSettings, saveRefreshToken } from './driveVault.js';
 import { store, validPolicy, type StoragePolicy } from './store.js';
+import { createSeries } from './agentRooms.js';
 import { canHost, currentRoom, transferRoom } from './roomAccess.js';
 import { activeAccount } from './departmentAccounts.js';
 import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
@@ -410,6 +411,21 @@ export async function handleApi(
   }
 
   // --- Rooms (auth required) -------------------------------------------
+  // RP-25: book a weekly series. Admin sessions only for now, because a series
+  // is created on the server's admin account like the agent room tools.
+  if (method === 'POST' && path === '/api/series') {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    if (s.role !== 'admin') return sendJson(res, 403, { error: 'forbidden' });
+    const b = await body(req);
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return sendJson(res, 400, { error: 'invalid-input' });
+    try {
+      return sendJson(res, 200, { ok: true, ...createSeries(b as Record<string, unknown>, sfu, true) });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return sendJson(res, message === 'invalid-input' ? 400 : 409, { error: message });
+    }
+  }
   if (method === 'POST' && path === '/api/rooms') {
     const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
