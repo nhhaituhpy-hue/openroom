@@ -444,6 +444,29 @@
                   <span id="storage-note" role="status"></span>
                 </div>
               </form>
+      <dialog id="attendance-dialog" class="attend" aria-labelledby="attend-title">
+        <h2 id="attend-title"></h2>
+        <p id="attend-meta" class="muted" role="status"></p>
+        <table class="attend-table">
+          <thead>
+            <tr>
+              <th data-i18n="attend.colName"></th>
+              <th data-i18n="attend.colRole"></th>
+              <th data-i18n="attend.colVerified"></th>
+              <th data-i18n="attend.colPresent"></th>
+              <th data-i18n="attend.colConnections"></th>
+              <th data-i18n="attend.colOpen"></th>
+            </tr>
+          </thead>
+          <tbody id="attend-rows"></tbody>
+        </table>
+        <p id="attend-empty" class="muted" hidden data-i18n="attend.empty"></p>
+        <p class="muted" data-i18n="attend.note"></p>
+        <div class="row-actions">
+          <a id="attend-download" class="ghost compact" download data-i18n="attend.download" hidden></a>
+          <button id="attend-close" class="primary compact" type="button" data-i18n="attend.close"></button>
+        </div>
+      </dialog>
               <dialog id="storage-confirm" class="confirm" aria-labelledby="storage-heading" aria-describedby="storage-warning">
                 <h2 id="storage-heading" data-i18n="storage.confirm"></h2>
                 <p id="storage-warning"></p>
