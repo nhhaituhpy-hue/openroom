@@ -23,14 +23,15 @@ test('RP-36 a board is capped, cleared whole, and each room has its own', () => 
   const a = new BoardStore();
   const b = new BoardStore();
   for (let i = 0; i < BOARD_MAX_STROKES + 5; i++) a.draw({ width: 2, points: [[0, 0], [0.5, 0.5]] });
-  assert.equal(a.view().length, BOARD_MAX_STROKES, 'the oldest strokes fall off the top');
-  assert.equal(b.view().length, 0, 'another room is untouched');
+  assert.equal(a.view().strokes.length, BOARD_MAX_STROKES, 'the oldest strokes fall off the top');
+  assert.equal(b.view().strokes.length, 0, 'another room is untouched');
   a.clear();
-  assert.equal(a.view().length, 0);
-  assert.equal(b.view().length, 0);
+  assert.equal(a.view().strokes.length, 0);
+  assert.equal(a.view().images.length, 0);
+  assert.equal(b.view().strokes.length, 0);
   a.draw({ width: 2, points: [[0, 0], [1, 1]] });
   b.draw({ width: 2, points: [[0, 0], [1, 1]] });
-  assert.notEqual(a.view(), b.view());
+  assert.notEqual(a.view().strokes, b.view().strokes);
 
   const src = readFileSync(new URL('../src/signaling/signalingServer.ts', import.meta.url), 'utf8');
   const start = src.indexOf('--- Whiteboard (RP-36)');

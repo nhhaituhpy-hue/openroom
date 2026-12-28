@@ -28,7 +28,7 @@ import { QUESTION_INTERVAL_MS, QuestionStore } from '../questions.js';
 import { PollStore } from '../poll.js';
 import { normalizeAgenda } from '../agenda.js';
 import { normalizeLinks } from '../links.js';
-import { BoardStore } from '../whiteboard.js';
+import { boardStoreFor } from '../boardRegistry.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
@@ -37,12 +37,6 @@ const questionStores = new Map<string, QuestionStore>();
 // Same rule as questions: the poll store is resolved per room on first use,
 // never captured while the socket is still outside any room.
 const pollStores = new Map<string, PollStore>();
-const boardStores = new Map<string, BoardStore>();
-function boardStoreFor(roomId: string): BoardStore {
-  let store = boardStores.get(roomId);
-  if (!store) { store = new BoardStore(); boardStores.set(roomId, store); }
-  return store;
-}
 function pollStoreFor(roomId: string): PollStore {
   let store = pollStores.get(roomId);
   if (!store) { store = new PollStore(); pollStores.set(roomId, store); }
@@ -849,12 +843,12 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     // room has its own board store, so another room's strokes never appear.
     const broadcastBoard = (): void => {
       if (!roomId) return;
-      const strokes = boardStoreFor(roomId).view();
-      for (const other of sfu.getRoom(roomId)?.listPeers() ?? []) io.to(other.id).emit('board', { strokes });
+      const board = boardStoreFor(roomId).view();
+      for (const other of sfu.getRoom(roomId)?.listPeers() ?? []) io.to(other.id).emit('board', board);
     };
     socket.on('board:get', () => {
       if (!peer || !roomId) return;
-      io.to(peer.id).emit('board', { strokes: boardStoreFor(roomId).view() });
+      io.to(peer.id).emit('board', boardStoreFor(roomId).view());
     });
     socket.on('board:draw', (data: any, ack?: Ack) => {
       if (!peer || !roomId) return;
@@ -863,6 +857,14 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (!stroke) return ack?.({ error: 'invalid-input' });
       broadcastBoard();
       ack?.({ ok: true, stroke });
+    });
+    socket.on('board:image', (data: any, ack?: Ack) => {
+      if (!peer || !roomId) return;
+      if (peer.role !== 'host') return ack?.({ error: 'forbidden' });
+      const image = boardStoreFor(roomId).drawImage(data);
+      if (!image) return ack?.({ error: 'invalid-input' });
+      broadcastBoard();
+      ack?.({ ok: true, image: { id: image.id, x: image.x, y: image.y, w: image.w, h: image.h } });
     });
     socket.on('board:clear', (data: any, ack?: Ack) => {
       if (!peer || !roomId) return;
