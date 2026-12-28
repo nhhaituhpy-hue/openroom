@@ -96,4 +96,4 @@ dialog::backdrop {overflow:hidden;overscroll-behavior:contain;}
 #verify-key {padding:0 9px; font-size:12px; min-height:44px;}
 @media(max-width:520px) { .topbar:has(#verify-key:not(.hidden)) .brand { display:none; } }
 
-.mic-select {max-width: 150px; padding: 0 8px; font: inherit; font-size: 12px;}
+.mic-select, .cam-select {max-width: 150px; padding: 0 8px; font: inherit; font-size: 12px;}

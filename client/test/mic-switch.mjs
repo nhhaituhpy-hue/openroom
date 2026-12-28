@@ -10,7 +10,7 @@ test('RP-14 the microphone picker is only shown for real choices and switches th
   assert.match(html, /<select id="mic-select" class="ctrl mic-select hidden"/);
   assert.ok(main.includes("micSelect.addEventListener('change', () => { if (micSelect.value) void this.switchMic(micSelect.value); })"));
   assert.ok(main.includes("navigator.mediaDevices?.addEventListener?.('devicechange', () => void this.fillMicSelect())"));
-  const fill = main.slice(main.indexOf('private async fillMicSelect('), main.indexOf('// Replace the live microphone'));
+  const fill = main.slice(main.indexOf('private async fillMicSelect('), main.indexOf('// The camera picker'));
   assert.ok(fill.includes("filter((device) => device.kind === 'audioinput')"), 'only audio inputs');
   assert.ok(fill.includes('if (devices.length < 2)'), 'hidden with a single microphone');
   assert.ok(fill.includes("device.label || t('mic.device'"), 'numbered fallback for blank labels');

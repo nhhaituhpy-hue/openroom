@@ -134,6 +134,7 @@ class App {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private micProducer: any = null;
   private micDeviceId = '';
+  private camDeviceId = '';
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private webcamProducer: any = null;
   private readonly screen = new ScreenShare();
@@ -328,6 +329,9 @@ class App {
     const micSelect = $<HTMLSelectElement>('#mic-select');
     micSelect.addEventListener('change', () => { if (micSelect.value) void this.switchMic(micSelect.value); });
     navigator.mediaDevices?.addEventListener?.('devicechange', () => void this.fillMicSelect());
+    const camSelect = $<HTMLSelectElement>('#cam-select');
+    camSelect.addEventListener('change', () => { if (camSelect.value) void this.switchCam(camSelect.value); });
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => void this.fillCamSelect());
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
@@ -1598,6 +1602,7 @@ class App {
       } else {
         this.webcamProducer = producer;
         this.camOff = false;
+        void this.fillCamSelect();
         track.addEventListener('ended', () => {
           if (this.webcamProducer !== producer) return;
           this.webcamProducer = null;
@@ -1719,6 +1724,51 @@ class App {
     } catch { select.classList.add('hidden'); }
   }
 
+  // The camera picker only exists while a webcam is live, so choosing an input
+  // can never switch a camera on. Screen share has its own producer and is
+  // left untouched here.
+  private async fillCamSelect(): Promise<void> {
+    const select = $<HTMLSelectElement>('#cam-select');
+    if (!select) return;
+    if (!this.webcamProducer || this.camOff || !navigator.mediaDevices?.enumerateDevices) { select.classList.add('hidden'); return; }
+    try {
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'videoinput');
+      if (devices.length < 2) { select.replaceChildren(); select.classList.add('hidden'); return; }
+      select.replaceChildren(...devices.map((device, index) => {
+        const option = document.createElement('option');
+        option.value = device.deviceId;
+        option.textContent = device.label || t('cam.device', { n: String(index + 1) });
+        option.selected = device.deviceId === this.camDeviceId;
+        return option;
+      }));
+      select.classList.remove('hidden');
+    } catch { select.classList.add('hidden'); }
+  }
+
+  // Swap the live webcam: publish the new one first, then close the old. A
+  // camera that is off stays off; an active screen share is not touched.
+  private async switchCam(deviceId: string): Promise<void> {
+    if (this.mediaBusy || !this.sendTransport || !this.selfCanSpeak || this.rest.paused) return;
+    if (!this.webcamProducer || this.camOff) return;
+    const epoch = this.speakEpoch;
+    this.mediaBusy = true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { ...cameraConstraints(), deviceId: { exact: deviceId } } });
+      if (epoch !== this.speakEpoch || !this.webcamProducer || this.camOff) { stream.getTracks().forEach((track) => track.stop()); return; }
+      const previous = this.webcamProducer;
+      await this.publishDevice(stream.getVideoTracks()[0], epoch);
+      if (this.webcamProducer === previous || !this.webcamProducer) { stream.getTracks().forEach((track) => track.stop()); return; }
+      previous.close();
+      if (this.socket.connected) this.socket.emit('closeProducer', { producerId: previous.id });
+      this.camDeviceId = deviceId;
+    } catch {
+      if (epoch === this.speakEpoch) toast(t('cam.switch'), { key: 'media', tone: 'warn' });
+    } finally {
+      if (epoch === this.speakEpoch) this.mediaBusy = false;
+      this.render();
+    }
+  }
+
   // Replace the live microphone: the new source is published first, then the
   // old producer is closed so the far side never hears both.
   private async switchMic(deviceId: string): Promise<void> {
@@ -1768,6 +1818,7 @@ class App {
           this.localStream?.removeTrack(x);
         });
         this.camOff = true;
+        $('#cam-select')?.classList.add('hidden');
       }
     } catch {
       if (epoch === this.speakEpoch) toast(t('toast.media'), { key: 'media', tone: 'warn' });
