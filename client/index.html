@@ -452,6 +452,16 @@
             <select id="group-count"></select>
             <button id="group-auto" class="ghost compact" type="button"></button>
           </div>
+          <div class="group-auto">
+            <label id="group-timer-label" for="group-timer"></label>
+            <select id="group-timer">
+              <option value="60">1′</option>
+              <option value="120">2′</option>
+              <option value="300">5′</option>
+              <option value="600">10′</option>
+            </select>
+            <button id="group-timer-set" class="ghost compact" type="button"></button>
+          </div>
           <div id="group-preview" class="group-preview hidden"></div>
           <div id="groups-list" class="groups-list"></div>
         </section>
@@ -461,6 +471,7 @@
 
     <div id="group-bar" class="group-bar hidden" role="status">
       <span id="group-bar-text"></span>
+      <span id="group-timer-left" class="group-timer-left"></span>
       <button id="group-leave" class="ghost compact" type="button"></button>
     </div>
     <div id="group-invite" class="group-invite hidden" role="dialog" aria-labelledby="group-invite-text">

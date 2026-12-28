@@ -33,6 +33,7 @@ import { normalizePointer, pointerAllowed } from '../pointer.js';
 import { annotationStoreFor } from '../annotations.js';
 import { dropGroupRegistry, groupRegistryFor, groupsBlock, isGroupRoom } from '../groups.js';
 import { distribute, verifyPlan, type Candidate } from '../groupAssign.js';
+import { planTimer, remainingSeconds } from '../groupTimer.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
@@ -159,6 +160,22 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     if (before !== (peers.size > 0)) io.to(id).emit('recording:state', !before);
   }
 
+  // RP-42: one return timer per main room. Cleared when the room closes.
+  const groupTimers = new Map<string, { endsAt: number; handles: NodeJS.Timeout[] }>();
+  const groupMemberIds = (mainId: string): string[] =>
+    groupRegistryFor(mainId).list().flatMap((g) => g.members);
+  const broadcastGroupTimer = (mainId: string, payload: { endsAt: number; secondsLeft: number } | null): void => {
+    io.to(mainId).emit('group:timer', payload);
+    for (const id of groupMemberIds(mainId)) io.to(id).emit('group:timer', payload);
+  };
+  const clearGroupTimer = (mainId: string, announce = false): void => {
+    const timer = groupTimers.get(mainId);
+    if (!timer) return;
+    for (const handle of timer.handles) clearTimeout(handle);
+    groupTimers.delete(mainId);
+    if (announce) broadcastGroupTimer(mainId, null);
+  };
+
   function bindRoom(room: Room): void {
     if (boundRooms.has(room.id)) return;
     shields.set(room.id, new RoomShield((event, data) => notifyHosts(room.id, event, data)));
@@ -213,7 +230,11 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     room.on('closed', () => {
       // RP-40: groups live and die with the room that opened them.
       if (!isGroupRoom(room.id)) {
-        for (const { groupId } of groupRegistryFor(room.id).closeAll()) {
+        clearGroupTimer(room.id);
+        for (const { groupId, members } of groupRegistryFor(room.id).closeAll()) {
+          for (const memberId of members) {
+            io.sockets.sockets.get(memberId)?.emit('group:closed', { reason: 'main-closed' });
+          }
           try { sfu.getRoom(groupId)?.close(); } catch { /* noop */ }
         }
         dropGroupRegistry(room.id);
@@ -1284,9 +1305,44 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       ack?.({ ok: true, plan, invited, groups: registry.list() });
     });
 
+    // RP-42: a return timer. The host picks how long the groups have; the group
+    // is warned before the end and everyone is sent home when it runs out.
+    socket.on('groups:timer', (data: any, ack?: Ack) => {
+      if (!peer || !mainRoomId || !roomId) return ack?.({ error: 'not-joined' });
+      if (peer.role !== 'host' || roomId !== mainRoomId) return ack?.({ error: 'forbidden' });
+      const block = groupGuard();
+      if (block) return ack?.({ error: block });
+      const mainId = mainRoomId;
+      clearGroupTimer(mainId);
+      const plan = planTimer(Number(data?.seconds), Date.now());
+      if (!plan) {
+        broadcastGroupTimer(mainId, null);
+        return ack?.({ ok: true, timer: null });
+      }
+      const handles: NodeJS.Timeout[] = [];
+      for (const w of plan.warnings) {
+        handles.push(setTimeout(() => {
+          for (const id of groupMemberIds(mainId)) io.to(id).emit('group:warning', { secondsLeft: w });
+        }, Math.max(0, plan.endsAt - w * 1000 - Date.now())).unref());
+      }
+      handles.push(setTimeout(() => {
+        groupTimers.delete(mainId);
+        for (const { groupId, members } of groupRegistryFor(mainId).closeAll()) {
+          for (const memberId of members) io.sockets.sockets.get(memberId)?.emit('group:closed', { reason: 'timer' });
+          setTimeout(() => { try { sfu.getRoom(groupId)?.close(); } catch { /* noop */ } }, 20_000).unref();
+        }
+        broadcastGroupTimer(mainId, null);
+      }, Math.max(0, plan.endsAt - Date.now())).unref());
+      groupTimers.set(mainId, { endsAt: plan.endsAt, handles });
+      const payload = { endsAt: plan.endsAt, secondsLeft: remainingSeconds(plan.endsAt, Date.now()) };
+      broadcastGroupTimer(mainId, payload);
+      ack?.({ ok: true, timer: payload });
+    });
+
     socket.on('groups:end', async (_data: any, ack?: Ack) => {
       if (!peer || !mainRoomId || !roomId) return ack?.({ error: 'not-joined' });
       if (peer.role !== 'host' || roomId !== mainRoomId) return ack?.({ error: 'forbidden' });
+      clearGroupTimer(mainRoomId, true);
       const registry = groupRegistryFor(mainRoomId);
       for (const { groupId, members } of registry.closeAll()) {
         for (const memberId of members) {
