@@ -277,7 +277,6 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     });
     // A host may grant or revoke the assistant flag for a guest in the room.
     socket.on('assistant:set', (data: any, ack: Ack) => {
-      if (typeof ack !== 'function') return;
       if (!roomId || !peer || !session?.active() || sfu.getRoom(roomId)?.getPeer(socket.id) !== peer) return ackErr(ack, 'forbidden');
       const target = sfu.getRoom(roomId)?.getPeer(String(data?.peerId ?? ''));
       if (!target || !canGrantAssistant(peer, target)) return ackErr(ack, 'forbidden');
