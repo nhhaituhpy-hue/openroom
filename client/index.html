@@ -398,6 +398,7 @@
           <label><input type="checkbox" id="opt-gain"> <span data-i18n="audio.gain">Automatic gain</span></label>
         </details>
         <button id="share-btn" class="ctrl"><span class="cue-symbol" data-icon="monitor"></span><span class="cue-label" hidden></span></button>
+        <button id="captions-btn" class="ctrl" aria-pressed="false"><span class="cue-symbol" data-icon="message-square"></span><span class="cue-label" hidden></span></button>
         <button id="receive-btn" class="ctrl" aria-pressed="false" data-i18n-title="receive.title"><span class="ico" data-icon="video"></span><span class="btn-label" data-i18n="receive.label"></span></button>
         <button id="record-btn" class="ctrl record hidden" aria-describedby="record-guard-label"></button>
         <button id="break-open" class="ctrl hidden" data-i18n-title="break.open"><span class="ico" data-icon="pause"></span><span class="btn-label" data-i18n="break.open"></span></button>
@@ -469,6 +470,20 @@
       </div>
     </div>
 
+    <div id="captions-panel" class="captions-panel hidden" role="dialog" aria-modal="true" aria-labelledby="captions-title">
+      <h2 id="captions-title"></h2>
+      <p id="captions-notice"></p>
+      <p id="captions-language" class="muted"></p>
+      <div class="captions-actions">
+        <button id="captions-on" class="primary compact" type="button"></button>
+        <button id="captions-close" class="ghost compact" type="button"></button>
+      </div>
+    </div>
+    <div id="captions-bar" class="group-bar captions-bar hidden" role="status">
+      <span id="captions-bar-text"></span>
+      <button id="captions-off" class="ghost compact" type="button"></button>
+    </div>
+    <div id="caption-layer" class="caption-layer hidden" aria-live="polite"></div>
     <div id="group-bar" class="group-bar hidden" role="status">
       <span id="group-bar-text"></span>
       <span id="group-timer-left" class="group-timer-left"></span>
