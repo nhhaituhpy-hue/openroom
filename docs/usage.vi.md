@@ -11,6 +11,9 @@ Mở các đường dẫn dưới đây **trên máy chủ OpenRoom của bạn*
 | Xếp lịch cả khóa | [Lên lịch riêng hoặc công khai](#schedule) · [Mã hóa đầu cuối (beta)](#e2ee) |
 | Lưu bài giảng | [Ghi hình và xử lý cảnh báo](#record) · [Chọn nơi lưu](#drive) · [Phát, tải hoặc xóa](#library) |
 | Quản trị máy chủ | [Tài khoản và email](#accounts) · [Báo cáo và thời hạn lưu](#privacy) · [Kết nối qua MCP](#mcp) · [Kết nối từ xa](#network) |
+| Dùng công cụ trong phòng | [Phản hồi, hỏi đáp, bình chọn, chương trình, bảng trắng, nhóm, phụ đề](#room-tools) |
+| Sau buổi học | [Điểm danh, tài liệu, mẫu phòng, nhắc lịch](#reports) · [Công cụ lịch](#calendar-tools) |
+| Vận hành máy chủ | [Công cụ quản trị](#admin-tools) |
 
 <a id="join"></a>
 ## Vào phòng với tư cách khách

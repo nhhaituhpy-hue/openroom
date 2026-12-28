@@ -11,6 +11,9 @@ Use the addresses below **on your own OpenRoom server**, not on the project webs
 | Plan a course | [Schedule privately or publish a timetable](#schedule) · [Protect media (beta)](#e2ee) |
 | Save a lesson | [Record and respond to warnings](#record) · [Choose storage](#drive) · [Play, download or delete](#library) |
 | Manage the server | [Accounts and email](#accounts) · [Reports and retention](#privacy) · [Agent access](#mcp) · [Other networks](#network) |
+| Use the room tools | [Reactions, questions, poll, agenda, whiteboard, groups, captions](#room-tools) |
+| After a session | [Attendance, documents, templates, reminders](#reports) · [Calendar tools](#calendar-tools) |
+| Run the server | [Administrator tools](#admin-tools) |
 
 <a id="join"></a>
 ## Join as a guest
