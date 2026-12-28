@@ -25,7 +25,7 @@ import { preserveManagerTails, type ManagerRecorder, logMeetingEvent, touchMeeti
 import { isReactionIcon, ReactionLimiter } from '../reactions.js';
 import { QuestionStore } from '../questions.js';
 import { PollStore } from '../poll.js';
-import { canApproveGuests, canGrantAssistant, isAssistant } from '../assistants.js';
+import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
 const questionStores = new Map<string, QuestionStore>();
@@ -754,7 +754,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (!peer || !roomId) return;
       const targetId = String(data?.peerId ?? '');
       const own = !targetId || targetId === peer.id;
-      const target = own ? peer : peer.role === 'host' ? sfu.getRoom(roomId)?.getPeer(targetId) : undefined;
+      const target = own ? peer : canCoordinateSpeak(peer) ? sfu.getRoom(roomId)?.getPeer(targetId) : undefined;
       if (!target || !target.handRaised) return;
       target.handRaised = false;
       target.handRaisedAt = 0;
@@ -829,7 +829,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
     socket.on('approve-speak', (data: any) => {
       if (!peer || !roomId) return;
-      if (peer.role !== 'host') return; // only hosts/admin can approve
+      if (!canCoordinateSpeak(peer)) return; // hosts and their assistants may approve
       const room = sfu.getRoom(roomId);
       const target = room?.getPeer(String(data?.peerId ?? ''));
       if (!target || target.role !== 'guest' || target.canSpeak || onBreak()) return;
@@ -864,7 +864,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     });
 
     socket.on('revoke-speak', (data: any) => {
-      if (peer?.role !== 'host' || !roomId) return;
+      if (!peer || !canCoordinateSpeak(peer) || !roomId) return;
       const target = sfu.getRoom(roomId)?.getPeer(String(data?.peerId ?? ''));
       if (target) finishSpeaking(target, false);
     });

@@ -40,3 +40,19 @@ test('RP-22 host-only handlers stay closed to an assistant', async () => {
   const answer = src.slice(src.indexOf("socket.on('question:answer'"), src.indexOf("socket.on('question:answer'") + 300);
   assert.ok(answer.includes('peer.role'), 'marking a question answered passes the real role');
 });
+
+test('RP-23 speaking controls accept an assistant but never a plain guest', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/signaling/signalingServer.ts', import.meta.url), 'utf8');
+  const approve = src.slice(src.indexOf("socket.on('approve-speak'"), src.indexOf("socket.on('approve-speak'") + 220);
+  assert.ok(approve.includes('canCoordinateSpeak(peer)'), 'approve-speak uses the shared coordination rule');
+  const revoke = src.slice(src.indexOf("socket.on('revoke-speak'"), src.indexOf("socket.on('revoke-speak'") + 220);
+  assert.ok(revoke.includes('canCoordinateSpeak(peer)'), 'revoke-speak uses the shared coordination rule');
+  const lower = src.slice(src.indexOf("socket.on('lower-hand'"), src.indexOf("socket.on('lower-hand'") + 320);
+  assert.ok(lower.includes('canCoordinateSpeak(peer)'), 'a host or assistant may lower someone else hand');
+  assert.ok(!approve.includes("peer.role !== 'host'"), 'the old host-only guard is gone');
+  const client = readFileSync(new URL('../../client/src/main.ts', import.meta.url), 'utf8');
+  assert.ok(client.includes('const coord = isHost || (this.assistant && !this.rest.paused);'));
+  assert.ok(client.includes("} else if (kind === 'queue' && coord) {"));
+  assert.ok(client.includes('if (isHost && !self && p.role === \'guest\') {'), 'granting and removal stay host-only');
+});
