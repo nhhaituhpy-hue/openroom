@@ -16,8 +16,11 @@ export function initBrandingAdmin() {
   const remove = document.getElementById('brand-logo-remove') as HTMLButtonElement | null;
   const reset = document.getElementById('brand-reset') as HTMLButtonElement | null;
   const preview = document.getElementById('brand-logo-preview') as HTMLImageElement | null;
+  const accent = document.getElementById('brand-accent') as HTMLInputElement | null;
+  const saveAccent = document.getElementById('brand-save-accent') as HTMLButtonElement | null;
+  const resetAccent = document.getElementById('brand-reset-accent') as HTMLButtonElement | null;
   const status = document.getElementById('brand-status')!;
-  if (!name || !save || !file || !upload || !remove || !reset || !preview) return;
+  if (!name || !save || !file || !upload || !remove || !reset || !preview || !accent || !saveAccent || !resetAccent) return;
   const nameEl: HTMLInputElement = name;
   const saveEl: HTMLButtonElement = save;
   const fileEl: HTMLInputElement = file;
@@ -25,6 +28,9 @@ export function initBrandingAdmin() {
   const removeEl: HTMLButtonElement = remove;
   const resetEl: HTMLButtonElement = reset;
   const previewEl: HTMLImageElement = preview;
+  const accentEl: HTMLInputElement = accent;
+  const saveAccentEl: HTMLButtonElement = saveAccent;
+  const resetAccentEl: HTMLButtonElement = resetAccent;
   let current: BrandingView | null = null;
   let busy = false;
 
@@ -34,6 +40,8 @@ export function initBrandingAdmin() {
     uploadEl.disabled = !ready || !fileEl.files?.length;
     removeEl.disabled = !ready || !current?.hasLogo;
     resetEl.disabled = !ready;
+    saveAccentEl.disabled = !ready;
+    resetAccentEl.disabled = !ready || !current?.accent;
   }
 
   function render(view: BrandingView | null) {
@@ -48,6 +56,8 @@ export function initBrandingAdmin() {
     const url = logoUrl(view.hasLogo ? view.logoVersion : null);
     if (url) previewEl.src = url; else previewEl.removeAttribute('src');
     previewEl.hidden = !url;
+    if (view.accent) accentEl.value = view.accent.accent;
+    else if (!accentEl.dataset.touched) accentEl.value = '#b4500b';
     applyBranding(view);
     sync();
   }
@@ -71,7 +81,7 @@ export function initBrandingAdmin() {
         status.textContent = t(done);
       } else {
         const error = data?.error;
-        status.textContent = t(error === 'stale' ? 'brand.stale' : error === 'too-big' ? 'brand.tooBig' : error === 'invalid-image' ? 'brand.badImage' : 'brand.failed');
+        status.textContent = t(error === 'stale' ? 'brand.stale' : error === 'too-big' ? 'brand.tooBig' : error === 'invalid-image' ? 'brand.badImage' : error === 'contrast' ? 'brand.contrast' : 'brand.failed');
       }
     } catch { status.textContent = t('brand.failed'); }
     busy = false;
@@ -96,6 +106,19 @@ export function initBrandingAdmin() {
     }, 'brand.savedLogo');
   });
   removeEl.addEventListener('click', () => void send('/api/admin/branding/logo', { method: 'DELETE' }, 'brand.removedLogo'));
+  accentEl.addEventListener('input', () => { accentEl.dataset.touched = '1'; });
+  saveAccentEl.addEventListener('click', () => {
+    if (!current) return;
+    const value = accentEl.value.trim().toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(value)) { status.textContent = t('brand.failed'); return; }
+    void send('/api/admin/branding', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accent: value, revision: current.revision }) }, 'brand.savedAccent');
+  });
+  resetAccentEl.addEventListener('click', () => {
+    if (!current) return;
+    void send('/api/admin/branding', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accent: null, revision: current.revision }) }, 'brand.resetAccentDone');
+  });
   resetEl.addEventListener('click', () => {
     if (!current) return;
     void send('/api/admin/branding', { method: 'PUT', headers: { 'Content-Type': 'application/json' },

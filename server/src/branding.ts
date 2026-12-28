@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { config } from './config.js';
+import { deriveAccent, type AccentPalette } from './brandingColor.js';
 
 export const DEFAULT_BRAND_NAME = 'OpenRoom';
 export const MAX_BRAND_NAME = 60;
@@ -15,9 +16,10 @@ export type LogoMime = 'image/png' | 'image/jpeg' | 'image/webp';
 export interface Branding {
   name: string;
   logo: { mime: LogoMime; bytes: number; version: string } | null;
+  accent: AccentPalette | null;
   revision: string;
 }
-interface Stored { name?: string; logo?: { mime: LogoMime; bytes: number; version: string; file: string }; revision?: string }
+interface Stored { name?: string; logo?: { mime: LogoMime; bytes: number; version: string; file: string }; accent?: string; revision?: string }
 
 const dir = () => path.join(config.dataDir, 'branding');
 const metaFile = () => path.join(dir(), 'branding.json');
@@ -46,7 +48,8 @@ export function readBranding(): Branding {
   const stored = readStored();
   const name = typeof stored.name === 'string' && validBrandName(stored.name) ? stored.name : DEFAULT_BRAND_NAME;
   const logo = stored.logo && fs.existsSync(path.join(dir(), stored.logo.file)) ? { mime: stored.logo.mime, bytes: stored.logo.bytes, version: stored.logo.version } : null;
-  return { name, logo, revision: typeof stored.revision === 'string' ? stored.revision : 'initial' };
+  const accent = typeof stored.accent === 'string' ? deriveAccent(stored.accent) : null;
+  return { name, logo, accent, revision: typeof stored.revision === 'string' ? stored.revision : 'initial' };
 }
 
 /** The type is taken from the bytes, not from the request. */
@@ -71,6 +74,24 @@ export function saveBrandName(input: unknown): Branding {
   if (body.revision !== readBranding().revision) throw new Error('stale');
   const name = body.name.trim();
   return bump(name === DEFAULT_BRAND_NAME ? { ...stored, name: undefined } : { ...stored, name });
+}
+
+/** RP-56b: one chosen colour, or null to go back to the default accent. A
+ *  colour that cannot meet the contrast rules is refused, not adjusted. */
+export function saveBrandAccent(input: unknown): Branding {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('invalid');
+  const body = input as Record<string, unknown>;
+  if (!Object.keys(body).every((k) => k === 'accent' || k === 'revision') || typeof body.revision !== 'string') throw new Error('invalid');
+  const stored = readStored();
+  if (body.revision !== readBranding().revision) throw new Error('stale');
+  if (body.accent === null || body.accent === '') {
+    const { accent: _accent, ...rest } = stored;
+    return bump(rest);
+  }
+  if (typeof body.accent !== 'string') throw new Error('invalid');
+  const palette = deriveAccent(body.accent.trim());
+  if (!palette) throw new Error('contrast');
+  return bump({ ...stored, accent: palette.base });
 }
 
 export function saveBrandLogo(input: Buffer, revision: unknown): Branding {

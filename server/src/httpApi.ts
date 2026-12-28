@@ -8,7 +8,7 @@ import { storageReport } from './storageReport.js';
 import { HostResources, resourceReport } from './resourceMonitor.js';
 import { readPolicy, savePolicy, usageReport } from './usageStats.js';
 import { exportConfigBackup } from './configBackup.js';
-import { MAX_LOGO_BYTES, readBranding, readLogo, removeBrandLogo, resetBranding, saveBrandLogo, saveBrandName } from './branding.js';
+import { MAX_LOGO_BYTES, readBranding, readLogo, removeBrandLogo, resetBranding, saveBrandAccent, saveBrandLogo, saveBrandName } from './branding.js';
 import { applyRestore, previewRestore, undoAvailable, undoRestore } from './configRestore.js';
 import { aiSettings, readAI, saveAI } from './aiSettings.js';
 import { driveAccessToken, recordingStatus, recordingIntent, listRecordings, saveRecording, retryRecording, sweepRecordings } from './recordingStorage.js';
@@ -924,7 +924,7 @@ export async function handleApi(
   // its bytes and its size is capped.
   if (path === '/api/branding' && method === 'GET') {
     const branding = readBranding();
-    return sendJson(res, 200, { name: branding.name, hasLogo: !!branding.logo, logoVersion: branding.logo?.version ?? null });
+    return sendJson(res, 200, { name: branding.name, hasLogo: !!branding.logo, logoVersion: branding.logo?.version ?? null, accent: branding.accent });
   }
   if (path === '/api/branding/logo' && method === 'GET') {
     const logo = readLogo();
@@ -945,7 +945,7 @@ export async function handleApi(
     if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
     const brandingReply = () => {
       const branding = readBranding();
-      return { name: branding.name, hasLogo: !!branding.logo, logoVersion: branding.logo?.version ?? null, revision: branding.revision };
+      return { name: branding.name, hasLogo: !!branding.logo, logoVersion: branding.logo?.version ?? null, accent: branding.accent, revision: branding.revision };
     };
     if (path === '/api/admin/branding' && method === 'GET') return sendJson(res, 200, brandingReply());
     try {
@@ -955,6 +955,8 @@ export async function handleApi(
         if (input?.reset === true) {
           if (input.revision !== readBranding().revision) return sendJson(res, 409, { error: 'stale' });
           resetBranding();
+        } else if (input && typeof input === 'object' && 'accent' in input) {
+          saveBrandAccent(input);
         } else {
           saveBrandName(input);
         }
@@ -976,7 +978,8 @@ export async function handleApi(
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
       const status = message === 'stale' ? 409 : message === 'too-big' ? 413 : 400;
-      return sendJson(res, status, { error: message === 'stale' ? 'stale' : message === 'too-big' ? 'too-big' : message === 'invalid-image' ? 'invalid-image' : 'invalid' });
+      const code = ['stale', 'too-big', 'invalid-image', 'contrast'].includes(message) ? message : 'invalid';
+      return sendJson(res, status, { error: code });
     }
   }
 

@@ -27,6 +27,14 @@ export function applyBranding(view: BrandingView | null): void {
       link.setAttribute('aria-label', withBrand(link.getAttribute('aria-label') ?? '', view.name));
     }
   }
+  if (view.accent) {
+    const root = document.documentElement.style;
+    root.setProperty('--accent', view.accent.accent);
+    root.setProperty('--accent-hover', view.accent.accentHover);
+    root.setProperty('--accent-ink', view.accent.accentInk);
+    root.setProperty('--accent-soft', view.accent.accentSoft);
+    root.setProperty('--on-accent', view.accent.onAccent);
+  }
   const url = logoUrl(view.hasLogo ? view.logoVersion : null);
   if (!url) return;
   for (const mark of Array.from(document.querySelectorAll<HTMLElement>('.brand-mark'))) {
