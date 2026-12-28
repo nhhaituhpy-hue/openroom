@@ -2,6 +2,7 @@
 // peer may add one; only a host may mark one answered. Nothing is stored.
 export const QUESTION_MAX_LENGTH = 300;
 export const QUESTION_MAX_ITEMS = 200;
+export const QUESTION_INTERVAL_MS = 2000;
 
 export interface Question {
   id: string;

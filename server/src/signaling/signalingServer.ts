@@ -23,7 +23,7 @@ import { canHost, currentRoom } from '../roomAccess.js';
 import { validateSession, watchSession, type Session } from '../auth.js';
 import { preserveManagerTails, type ManagerRecorder, logMeetingEvent, touchMeetingPeak, memberStatus, pause, resume, stop } from '../sessions.js';
 import { isReactionIcon, ReactionLimiter } from '../reactions.js';
-import { QuestionStore } from '../questions.js';
+import { QUESTION_INTERVAL_MS, QuestionStore } from '../questions.js';
 import { PollStore } from '../poll.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
@@ -786,11 +786,17 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       const list = questionStoreFor(roomId ?? '').list();
       for (const other of sfu.getRoom(roomId ?? '')?.listPeers() ?? []) io.to(other.id).emit('questions', list);
     };
-    socket.on('question:add', (data: any) => {
+    // Questions keep their own, slower interval instead of sharing the
+    // reaction limiter, and a refused question is reported back instead of
+    // vanishing silently.
+    const questionLimiter = new ReactionLimiter(QUESTION_INTERVAL_MS);
+    socket.on('question:add', (data: any, ack?: Ack) => {
       if (!peer || !roomId) return;
-      if (!reactions.allow(peer.id, Date.now())) return;
+      if (!questionLimiter.allow(peer.id, Date.now())) return ack?.({ error: 'slow-down' });
       const added = questionStoreFor(roomId).add({ peerId: peer.id, displayName: peer.displayName, text: data?.text });
-      if (added) broadcastQuestions();
+      if (!added) return ack?.({ error: 'empty' });
+      broadcastQuestions();
+      ack?.({ ok: true });
     });
     socket.on('question:vote', (data: any) => {
       if (!peer || !roomId) return;
