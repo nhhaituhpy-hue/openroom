@@ -494,7 +494,10 @@ function bind(): void {
   let seriesId = newSeriesId();
   const seriesStart = $<HTMLInputElement>('#series-start');
   const seriesCount = $<HTMLInputElement>('#series-count');
-  const renderSeries = () => {
+  // The weekday list is built once when the dialog opens: rebuilding it on
+  // every preview would reset the chosen weekday.
+  const fillWeekdays = () => {
+    const chosen = seriesWeekday.value || '1';
     const names = new Intl.DateTimeFormat(lang() === 'vi' ? 'vi-VN' : 'en-US', { weekday: 'long', timeZone: 'UTC' });
     seriesWeekday.replaceChildren();
     for (let d = 0; d < 7; d++) {
@@ -503,6 +506,9 @@ function bind(): void {
       option.textContent = names.format(new Date(Date.UTC(2024, 0, 7 + d)));
       seriesWeekday.append(option);
     }
+    seriesWeekday.value = chosen;
+  };
+  const renderSeries = () => {
     const days = weeklyDays(seriesStart.value, Number(seriesWeekday.value), Number(seriesCount.value));
     seriesList.replaceChildren();
     for (const day of days) {
@@ -523,6 +529,7 @@ function bind(): void {
   const openSeries = () => {
     seriesId = newSeriesId();
     seriesStatus.textContent = '';
+    fillWeekdays();
     renderSeries();
     seriesDialog.showModal();
   };
