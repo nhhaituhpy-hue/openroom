@@ -1301,7 +1301,7 @@ class App {
     this.socket.on('reaction:show', (msg: { peerId: string; displayName: string; icon: ReactionIcon; ts: number }) => this.showReaction(msg));
     this.socket.on('questions', (list: QaItem[]) => this.renderQuestions(list));
     this.socket.on('poll', (data: { poll: PollView | null; mine: string | null }) => this.renderPoll(data.poll, data.mine));
-    this.socket.on('assistant:state', (data: { assistant: boolean }) => { this.assistant = data.assistant === true; this.renderWaiting(); });
+    this.socket.on('assistant:state', (data: { assistant: boolean }) => { this.assistant = data.assistant === true; this.renderWaiting(); this.renderPeople(); });
     this.socket.on('assistant:changed', (data: { peerId: string; assistant: boolean }) => {
       const peer = this.peers.get(data.peerId);
       if (!peer) return;
@@ -3389,10 +3389,11 @@ class App {
         rows.set(p.id, row);
       }
       const self = p.id === this.selfId;
-      const sig = [kind, p.displayName, p.role, p.hasAudio, p.hasVideo, p.hasScreen, p.shareId, p.shareApproved, self, isHost].join('|');
+      const coord = isHost || (this.assistant && !this.rest.paused);
+      const sig = [kind, p.displayName, p.role, p.hasAudio, p.hasVideo, p.hasScreen, p.shareId, p.shareApproved, self, isHost, coord].join('|');
       if (row.dataset.sig !== sig) {
         row.dataset.sig = sig;
-        row.innerHTML = this.rowHtml(kind, p, self, isHost);
+        row.innerHTML = this.rowHtml(kind, p, self, isHost, coord);
       }
       if (kind === 'queue') row.querySelector('.q-num')!.textContent = String(i + 1);
       row.classList.toggle('speaking', kind === 'presenter' && speaking.has(p.id));
@@ -3400,7 +3401,9 @@ class App {
     });
   }
 
-  private rowHtml(kind: RosterKind, p: PeerPublic, self: boolean, isHost: boolean): string {
+  // `coord` adds the speaking controls an assistant shares with a host (RP-23);
+  // host-only controls still follow `isHost`.
+  private rowHtml(kind: RosterKind, p: PeerPublic, self: boolean, isHost: boolean, coord = isHost): string {
     const name = esc(p.displayName);
     let meta = '';
     let actions = '';
@@ -3409,7 +3412,7 @@ class App {
       meta += `<span class="dev${p.hasAudio ? '' : ' off'}">${icon(p.hasAudio ? 'mic' : 'mic-off', 15)}</span>`;
       meta += `<span class="dev${p.hasVideo ? '' : ' off'}">${icon(p.hasVideo ? 'video' : 'video-off', 15)}</span>`;
       if (p.hasScreen) meta += `<span class="dev">${icon('monitor', 15)}</span>`;
-      if (isHost && p.role === 'guest') {
+      if (coord && p.role === 'guest') {
         if (p.shareId) {
           const button = (act: string, label: string, style: string) =>
             `<button type="button" class="${style}" data-act="${act}" data-share-id="${esc(p.shareId!)}" aria-label="${label}: ${name}">${label}</button>`;
@@ -3420,11 +3423,11 @@ class App {
         }
         actions += `<button type="button" class="revoke" data-act="revoke" aria-label="${t('people.revoke', { name })}">${t('revoke')}</button>`;
       }
-    } else if (kind === 'queue' && isHost) {
+    } else if (kind === 'queue' && coord) {
       actions =
         `<button type="button" class="approve" data-act="approve" aria-label="${t('people.grant', { name })}">${t('people.approve')}</button>` +
         `<button type="button" class="ghost icon-only row-icon" data-act="dismiss" title="${t('people.dismiss')}" aria-label="${t('people.dismiss')}: ${name}">${icon('x', 16)}</button>`;
-    } else if (kind === 'listener' && isHost) {
+    } else if (kind === 'listener' && coord) {
       const label = t('people.grant', { name });
       actions = `<button type="button" class="ghost icon-only row-icon" data-act="approve" title="${label}" aria-label="${label}">${icon('mic', 16)}</button>`;
     }
