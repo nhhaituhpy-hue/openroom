@@ -26,6 +26,7 @@ import { isReactionIcon, ReactionLimiter } from '../reactions.js';
 import { closeAttendance, noteAttendance } from '../attendance-store.js';
 import { QUESTION_INTERVAL_MS, QuestionStore } from '../questions.js';
 import { PollStore } from '../poll.js';
+import { normalizeAgenda } from '../agenda.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
@@ -833,6 +834,33 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     socket.on('poll:close', () => {
       if (!peer || !roomId) return;
       if (pollStoreFor(roomId).close(peer.role)) broadcastPoll();
+    });
+
+    // --- Agenda (RP-31) --------------------------------------------------
+    // Only the host edits it. The running item is derived from the room's own
+    // elapsed time, so nothing here starts, pauses or stops the clock.
+    const broadcastAgenda = (): void => {
+      if (!roomId) return;
+      const items = store.data.meetings[roomId]?.agenda ?? [];
+      const elapsedMs = memberStatus(roomId).elapsed;
+      for (const other of sfu.getRoom(roomId)?.listPeers() ?? []) {
+        io.to(other.id).emit('agenda', { items, elapsedMs });
+      }
+    };
+    socket.on('agenda:get', () => {
+      if (!peer || !roomId) return;
+      io.to(peer.id).emit('agenda', { items: store.data.meetings[roomId]?.agenda ?? [], elapsedMs: memberStatus(roomId).elapsed });
+    });
+    socket.on('agenda:set', (data: any, ack?: Ack) => {
+      if (!peer || !roomId || peer.role !== 'host') return ack?.({ error: 'forbidden' });
+      const items = normalizeAgenda(data?.items);
+      if (!items) return ack?.({ error: 'invalid-input' });
+      const meeting = store.data.meetings[roomId];
+      if (!meeting) return ack?.({ error: 'not-found' });
+      meeting.agenda = items;
+      store.save();
+      broadcastAgenda();
+      ack?.({ ok: true, items });
     });
 
     socket.on('approve-speak', (data: any) => {

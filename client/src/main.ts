@@ -349,6 +349,7 @@ class App {
     this.setupReactions();
     this.setupQa();
     this.setupPoll();
+    this.setupAgenda();
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
@@ -1301,6 +1302,7 @@ class App {
     this.socket.on('reaction:show', (msg: { peerId: string; displayName: string; icon: ReactionIcon; ts: number }) => this.showReaction(msg));
     this.socket.on('questions', (list: QaItem[]) => this.renderQuestions(list));
     this.socket.on('poll', (data: { poll: PollView | null; mine: string | null }) => this.renderPoll(data.poll, data.mine));
+    this.socket.on('agenda', (data: { items: { id: string; title: string; presenter: string; minutes: number }[]; elapsedMs: number }) => this.applyAgenda(data));
     this.socket.on('assistant:state', (data: { assistant: boolean }) => { this.assistant = data.assistant === true; this.renderWaiting(); this.renderPeople(); });
     this.socket.on('assistant:changed', (data: { peerId: string; assistant: boolean }) => {
       const peer = this.peers.get(data.peerId);
@@ -1833,6 +1835,93 @@ class App {
   // Quick poll. A host fills in the question and up to four options; every
   // peer sees live counts and can change a single ballot. Nothing is stored
   // in the browser, and lobby peers never receive the poll event.
+  // RP-31: agenda panel. The host edits; everyone sees the list and the item
+  // that is running now, worked out from the meeting's own elapsed time.
+  private agendaItems: { id: string; title: string; presenter: string; minutes: number }[] = [];
+  private agendaBase = 0;
+
+  private setupAgenda(): void {
+    const panel = $('#agenda-panel');
+    if (!panel) return;
+    const title = $('#agenda-title');
+    if (title) title.textContent = t('agenda.title');
+    const itemTitle = $<HTMLInputElement>('#agenda-item-title');
+    const presenter = $<HTMLInputElement>('#agenda-presenter');
+    const minutes = $<HTMLInputElement>('#agenda-minutes');
+    if (itemTitle) itemTitle.placeholder = t('agenda.item');
+    if (presenter) presenter.placeholder = t('agenda.presenter');
+    if (minutes) minutes.title = t('agenda.minutes');
+    const add = $('#agenda-add');
+    if (add) add.textContent = t('agenda.add');
+    const clear = $('#agenda-clear');
+    if (clear) clear.textContent = t('agenda.clear');
+    const host = this.selfRole === 'host';
+    const form = $('#agenda-form');
+    if (form) form.classList.toggle('hidden', !host);
+    if (clear) clear.classList.toggle('hidden', !host);
+    form?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const text = itemTitle?.value.trim() ?? '';
+      const who = presenter?.value.trim() ?? '';
+      const mins = Number(minutes?.value ?? 0);
+      if (!text || !Number.isInteger(mins) || mins < 1 || mins > 600 || !this.socket?.connected) return;
+      const next = [...this.agendaItems.map(({ id, title, presenter, minutes }) => ({ id, title, presenter, minutes })),
+        { title: text, presenter: who, minutes: mins }];
+      this.socket.emit('agenda:set', { items: next }, (res?: { ok?: boolean }) => {
+        if (!res?.ok) return;
+        if (itemTitle) itemTitle.value = '';
+        if (presenter) presenter.value = '';
+      });
+    });
+    clear?.addEventListener('click', () => this.socket?.emit('agenda:set', { items: [] }));
+    window.setInterval(() => { if (!panel.classList.contains('hidden') && this.agendaItems.length) this.renderAgenda(); }, 1000);
+    panel.classList.remove('hidden');
+    this.renderAgenda();
+    if (this.socket?.connected) this.socket.emit('agenda:get');
+  }
+
+  private applyAgenda(data: { items: { id: string; title: string; presenter: string; minutes: number }[]; elapsedMs: number }): void {
+    this.agendaItems = data.items;
+    this.agendaBase = Date.now() - Math.max(0, data.elapsedMs);
+    this.renderAgenda();
+  }
+
+  private renderAgenda(): void {
+    const list = $('#agenda-list');
+    if (!list) return;
+    const elapsed = Math.max(0, Date.now() - this.agendaBase);
+    let start = 0;
+    let current = -1;
+    this.agendaItems.forEach((item, index) => {
+      const end = start + item.minutes * 60_000;
+      if (current === -1 && elapsed < end) current = index;
+      start = end;
+    });
+    list.replaceChildren();
+    if (!this.agendaItems.length) {
+      const empty = document.createElement('li');
+      empty.className = 'agenda-empty';
+      empty.textContent = t('agenda.empty');
+      list.append(empty);
+      return;
+    }
+    this.agendaItems.forEach((item, index) => {
+      const row = document.createElement('li');
+      row.className = index === current ? 'agenda-item agenda-current' : 'agenda-item';
+      const label = document.createElement('span');
+      label.className = 'agenda-label';
+      label.textContent = `${item.title}${item.presenter ? ' — ' + item.presenter : ''} (${item.minutes}′)`;
+      row.append(label);
+      if (index === current) {
+        const now = document.createElement('span');
+        now.className = 'agenda-now';
+        now.textContent = t('agenda.now');
+        row.append(now);
+      }
+      list.append(row);
+    });
+  }
+
   private setupPoll(): void {
     const panel = $('#poll-panel');
     const form = $<HTMLFormElement>('#poll-form');
