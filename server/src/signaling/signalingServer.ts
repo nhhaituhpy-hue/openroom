@@ -768,6 +768,11 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       const added = questionStoreFor(roomId).add({ peerId: peer.id, displayName: peer.displayName, text: data?.text });
       if (added) broadcastQuestions();
     });
+    socket.on('question:vote', (data: any) => {
+      if (!peer || !roomId) return;
+      if (!questionStoreFor(roomId).vote(String(data?.id ?? ''), peer.id)) return;
+      broadcastQuestions();
+    });
     socket.on('question:answer', (data: any) => {
       if (!peer || !roomId) return;
       if (!questionStoreFor(roomId).setAnswered(String(data?.id ?? ''), Boolean(data?.answered), peer.role)) return;

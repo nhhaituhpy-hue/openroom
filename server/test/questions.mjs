@@ -14,6 +14,7 @@ test('RP-19 a question is trimmed, bounded and starts unanswered', () => {
   assert.equal(store.list().length, 2);
   const copy = store.list(); copy[0].answered = true;
   assert.equal(store.list()[0].answered, false, 'list returns copies');
+  assert.equal(store.list()[0].votes, 0, 'a new question has no votes');
 });
 
 test('RP-19 only a host may mark a question answered', () => {
@@ -41,4 +42,22 @@ test('RP-19 the signalling handlers check role on the server and skip the lobby'
   assert.ok(!src.includes("questionStores.get(roomId ?? '') ?? new QuestionStore()"), 'the store must not be captured at connect time');
   assert.ok(src.includes("questionStoreFor(roomId).add("), 'questions land in the room store');
   assert.ok(src.includes('for (const other of sfu.getRoom(roomId ?? \'\')?.listPeers() ?? []) io.to(other.id).emit(\'questions\', list)'), 'broadcast follows the room peer list, so lobby peers are excluded');
+});
+
+test('RP-20 one vote per peer, a second press takes it back, order follows votes', () => {
+  const store = new QuestionStore();
+  const a = store.add({ peerId: 'p1', displayName: 'A', text: 'first' }, 1000);
+  const b = store.add({ peerId: 'p2', displayName: 'B', text: 'second' }, 2000);
+  assert.equal(store.vote(a.id, 'p1'), true);
+  assert.equal(store.vote(a.id, 'p1'), true, 'a second press is a withdrawal, not a second vote');
+  assert.equal(store.list().find((q) => q.id === a.id).votes, 0);
+  store.vote(b.id, 'p1'); store.vote(b.id, 'p2'); store.vote(b.id, 'p3');
+  store.vote(a.id, 'p1'); store.vote(a.id, 'p2');
+  assert.deepEqual(store.list().map((q) => [q.text, q.votes]), [['second', 3], ['first', 2]]);
+  store.vote(a.id, 'p3');
+  assert.deepEqual(store.list().map((q) => q.text), ['first', 'second'], 'a tie falls back to the time asked');
+  assert.equal(store.vote('missing', 'p1'), false);
+  assert.equal(store.list().find((q) => q.id === b.id).votes, 3, 'copies do not expose the ballot');
+  store.clear();
+  assert.deepEqual(store.list(), []);
 });

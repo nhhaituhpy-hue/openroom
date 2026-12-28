@@ -120,3 +120,5 @@ dialog::backdrop {overflow:hidden;overscroll-behavior:contain;}
 .qa-item.answered .qa-text {opacity:.6;text-decoration:line-through;}
 .qa-badge {font-size:11px;color:var(--accent);}
 .qa-toggle {margin-left:auto;border:1px solid var(--border);border-radius:999px;padding:2px 8px;background:var(--paper);color:var(--ink);font-size:11px;cursor:pointer;}
+.qa-vote {display:inline-flex;align-items:center;gap:3px;border:1px solid var(--border);border-radius:999px;padding:1px 7px;background:var(--paper);color:var(--ink);font-size:11px;font-size:11px;cursor:pointer;}
+.qa-vote:hover {border-color:var(--accent);color:var(--accent);}
