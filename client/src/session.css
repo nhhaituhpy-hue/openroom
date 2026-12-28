@@ -164,3 +164,13 @@ dialog::backdrop {overflow:hidden;overscroll-behavior:contain;}
 .screen-annot.drawing {pointer-events:auto;cursor:crosshair;}
 .screen-annot-tools {position:absolute;left:8px;top:8px;display:flex;gap:6px;z-index:7;}
 .screen-annot-tools .on {border-color:var(--accent);color:var(--accent);}
+
+/* RP-40: breakout groups. */
+.group-bar {position:fixed;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;padding:6px 10px;border-radius:999px;border-radius:999px;background:var(--surface);border:1px solid var(--border);z-index:30;box-shadow:0 2px 10px rgba(0,0,0,.12);}
+.group-invite {position:fixed;bottom:88px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px;z-index:40;box-shadow:0 6px 20px rgba(0,0,0,.18);max-width:min(420px,90vw);}
+.group-invite p {margin:0 0 8px;}
+.group-invite-actions {display:flex;gap:8px;justify-content:flex-end;}
+.groups-section {margin-top:14px;border-top:1px solid var(--border);padding-top:10px;}
+.groups-head {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.group-row {display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;}
+.group-name {font-weight:600;margin-right:4px;}

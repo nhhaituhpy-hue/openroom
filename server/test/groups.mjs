@@ -86,3 +86,28 @@ test('RP-40a groups are refused for protected, encrypted, recording or paused ro
   assert.equal(isGroupRoom('abc123'), false);
   assert.equal(isGroupRoom('G-abc'), false, 'ids are lowercase');
 });
+
+test('RP-40b a move is host-invited, confirmed by the guest, and never touches the main room record', () => {
+  const src = readFileSync(new URL('../src/signaling/signalingServer.ts', import.meta.url), 'utf8');
+  const block = src.slice(src.indexOf('--- Breakout groups (RP-40)'), src.indexOf('const onLeave = (): void => {'));
+  assert.ok(block.includes("socket.on('groups:create'") && block.includes("socket.on('groups:move'"));
+  assert.ok(block.includes("socket.on('group:join'") && block.includes("socket.on('group:leave'"));
+  assert.ok(block.includes('if (peer.role !== \'host\') return ack?.({ error: \'forbidden\' })'), 'only the host creates a group');
+  assert.ok(block.includes("if (peer.role !== 'host' || roomId !== mainRoomId) return ack?.({ error: 'forbidden' })"), 'the host invites from the main room');
+  assert.ok(block.includes("if (!target.canSpeak) return ack?.({ error: 'not-eligible' })"), 'a listener is never moved');
+  assert.ok(block.includes("if (registry.pendingInvite(peer.id) !== groupId) return ack?.({ error: 'not-invited' })"), 'the guest must have the invitation');
+  assert.ok(block.includes('await sfu.getOrCreateRoom(targetId)'), 'the group is its own SFU room');
+  assert.ok(block.includes('socket.join(targetId)') && block.includes('void socket.leave(from)'), 'the socket room follows the peer');
+  assert.ok(block.includes("io.to(from).emit('peerLeft', peer.id)"), 'the old room sees the peer go');
+  assert.ok(block.includes('fresh.canSpeak = canSpeak'), 'speaking permission follows the peer');
+  assert.ok(src.includes("if (isGroupRoom(roomId) && data?.appData?.mediaType === 'screen') return ackErr(ack, 'share-disabled-in-group')"), 'no screen share inside a group');
+  assert.ok(src.includes('const home = mainRoomId ?? roomId;') && src.includes('closeAttendance(home, peer.id, Date.now())'), 'attendance still belongs to the main room');
+  assert.ok(src.includes('groupRegistryFor(room.id).closeAll()'), 'closing the main room closes its groups');
+  assert.ok(block.includes("if (block) return ack?.({ error: block })"), 'the guards are checked before creating or inviting');
+  const client = readFileSync(new URL('../../client/src/main.ts', import.meta.url), 'utf8');
+  assert.ok(client.includes("this.socket.on('group:invite'"));
+  assert.ok(client.includes("this.socket.emit('group:join'") && client.includes("this.socket.emit('group:leave'"));
+  assert.ok(client.includes('this.applyGroupState(ack)'), 'the client rebuilds its transports after a move');
+  assert.ok(client.includes('this.releaseMedia();'), 'old transports and tracks are released first');
+  assert.ok(client.includes("this.socket.on('group:closed'"));
+});

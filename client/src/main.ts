@@ -355,6 +355,7 @@ class App {
     this.setupAgenda();
     this.setupLinks();
     this.setupBoard();
+    this.setupGroups();
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
@@ -1267,6 +1268,7 @@ class App {
       this.peers.set(p.id, p);
       if (this.recRun?.active) this.recordGuard.check(this.hasGuests());
       this.render();
+      this.syncGroupUi();
     });
     this.socket.on('peerLeft', (peerId: string) => {
       const departed = this.peers.get(peerId);
@@ -1275,6 +1277,7 @@ class App {
       if (departed?.shareId) this.requestNotice('share');
       if (this.recRun?.active) this.recordGuard.check(this.hasGuests());
       this.render();
+      this.syncGroupUi();
     });
     this.socket.on('peerUpdated', (p: PeerPublic) => {
       const previous = this.peers.get(p.id);
@@ -1312,6 +1315,14 @@ class App {
     this.socket.on('reaction:show', (msg: { peerId: string; displayName: string; icon: ReactionIcon; ts: number }) => this.showReaction(msg));
     this.socket.on('questions', (list: QaItem[]) => this.renderQuestions(list));
     this.socket.on('poll', (data: { poll: PollView | null; mine: string | null }) => this.renderPoll(data.poll, data.mine));
+    this.socket.on('group:invite', (data: { groupId: string; name: string }) => {
+      if (!data?.groupId) return;
+      this.groupInvite = { groupId: data.groupId, name: data.name ?? '' };
+      this.syncGroupUi();
+    });
+    this.socket.on('group:closed', () => {
+      if (this.group) void this.leaveGroup();
+    });
     this.socket.on('annot', (data: { producerId: string; strokes: { id: string; color: string; width: number; points: [number, number][] }[] }) => {
       if (data?.producerId) {
         if (data.strokes?.length) this.annotations.set(data.producerId, data.strokes);
@@ -1872,6 +1883,10 @@ class App {
   private annotations = new Map<string, { id: string; color: string; width: number; points: [number, number][] }[]>();
   private annotDraft: { color: string; width: number; points: [number, number][] } | null = null;
   private annotErase = false;
+  // RP-40: breakout groups (a guest sits in at most one).
+  private group: { id: string; name: string } | null = null;
+  private groups: { id: string; name: string; members: string[] }[] = [];
+  private groupInvite: { groupId: string; name: string } | null = null;
   private boardDraft: [number, number][] | null = null;
 
   private setupBoard(): void {
@@ -2109,6 +2124,130 @@ class App {
       }
     }
     return null;
+  }
+
+  // RP-40: breakout groups. The host creates a group and invites a guest; the
+  // guest confirms before moving, and can come back at any time. Moving means a
+  // fresh SFU room, so media is released and re-opened (mic and camera start
+  // off again — nothing turns itself on).
+  private setupGroups(): void {
+    const title = $('#groups-title');
+    if (title) title.textContent = t('group.title');
+    const create = $('#group-create');
+    if (create) {
+      create.textContent = t('group.create');
+      create.addEventListener('click', () => {
+        if (!this.socket?.connected || this.selfRole !== 'host') return;
+        this.socket.emit('groups:create', {}, (ack: any) => {
+          if (!ack?.ok) { toast(t('group.failed'), { key: 'group', tone: 'warn' }); return; }
+          this.groups = ack.groups ?? [];
+          this.syncGroupUi();
+        });
+      });
+    }
+    const leave = $('#group-leave');
+    if (leave) {
+      leave.textContent = t('group.leave');
+      leave.addEventListener('click', () => void this.leaveGroup());
+    }
+    const accept = $('#group-accept');
+    if (accept) {
+      accept.textContent = t('group.accept');
+      accept.addEventListener('click', () => {
+        const invite = this.groupInvite;
+        if (!invite || !this.socket?.connected) return;
+        this.socket.emit('group:join', { groupId: invite.groupId }, (ack: any) => {
+          if (!ack?.ok) { toast(t('group.failed'), { key: 'group', tone: 'warn' }); return; }
+          this.groupInvite = null;
+          this.group = ack.group ?? null;
+          this.syncGroupUi();
+          void this.applyGroupState(ack);
+        });
+      });
+    }
+    const decline = $('#group-decline');
+    if (decline) {
+      decline.textContent = t('group.decline');
+      decline.addEventListener('click', () => {
+        this.socket?.emit('group:decline', {});
+        this.groupInvite = null;
+        this.syncGroupUi();
+      });
+    }
+  }
+
+  private syncGroupUi(): void {
+    try {
+    const invite = $('#group-invite');
+    if (invite) {
+      invite.classList.toggle('hidden', !this.groupInvite);
+      const text = $('#group-invite-text');
+      if (text && this.groupInvite) text.textContent = t('group.inviteText', { name: this.groupInvite.name });
+    }
+    const bar = $('#group-bar');
+    if (bar) {
+      bar.classList.toggle('hidden', !this.group);
+      const text = $('#group-bar-text');
+      if (text && this.group) text.textContent = t('group.in', { name: this.group.name });
+    }
+    const section = $('#groups-section');
+    if (section) section.classList.toggle('hidden', this.selfRole !== 'host');
+    const list = $('#groups-list');
+    if (list && this.selfRole === 'host') {
+      list.replaceChildren();
+      const guests = [...(this.peers ?? new Map()).values()].filter((p) => p.role === 'guest' && p.canSpeak && p.id !== this.selfId);
+      for (const group of this.groups ?? []) {
+        const row = document.createElement('div');
+        row.className = 'group-row';
+        const name = document.createElement('div');
+        name.className = 'group-name';
+        name.textContent = group.name;
+        row.append(name);
+        for (const guest of guests) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'ghost compact';
+          button.textContent = `${t('group.invite')} ${guest.displayName}`;
+          button.addEventListener('click', () => {
+            if (!this.socket?.connected) return;
+            this.socket.emit('groups:move', { groupId: group.id, peerId: guest.id }, (ack: any) => {
+              if (!ack?.ok) { toast(t('group.failed'), { key: 'group', tone: 'warn' }); return; }
+              toast(t('group.invited', { name: guest.displayName }), { key: 'group', tone: 'ok' });
+            });
+          });
+          row.append(button);
+        }
+        list.append(row);
+      }
+    }
+    } catch { /* no DOM in headless tests */ }
+  }
+
+  private async applyGroupState(ack: any): Promise<void> {
+    this.releaseMedia();
+    // A different room has a different conversation: do not carry the old log over.
+    $<HTMLDivElement>('#chat-log')?.replaceChildren();
+    this.chatUnread = 0;
+    this.lastChat = { peerId: '', ts: 0 };
+    this.routerCaps = ack.routerRtpCapabilities;
+    this.selfId = ack.selfId ?? this.selfId;
+    this.selfCanSpeak = !!ack.canSpeak;
+    this.peers = new Map((ack.peers ?? []).map((p: PeerPublic) => [p.id, p]));
+    this.speakerIds = ack.speakers ?? [];
+    this.dominantId = ack.dominant ?? null;
+    this.render();
+    await this.openMedia();
+    this.render();
+  }
+
+  private async leaveGroup(): Promise<void> {
+    if (!this.socket?.connected || !this.group) return;
+    this.socket.emit('group:leave', {}, (ack: any) => {
+      if (!ack?.ok) { toast(t('group.failed'), { key: 'group', tone: 'warn' }); return; }
+      this.group = null;
+      this.syncGroupUi();
+      void this.applyGroupState(ack);
+    });
   }
 
   private renderBoard(): void {
