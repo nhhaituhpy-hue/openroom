@@ -338,6 +338,14 @@
         <select id="speaker-select" class="ctrl speaker-select hidden" data-i18n-title="speaker.title"></select>
         <div id="reactions" class="reactions hidden"></div>
         <div id="reaction-layer" class="reaction-layer" aria-live="polite"></div>
+        <section id="qa-panel" class="qa-panel hidden">
+          <h3 id="qa-title" class="qa-title"></h3>
+          <form id="qa-form" class="qa-form">
+            <input id="qa-input" class="qa-input" maxlength="300" autocomplete="off">
+            <button id="qa-send" class="qa-send" type="submit"></button>
+          </form>
+          <ul id="qa-list" class="qa-list"></ul>
+        </section>
         <details id="audio-options" class="audio-options hidden">
           <summary data-i18n="audio.title">Audio processing</summary>
           <label><input type="checkbox" id="opt-echo"> <span data-i18n="audio.echo">Echo cancellation</span></label>
