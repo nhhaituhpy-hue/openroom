@@ -462,6 +462,23 @@
           <button id="remind-close" class="ghost compact" type="button" data-i18n="remind.close"></button>
         </div>
       </dialog>
+      <dialog id="documents-dialog" class="attend" aria-labelledby="docs-title">
+        <h2 id="docs-title"></h2>
+        <p class="muted" data-i18n="docs.note"></p>
+        <div class="ai-field">
+          <label for="doc-file" data-i18n="docs.file"></label>
+          <input id="doc-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.md,.csv" aria-describedby="doc-file-example">
+          <small id="doc-file-example" class="field-example" data-i18n="docs.fileExample"></small>
+        </div>
+        <div class="row-actions">
+          <button id="doc-upload" class="ghost compact" type="button" data-i18n="docs.upload"></button>
+        </div>
+        <ul id="docs-list" class="doc-list"></ul>
+        <p id="docs-status" class="muted" role="status"></p>
+        <div class="row-actions">
+          <button id="docs-close" class="primary compact" type="button" data-i18n="docs.close"></button>
+        </div>
+      </dialog>
       <dialog id="attendance-dialog" class="attend" aria-labelledby="attend-title">
         <h2 id="attend-title"></h2>
         <p id="attend-meta" class="muted" role="status"></p>

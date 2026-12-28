@@ -5,3 +5,9 @@ dialog.attend h2 { margin: 0 0 .35rem; font-size: 1.15rem; }
 .attend-table th, .attend-table td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--border, #e2d6bd); }
 .attend-table th { font-weight: 600; color: var(--muted-foreground, #5f5140); }
 .attend-table tr[data-verified='connection'] td:first-child::after { content: ' •'; color: var(--muted-foreground, #5f5140); }
+
+/* RP-34/35: document rows in the admin dialog. */
+.doc-list { list-style: none; margin: .6rem 0; padding: 0; display: grid; gap: .6rem; }
+.doc-row { display: grid; gap: .3rem; padding: .5rem 0; border-bottom: 1px solid var(--border, #e2d6bd); }
+.doc-head { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.doc-grants { list-style: none; margin: 0; padding: 0 0 0 .8rem; font-size: .9rem; display: grid; gap: .2rem; }

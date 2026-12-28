@@ -47,7 +47,7 @@ import { deleteTemplate, listTemplates, saveTemplate } from './templates.js';
 import { normalizeReminder } from './reminders.js';
 import { DOC_MAX_BYTES, DOC_MAX_COUNT, checkUpload } from './documents.js';
 import { newDocId, readDocBytes, saveDocBytes } from './docStore.js';
-import { findGrant, hashToken, newGrantToken, normalizeGrant } from './docGrants.js';
+import { findGrant, grantActive, hashToken, newGrantToken, normalizeGrant } from './docGrants.js';
 import { boardPdf } from './boardPdf.js';
 import { boardStoreFor } from './boardRegistry.js';
 import { canHost, currentRoom, transferRoom } from './roomAccess.js';
@@ -825,6 +825,19 @@ export async function handleApi(
       docs.push(meta);
       store.save();
       return sendJson(res, 200, { ok: true, document: meta });
+    }
+    // RP-34/35: the list the admin dialog reads. Metadata only — never a token
+    // hash; a grant is shown with its state and can be revoked from here.
+    if (method === 'GET' && tail === 'documents' && !docId) {
+      const now = Date.now();
+      const documents = (meeting.documents ?? []).map((d) => ({
+        id: d.id, name: d.name, type: d.type, size: d.size, uploadedAt: d.uploadedAt,
+        grants: (d.grants ?? []).map((g) => ({
+          id: g.id, to: g.to, expiresAt: g.expiresAt, createdAt: g.createdAt,
+          revokedAt: g.revokedAt ?? null, active: grantActive(g, now),
+        })),
+      }));
+      return sendJson(res, 200, { roomId, documents, limits: { maxBytes: DOC_MAX_BYTES, maxCount: DOC_MAX_COUNT } });
     }
     if (method === 'GET' && tail === 'documents' && docId && !sub) {
       if (!doc) return sendJson(res, 404, { error: 'not-found' });
