@@ -107,6 +107,19 @@
           <section id="mail-settings" class="admin-section"></section>
           <section id="api-keys" class="admin-section" aria-labelledby="key-title" hidden></section>
           <section id="protection-settings" class="admin-section" aria-labelledby="protection-title" hidden></section>
+          <section id="config-backup" class="admin-section" aria-labelledby="config-backup-title" data-state="unmeasured" hidden>
+            <div class="section-head">
+              <h2 id="config-backup-title" data-i18n="backup.title"></h2>
+              <button id="config-backup-refresh" class="ghost compact" type="button"></button>
+            </div>
+            <p data-i18n="backup.description"></p>
+            <p><a id="config-backup-download" class="primary compact" href="/api/admin/config-backup" download data-i18n="backup.download"></a></p>
+            <p id="config-backup-warning" class="muted" role="status"></p>
+            <h3 data-i18n="backup.included"></h3>
+            <ul id="config-backup-included"></ul>
+            <h3 data-i18n="backup.excluded"></h3>
+            <ul id="config-backup-excluded"></ul>
+          </section>
           <section id="usage" class="admin-section" aria-labelledby="usage-title" hidden>
             <h2 id="usage-title" data-i18n="usage.title"></h2>
             <form id="usage-policy-form" class="edit-form" autocomplete="off">

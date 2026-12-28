@@ -2,6 +2,7 @@ import { initStoragePolicy } from './storage-policy';
 import { initStorageReport } from './storage-report';
 import { initResources } from './resources';
 import { initUsage } from './usage';
+import { initConfigBackup } from './config-backup';
 import { copyCode } from './invite-copy';
 import { initDriveSettings } from './drive-settings';
 import { initAdminRoom } from './admin-room';
@@ -39,6 +40,7 @@ const storage = initStoragePolicy();
 initStorageReport();
 initResources();
 const usage = initUsage();
+const configBackup = initConfigBackup();
 const drive = initDriveSettings(cfg => {
   storage.load(cfg);
   lastCfg = cfg;
@@ -265,6 +267,7 @@ async function loadDashboard(): Promise<void> {
     void protection.show();
     ai.show();
     usage?.show();
+    configBackup?.show();
     $('#privacy-section').hidden = !Number.isInteger(privacy.retentionDays) || !Array.isArray(privacy.downloads);
     daysInput.value = String(privacy.retentionDays ?? '');
     downloads = privacy.downloads ?? [];

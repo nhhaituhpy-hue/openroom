@@ -7,6 +7,7 @@ import { processSummary } from './openaiSummary.js';
 import { storageReport } from './storageReport.js';
 import { HostResources, resourceReport } from './resourceMonitor.js';
 import { readPolicy, savePolicy, usageReport } from './usageStats.js';
+import { exportConfigBackup } from './configBackup.js';
 import { aiSettings, readAI, saveAI } from './aiSettings.js';
 import { driveAccessToken, recordingStatus, recordingIntent, listRecordings, saveRecording, retryRecording, sweepRecordings } from './recordingStorage.js';
 import { changeRoot, FolderError, listFolders, recordingDay } from './driveFolders.js';
@@ -914,6 +915,22 @@ export async function handleApi(
       }
       return sendJson(res, 500, { error: 'storage' });
     }
+  }
+
+  // RP-54: configuration backup as a download with a manifest of what is and
+  // is not included. Secrets and personal data are projected out.
+  if (path === '/api/admin/config-backup' && method === 'GET') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    const backup = exportConfigBackup();
+    res.writeHead(200, {
+      'content-type': 'application/json; charset=utf-8',
+      'content-disposition': `attachment; filename="openroom-config-${backup.exportedAt.slice(0, 10)}.json"`,
+      'cache-control': 'no-store',
+    });
+    res.end(JSON.stringify(backup, null, 2));
+    return true;
   }
 
   // RP-53: statistics policy and the aggregate usage report. Statistics are
