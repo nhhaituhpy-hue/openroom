@@ -8,6 +8,7 @@ import { storageReport } from './storageReport.js';
 import { HostResources, resourceReport } from './resourceMonitor.js';
 import { readPolicy, savePolicy, usageReport } from './usageStats.js';
 import { exportConfigBackup } from './configBackup.js';
+import { applyRestore, previewRestore, undoAvailable, undoRestore } from './configRestore.js';
 import { aiSettings, readAI, saveAI } from './aiSettings.js';
 import { driveAccessToken, recordingStatus, recordingIntent, listRecordings, saveRecording, retryRecording, sweepRecordings } from './recordingStorage.js';
 import { changeRoot, FolderError, listFolders, recordingDay } from './driveFolders.js';
@@ -915,6 +916,33 @@ export async function handleApi(
       }
       return sendJson(res, 500, { error: 'storage' });
     }
+  }
+
+  // RP-55: preview and apply a configuration restore, and undo the last one.
+  // A package that is not understood changes nothing; the state before a
+  // restore is kept on disk for the undo.
+  if (path === '/api/admin/config-restore') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    if (method === 'GET') return sendJson(res, 200, undoAvailable());
+    if (method !== 'POST') return sendJson(res, 405, { error: 'invalid' });
+    const input = await body(req);
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    if (input?.apply === true) {
+      const result = applyRestore(input.package);
+      return sendJson(res, result.ok ? 200 : result.error === 'storage' ? 503 : 400, result);
+    }
+    const preview = previewRestore(input?.package);
+    return sendJson(res, preview.ok ? 200 : 400, preview);
+  }
+
+  if (path === '/api/admin/config-restore/undo' && method === 'POST') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    const result = undoRestore();
+    return sendJson(res, result.ok ? 200 : result.error === 'none' ? 409 : 400, result);
   }
 
   // RP-54: configuration backup as a download with a manifest of what is and
