@@ -25,6 +25,29 @@ function wav(audio:Uint8Array) {
   return new Blob([bytes],{type:'audio/wav'});
 }
 
+/** `[mm:ss]` (or `[h:mm:ss]`) for a whole number of seconds. */
+function stamp(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  return h > 0 ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`
+    : `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+/** Transcript lines with the source timestamp of each segment, or null when
+ *  the recognizer returned no segments (never a made-up time). */
+function segmentsText(data: any, offsetMs: number): string | null {
+  const segments = Array.isArray(data?.segments) ? data.segments : null;
+  if (!segments) return null;
+  const lines: string[] = [];
+  for (const seg of segments) {
+    if (!seg || typeof seg.start !== 'number' || !Number.isFinite(seg.start) || typeof seg.text !== 'string') continue;
+    const text = seg.text.trim();
+    if (!text) continue;
+    lines.push(`[${stamp(offsetMs / 1000 + seg.start)}] ${text}`);
+  }
+  return lines.length ? lines.join('\n') : null;
+}
+
 export async function processSummary(parts:RecordingRecord[], kind:'meeting'|'lesson', language:'vi'|'en',
   signal:AbortSignal, progress:(n:number)=>void, guard:(scope?:'drive')=>void, settings:AISettings,
   extract:Extract, request:typeof fetch = fetch):Promise<string> {
@@ -119,26 +142,41 @@ export async function processSummary(parts:RecordingRecord[], kind:'meeting'|'le
     if (remaining < 0 || audio.byteLength > 19_200_000) throw new Error('duration');
     // Do not send digital silence to the speech recognizer.
     if (audio.every(byte => byte === 0)) { progress(i+1); continue; }
-    const form = new FormData();
-    form.set('model',settings.transcriptionModel);
-    form.set('file',wav(audio),'audio.wav');
+    // RP-43: ask for source timestamps so the minutes can point at the
+    // recording. Only whisper-1 is asked for verbose_json segments; a local
+    // recognizer is still called once, plain, and its segments are used when
+    // it returns any. No segments means no timestamps — never a made-up time.
+    const runStart = parts[0]?.startedAt;
+    const offsetMs = typeof runStart === 'number' && typeof part.startedAt === 'number' ? part.startedAt - runStart : null;
+    const wantsTimes = !settings.localAsrUrl && (settings.transcriptionModel as string) === 'whisper-1';
+    const buildForm = (withSegments: boolean) => {
+      const form = new FormData();
+      form.set('model',settings.transcriptionModel);
+      form.set('file',wav(audio),'audio.wav');
+      if (withSegments) {
+        form.set('response_format','verbose_json');
+        form.append('timestamp_granularities[]','segment');
+      }
+      return form;
+    };
     // RP-49: with a local recognizer configured the audio goes there and only
     // there; a local failure is reported, never re-sent to the outside.
     let data;
     if (settings.localAsrUrl) {
       check();
       try {
-        data = await localTranscribeJson(settings, form, signal, { request });
+        data = await localTranscribeJson(settings, buildForm(false), signal, { request });
       } catch {
         check();
         throw new Error('local-asr');
       }
     } else {
-      data = await send('audio/transcriptions',form);
+      data = await send('audio/transcriptions', buildForm(wantsTimes));
     }
     if (typeof data?.text !== 'string' || !data.text.trim()) throw new Error('silence');
     if (data.text.length > 48000) throw new Error('provider');
-    transcripts.push(data.text.trim());
+    const timed = offsetMs === null ? null : segmentsText(data, offsetMs);
+    transcripts.push(timed ?? data.text.trim());
     progress(i+1);
   }
   if (!transcripts.length) throw new Error('silence');
