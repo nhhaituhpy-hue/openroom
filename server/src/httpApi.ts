@@ -32,6 +32,7 @@ import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './
 import { LegacyDriveLocked, disconnectDrive, effectiveDrive, applyDriveSettings, saveRefreshToken } from './driveVault.js';
 import { store, validPolicy, type StoragePolicy } from './store.js';
 import { createSeries, editSeriesOccurrence } from './agentRooms.js';
+import { attendanceRows } from './attendance.js';
 import { canHost, currentRoom, transferRoom } from './roomAccess.js';
 import { activeAccount } from './departmentAccounts.js';
 import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
@@ -625,6 +626,19 @@ export async function handleApi(
     return sendJson(res, 200, { ok: true, ...next });
   }
 
+  // RP-28: attendance of one room, host only. Rows are keyed by account or
+  // connection, never by display name, and break time is excluded.
+  if (method === 'GET' && path.startsWith('/api/rooms/') && path.endsWith('/attendance')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/attendance'.length);
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!room) return sendJson(res, 404, { error: 'not-found' });
+    if (!canHost(s, room)) return sendJson(res, 403, { error: 'forbidden' });
+    const meeting = store.data.meetings[roomId];
+    const rows = attendanceRows(meeting?.attendance ?? [], meeting?.breaks ?? [], Date.now());
+    return sendJson(res, 200, { roomId, rows, verified: { account: rows.filter((r) => r.verified === 'account').length, connection: rows.filter((r) => r.verified === 'connection').length } });
+  }
   if (method === 'DELETE' && path.startsWith('/api/rooms/')) {
     const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });

@@ -70,6 +70,8 @@ export interface MeetingRecord {
   joins: number;
   uniqueNames: string[];
   events: MeetingEvent[];
+  attendance?: { id: string; name: string; role: string; email?: string; from: number; to?: number }[];
+  breaks?: { from: number; to?: number }[];
   clock?: {
     elapsed: number;
     since: number | null;
