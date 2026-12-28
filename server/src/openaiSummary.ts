@@ -1,6 +1,7 @@
 import type {AISettings} from './aiSettings.js';
 import type {RecordingRecord} from './store.js';
 import { localTranscribeJson } from './localAsr.js';
+import { localSummarize } from './localLlm.js';
 
 type Extract = (record:RecordingRecord, remainingMs:number, signal:AbortSignal, guardDrive:()=>void) =>
   Promise<{audio:Uint8Array; durationMs:number}>;
@@ -27,8 +28,11 @@ function wav(audio:Uint8Array) {
 export async function processSummary(parts:RecordingRecord[], kind:'meeting'|'lesson', language:'vi'|'en',
   signal:AbortSignal, progress:(n:number)=>void, guard:(scope?:'drive')=>void, settings:AISettings,
   extract:Extract, request:typeof fetch = fetch):Promise<string> {
-  if (!settings.enabled || (!settings.apiKey && !settings.localAsrUrl)) throw new Error('disabled');
-  if (!settings.apiKey) throw new Error('disabled'); // the summary step itself still uses the configured language model
+  if (!settings.enabled) throw new Error('disabled');
+  // RP-50: transcription and summarising each need a destination: the local
+  // machine when configured, otherwise the OpenAI key. Neither falls back.
+  if (!settings.localAsrUrl && !settings.apiKey) throw new Error('disabled');
+  if (!settings.localLlmUrl && !settings.apiKey) throw new Error('disabled');
   const authorization = `Bearer ${settings.apiKey}`;
   function check() {
     if (signal.aborted) throw new Error('interrupted');
@@ -75,6 +79,17 @@ export async function processSummary(parts:RecordingRecord[], kind:'meeting'|'le
     'Use plain headings and short bullet points; use the requested language throughout.',
   ].join(' ');
   async function summarize(input:string) {
+    // RP-50: with a local model configured the transcribed text goes there and
+    // only there; a local failure is reported, never re-sent to the outside.
+    if (settings.localLlmUrl) {
+      check();
+      try {
+        return await localSummarize(settings, instructions, input, signal, { request });
+      } catch {
+        check();
+        throw new Error('local-llm');
+      }
+    }
     const data = await send('responses',JSON.stringify({model:settings.summaryModel,store:false,
       instructions,input,max_output_tokens:4000}));
     if (data?.status !== 'completed' || !Array.isArray(data.output)) throw new Error('provider');

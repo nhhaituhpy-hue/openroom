@@ -10,6 +10,9 @@ export type AISettings = {
   maxMinutes:number; language:'vi'|'en'; revision:string; apiKey?:string;
   /** RP-49: optional self-hosted recognizer base URL (local network only). */
   localAsrUrl?:string;
+  /** RP-50: optional self-hosted chat model for summarising transcribed text. */
+  localLlmUrl?:string;
+  localLlmModel?:string;
 };
 const defaults: AISettings = {
   enabled:false, transcriptionModel:'gpt-transcribe', summaryModel:'gpt-5.4-mini',
@@ -35,6 +38,8 @@ function valid(s: Record<string,unknown>): s is AISettings {
     typeof s.maxMinutes === 'number' && Number.isInteger(s.maxMinutes) && s.maxMinutes >= 1 && s.maxMinutes <= 480 &&
     (s.apiKey === undefined || (typeof s.apiKey === 'string' && /^sk-[a-zA-Z0-9_-]{20,500}$/.test(s.apiKey))) &&
     (s.localAsrUrl === undefined || (typeof s.localAsrUrl === 'string' && localUrlShape(s.localAsrUrl).ok)) &&
+    (s.localLlmUrl === undefined || (typeof s.localLlmUrl === 'string' && localUrlShape(s.localLlmUrl).ok)) &&
+    (s.localLlmModel === undefined || (typeof s.localLlmModel === 'string' && /^[A-Za-z0-9._:\/-]{1,100}$/.test(s.localLlmModel))) &&
     (!s.enabled || !!s.apiKey || !!s.localAsrUrl);
 }
 export function readAI(): AISettings {
@@ -55,7 +60,9 @@ export function saveAI(input: unknown) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('invalid');
   const {removeKey,...next} = input as Record<string,unknown>;
   if (next.localAsrUrl === '') delete next.localAsrUrl;
-  if (!Object.keys(next).every(k => Object.hasOwn(defaults,k) || k === 'apiKey' || k === 'localAsrUrl') || !valid(next) ||
+  if (next.localLlmUrl === '') delete next.localLlmUrl;
+  if (next.localLlmModel === '') delete next.localLlmModel;
+  if (!Object.keys(next).every(k => Object.hasOwn(defaults,k) || k === 'apiKey' || k === 'localAsrUrl' || k === 'localLlmUrl' || k === 'localLlmModel') || !valid(next) ||
       (removeKey !== undefined && (removeKey !== true || next.apiKey || (next.enabled && !next.localAsrUrl)))) throw new Error('invalid');
   const old = readAI();
   if (next.revision !== old.revision) throw new Error('stale');
