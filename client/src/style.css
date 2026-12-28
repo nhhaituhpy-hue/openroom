@@ -2931,3 +2931,15 @@ dialog h2 {
 #host-step-email [aria-invalid="true"] { border-color: var(--accent); }
 #host-step-email [role="alert"] { color: var(--ink); font-weight: 600; }
 #host-step-email .ghost { margin-top: .5rem; }
+
+/* RP-56a: an uploaded logo replaces the default mark, at the same size. */
+.brand-mark .brand-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+  background: transparent;
+}
+
+/* RP-56a: logo preview in the admin form. */
+.brand-logo-preview {max-width:120px;max-height:120px;border:1px solid var(--border);border-radius:12px;padding:6px;background:var(--surface);}

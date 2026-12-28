@@ -107,6 +107,28 @@
           <section id="mail-settings" class="admin-section"></section>
           <section id="api-keys" class="admin-section" aria-labelledby="key-title" hidden></section>
           <section id="protection-settings" class="admin-section" aria-labelledby="protection-title" hidden></section>
+          <section id="branding" class="admin-section" aria-labelledby="branding-title" hidden>
+            <h2 id="branding-title" data-i18n="brand.title"></h2>
+            <p data-i18n="brand.description"></p>
+            <div class="ai-field">
+              <label for="brand-name" data-i18n="brand.name"></label>
+              <input id="brand-name" type="text" autocomplete="off" maxlength="60" placeholder="OpenRoom" aria-describedby="brand-name-example">
+              <small id="brand-name-example" class="field-example" data-i18n="brand.nameExample"></small>
+            </div>
+            <div class="ai-field">
+              <label for="brand-logo-file" data-i18n="brand.logo"></label>
+              <input id="brand-logo-file" type="file" accept="image/png,image/jpeg,image/webp" autocomplete="off" aria-describedby="brand-logo-file-example">
+              <small id="brand-logo-file-example" class="field-example" data-i18n="brand.logoExample"></small>
+            </div>
+            <p><img id="brand-logo-preview" class="brand-logo-preview" alt="" hidden></p>
+            <div class="row-actions">
+              <button id="brand-save" class="primary compact" type="button" data-i18n="brand.saveName"></button>
+              <button id="brand-logo-upload" class="ghost compact" type="button" data-i18n="brand.uploadLogo"></button>
+              <button id="brand-logo-remove" class="ghost compact" type="button" data-i18n="brand.removeLogo"></button>
+              <button id="brand-reset" class="ghost compact" type="button" data-i18n="brand.reset"></button>
+            </div>
+            <p id="brand-status" class="muted" role="status"></p>
+          </section>
           <section id="config-restore" class="admin-section" aria-labelledby="config-restore-title" hidden>
             <h2 id="config-restore-title" data-i18n="restore.title"></h2>
             <p data-i18n="restore.description"></p>

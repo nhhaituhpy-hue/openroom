@@ -8,6 +8,7 @@ import { storageReport } from './storageReport.js';
 import { HostResources, resourceReport } from './resourceMonitor.js';
 import { readPolicy, savePolicy, usageReport } from './usageStats.js';
 import { exportConfigBackup } from './configBackup.js';
+import { MAX_LOGO_BYTES, readBranding, readLogo, removeBrandLogo, resetBranding, saveBrandLogo, saveBrandName } from './branding.js';
 import { applyRestore, previewRestore, undoAvailable, undoRestore } from './configRestore.js';
 import { aiSettings, readAI, saveAI } from './aiSettings.js';
 import { driveAccessToken, recordingStatus, recordingIntent, listRecordings, saveRecording, retryRecording, sweepRecordings } from './recordingStorage.js';
@@ -915,6 +916,67 @@ export async function handleApi(
         return sendJson(res, 400, { error: e.message, field });
       }
       return sendJson(res, 500, { error: 'storage' });
+    }
+  }
+
+  // RP-56a: the organisation's name and logo. Reading them is public (every
+  // page needs them); changing them is admin-only. The logo type comes from
+  // its bytes and its size is capped.
+  if (path === '/api/branding' && method === 'GET') {
+    const branding = readBranding();
+    return sendJson(res, 200, { name: branding.name, hasLogo: !!branding.logo, logoVersion: branding.logo?.version ?? null });
+  }
+  if (path === '/api/branding/logo' && method === 'GET') {
+    const logo = readLogo();
+    if (!logo) return sendJson(res, 404, { error: 'not-found' });
+    const etag = `"${logo.version}"`;
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { etag, 'cache-control': 'no-cache' });
+      res.end();
+      return true;
+    }
+    res.writeHead(200, { 'content-type': logo.mime, 'content-length': String(logo.bytes.length), etag, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+    res.end(logo.bytes);
+    return true;
+  }
+  if (path === '/api/admin/branding' || path === '/api/admin/branding' || path === '/api/admin/branding/logo') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    const brandingReply = () => {
+      const branding = readBranding();
+      return { name: branding.name, hasLogo: !!branding.logo, logoVersion: branding.logo?.version ?? null, revision: branding.revision };
+    };
+    if (path === '/api/admin/branding' && method === 'GET') return sendJson(res, 200, brandingReply());
+    try {
+      if (path === '/api/admin/branding' && method === 'PUT') {
+        const input = await body(req);
+        if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+        if (input?.reset === true) {
+          if (input.revision !== readBranding().revision) return sendJson(res, 409, { error: 'stale' });
+          resetBranding();
+        } else {
+          saveBrandName(input);
+        }
+        return sendJson(res, 200, { ok: true, ...brandingReply() });
+      }
+      if (path === '/api/admin/branding/logo' && method === 'POST') {
+        const revision = url.searchParams.get('revision');
+        const raw = await readRaw(req, MAX_LOGO_BYTES);
+        if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+        if (!raw) return sendJson(res, 413, { error: 'too-big' });
+        saveBrandLogo(raw, revision);
+        return sendJson(res, 200, { ok: true, ...brandingReply() });
+      }
+      if (path === '/api/admin/branding/logo' && method === 'DELETE') {
+        removeBrandLogo();
+        return sendJson(res, 200, { ok: true, ...brandingReply() });
+      }
+      return sendJson(res, 405, { error: 'invalid' });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      const status = message === 'stale' ? 409 : message === 'too-big' ? 413 : 400;
+      return sendJson(res, status, { error: message === 'stale' ? 'stale' : message === 'too-big' ? 'too-big' : message === 'invalid-image' ? 'invalid-image' : 'invalid' });
     }
   }
 
