@@ -34,7 +34,7 @@ import { annotationStoreFor } from '../annotations.js';
 import { dropGroupRegistry, groupRegistryFor, groupsBlock, isGroupRoom } from '../groups.js';
 import { distribute, verifyPlan, type Candidate } from '../groupAssign.js';
 import { planTimer, remainingSeconds } from '../groupTimer.js';
-import { CAPTION_LANGUAGE, CaptionSession, captionsAvailable, openaiCaptionProvider, openaiCaptionTranslator } from '../captions.js';
+import { CAPTION_LANGUAGE, CaptionSession, captionProviderFor, captionsAvailable, openaiCaptionTranslator } from '../captions.js';
 import { readAI } from '../aiSettings.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
@@ -1369,7 +1369,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       let settings;
       try { settings = readAI(); } catch { return null; }
       if (!captionsAvailable(settings)) return null;
-      const created = new CaptionSession(openaiCaptionProvider(settings), undefined, openaiCaptionTranslator(settings));
+      const created = new CaptionSession(captionProviderFor(settings), undefined, openaiCaptionTranslator(settings));
       captionSessions.set(id, created);
       return created;
     };

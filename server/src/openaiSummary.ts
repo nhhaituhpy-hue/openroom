@@ -1,5 +1,6 @@
 import type {AISettings} from './aiSettings.js';
 import type {RecordingRecord} from './store.js';
+import { localTranscribeJson } from './localAsr.js';
 
 type Extract = (record:RecordingRecord, remainingMs:number, signal:AbortSignal, guardDrive:()=>void) =>
   Promise<{audio:Uint8Array; durationMs:number}>;
@@ -26,7 +27,8 @@ function wav(audio:Uint8Array) {
 export async function processSummary(parts:RecordingRecord[], kind:'meeting'|'lesson', language:'vi'|'en',
   signal:AbortSignal, progress:(n:number)=>void, guard:(scope?:'drive')=>void, settings:AISettings,
   extract:Extract, request:typeof fetch = fetch):Promise<string> {
-  if (!settings.enabled || !settings.apiKey) throw new Error('disabled');
+  if (!settings.enabled || (!settings.apiKey && !settings.localAsrUrl)) throw new Error('disabled');
+  if (!settings.apiKey) throw new Error('disabled'); // the summary step itself still uses the configured language model
   const authorization = `Bearer ${settings.apiKey}`;
   function check() {
     if (signal.aborted) throw new Error('interrupted');
@@ -105,7 +107,20 @@ export async function processSummary(parts:RecordingRecord[], kind:'meeting'|'le
     const form = new FormData();
     form.set('model',settings.transcriptionModel);
     form.set('file',wav(audio),'audio.wav');
-    const data = await send('audio/transcriptions',form);
+    // RP-49: with a local recognizer configured the audio goes there and only
+    // there; a local failure is reported, never re-sent to the outside.
+    let data;
+    if (settings.localAsrUrl) {
+      check();
+      try {
+        data = await localTranscribeJson(settings, form, signal, { request });
+      } catch {
+        check();
+        throw new Error('local-asr');
+      }
+    } else {
+      data = await send('audio/transcriptions',form);
+    }
     if (typeof data?.text !== 'string' || !data.text.trim()) throw new Error('silence');
     if (data.text.length > 48000) throw new Error('provider');
     transcripts.push(data.text.trim());

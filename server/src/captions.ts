@@ -3,6 +3,7 @@
 // chunk handed to the provider. Stopping aborts the request in flight and
 // refuses every later chunk — stopping means processing stops.
 import type { AISettings } from './aiSettings.js';
+import { localCaptionProvider, type LocalAsrDeps } from './localAsr.js';
 
 export const CAPTION_MAX_BYTES = 1024 * 1024; // ~1 MB of encoded speech per chunk
 export const CAPTION_LANGUAGE = 'vi'; // one language in this trial
@@ -107,7 +108,14 @@ export class CaptionSession {
 /** Whether this deployment can offer captions at all: the administrator has
  *  enabled AI and stored a key. Nothing here turns captions on. */
 export function captionsAvailable(settings: AISettings): boolean {
-  return settings.enabled === true && typeof settings.apiKey === 'string' && settings.apiKey.length > 0;
+  const hasKey = typeof settings.apiKey === 'string' && settings.apiKey.length > 0;
+  return settings.enabled === true && (hasKey || !!settings.localAsrUrl);
+}
+
+/** RP-49: the caption recognizer is the local one when configured, the
+ *  OpenAI one otherwise. There is no fallback in either direction. */
+export function captionProviderFor(settings: AISettings, deps: LocalAsrDeps = {}): CaptionProvider {
+  return settings.localAsrUrl ? localCaptionProvider(settings, deps) : openaiCaptionProvider(settings, deps.request);
 }
 
 /** The real provider: the same OpenAI transcription endpoint the summary uses.
