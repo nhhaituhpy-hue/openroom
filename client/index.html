@@ -441,10 +441,28 @@
           <input id="people-search" type="search" data-i18n-placeholder="people.search.ph" autocomplete="off" spellcheck="false" />
         </label>
         <div id="people-list" class="people-list"></div>
+        <section id="groups-section" class="groups-section hidden">
+          <div class="groups-head">
+            <h3 id="groups-title" class="poll-title"></h3>
+            <button id="group-create" class="ghost compact" type="button"></button>
+          </div>
+          <div id="groups-list" class="groups-list"></div>
+        </section>
       </aside>
       </div>
     </div>
 
+    <div id="group-bar" class="group-bar hidden" role="status">
+      <span id="group-bar-text"></span>
+      <button id="group-leave" class="ghost compact" type="button"></button>
+    </div>
+    <div id="group-invite" class="group-invite hidden" role="dialog" aria-labelledby="group-invite-text">
+      <p id="group-invite-text"></p>
+      <div class="group-invite-actions">
+        <button id="group-accept" class="primary compact" type="button"></button>
+        <button id="group-decline" class="ghost compact" type="button"></button>
+      </div>
+    </div>
     <div id="rec-parts" class="rec-parts hidden" role="status" aria-live="polite"></div>
     <div id="local-parts" role="alert"></div>
     <audio id="remote-audio" autoplay playsinline></audio>

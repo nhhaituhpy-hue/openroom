@@ -31,6 +31,7 @@ import { normalizeLinks } from '../links.js';
 import { boardStoreFor } from '../boardRegistry.js';
 import { normalizePointer, pointerAllowed } from '../pointer.js';
 import { annotationStoreFor } from '../annotations.js';
+import { dropGroupRegistry, groupRegistryFor, groupsBlock, isGroupRoom } from '../groups.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
@@ -209,6 +210,13 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       io.to(room.id).emit('chat', message);
     });
     room.on('closed', () => {
+      // RP-40: groups live and die with the room that opened them.
+      if (!isGroupRoom(room.id)) {
+        for (const { groupId } of groupRegistryFor(room.id).closeAll()) {
+          try { sfu.getRoom(groupId)?.close(); } catch { /* noop */ }
+        }
+        dropGroupRegistry(room.id);
+      }
       shields.get(room.id)?.silence();
       shields.delete(room.id);
       boundRooms.delete(room.id);
@@ -230,6 +238,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     });
     trackIdle();
     let roomId: string | null = null;
+    // RP-40: the main room this socket joined; a group move changes roomId only.
+    let mainRoomId: string | null = null;
     let peer: Peer | null = null;
 
     const ackErr = (ack: Ack, error: string): void => ack?.({ error });
@@ -447,6 +457,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
         peer = new Peer(socket.id, displayName, role, email);
         roomId = targetRoomId;
+        mainRoomId = targetRoomId;
         room.addPeer(peer);
         disarm(socket.request);
         guestSucceeded(key);
@@ -597,6 +608,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       const kind = data?.kind;
       if (kind !== 'audio' && kind !== 'video') return ackErr(ack, 'invalid-kind');
       if (!peer.mayPublish(kind, data?.appData ?? {})) return ackErr(ack, 'not-authorized');
+      if (isGroupRoom(roomId) && data?.appData?.mediaType === 'screen') return ackErr(ack, 'share-disabled-in-group');
       try {
         const producer = await room.produce(
           peer,
@@ -905,6 +917,149 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       ack?.({ ok: true });
     });
 
+    // --- Breakout groups (RP-40) -----------------------------------------
+    // A group is a separate SFU Room with its own id, so nothing (media, chat,
+    // roster, panels) can cross. The host stays in the main room and only
+    // invites; a guest moves after confirming and can come back at any time.
+    const groupGuard = (): string | null => {
+      if (!peer || !roomId || !mainRoomId) return 'not-joined';
+      const rec = Object.values(store.data.rooms).find((r) => r.roomId === mainRoomId);
+      const shield = shields.get(mainRoomId)?.state();
+      return groupsBlock({
+        e2ee: rec?.e2ee !== undefined,
+        protectedRoom: shield?.active === true,
+        recording: recorders.has(mainRoomId),
+        onBreak: onBreak(),
+      });
+    };
+
+    const movePeerTo = async (targetId: string): Promise<void> => {
+      if (!peer || !roomId) return;
+      const from = roomId;
+      const name = peer.displayName;
+      const role = peer.role;
+      const email = peer.email;
+      const canSpeak = peer.canSpeak;
+      sfu.getRoom(from)?.removePeer(peer.id);
+      void socket.leave(from);
+      io.to(from).emit('peerLeft', peer.id);
+      const target = await sfu.getOrCreateRoom(targetId);
+      bindRoom(target);
+      const fresh = new Peer(socket.id, name, role, email);
+      fresh.canSpeak = canSpeak;
+      target.addPeer(fresh);
+      peer = fresh;
+      roomId = targetId;
+      socket.join(targetId);
+      socket.to(targetId).emit('peerJoined', peer.publicInfo());
+    };
+
+    const roomSnapshot = () => {
+      const room = sfu.getRoom(roomId ?? '');
+      return {
+        routerRtpCapabilities: room?.router.rtpCapabilities,
+        selfId: peer?.id,
+        canSpeak: peer?.canSpeak,
+        peers: room?.listPeers().map((p) => p.publicInfo()) ?? [],
+        ...(room?.speakerState ?? {}),
+      };
+    };
+
+    socket.on('groups:list', (_data: any, ack?: Ack) => {
+      if (!peer || !mainRoomId) return ack?.({ error: 'not-joined' });
+      if (peer.role !== 'host') return ack?.({ error: 'forbidden' });
+      ack?.({ ok: true, groups: groupRegistryFor(mainRoomId).list(), block: groupGuard() });
+    });
+
+    socket.on('groups:create', async (data: any, ack?: Ack) => {
+      if (!peer || !mainRoomId) return ack?.({ error: 'not-joined' });
+      if (peer.role !== 'host') return ack?.({ error: 'forbidden' });
+      const block = groupGuard();
+      if (block) return ack?.({ error: block });
+      const registry = groupRegistryFor(mainRoomId);
+      const group = registry.create(typeof data?.name === 'string' ? data.name : undefined);
+      if (!group) return ack?.({ error: 'groups-full' });
+      try {
+        const room = await sfu.getOrCreateRoom(group.id);
+        bindRoom(room);
+      } catch (err) {
+        registry.close(group.id);
+        logger.error('group room failed:', (err as Error).message);
+        return ack?.({ error: 'internal-error' });
+      }
+      ack?.({ ok: true, group, groups: registry.list() });
+    });
+
+    socket.on('groups:move', (data: any, ack?: Ack) => {
+      if (!peer || !mainRoomId || !roomId) return ack?.({ error: 'not-joined' });
+      if (peer.role !== 'host' || roomId !== mainRoomId) return ack?.({ error: 'forbidden' });
+      const block = groupGuard();
+      if (block) return ack?.({ error: block });
+      const registry = groupRegistryFor(mainRoomId);
+      const groupId = typeof data?.groupId === 'string' ? data.groupId : '';
+      const group = registry.list().find((g) => g.id === groupId);
+      if (!group) return ack?.({ error: 'group-not-found' });
+      const target = sfu.getRoom(mainRoomId)?.getPeer(String(data?.peerId ?? ''));
+      if (!target || target.role !== 'guest') return ack?.({ error: 'guest-not-found' });
+      if (!target.canSpeak) return ack?.({ error: 'not-eligible' });
+      if (!registry.invite(groupId, target.id)) return ack?.({ error: 'already-there' });
+      io.to(target.id).emit('group:invite', { groupId, name: group.name });
+      ack?.({ ok: true });
+    });
+
+    socket.on('group:join', async (data: any, ack?: Ack) => {
+      if (!peer || !mainRoomId) return ack?.({ error: 'not-joined' });
+      if (isGroupRoom(roomId ?? '')) return ack?.({ error: 'already-in-group' });
+      const registry = groupRegistryFor(mainRoomId);
+      const groupId = typeof data?.groupId === 'string' ? data.groupId : '';
+      if (registry.pendingInvite(peer.id) !== groupId) return ack?.({ error: 'not-invited' });
+      if (!registry.accept(peer.id)) return ack?.({ error: 'not-invited' });
+      try {
+        await movePeerTo(groupId);
+      } catch (err) {
+        logger.error('group move failed:', (err as Error).message);
+        return ack?.({ error: 'internal-error' });
+      }
+      const group = registry.list().find((g) => g.id === groupId);
+      ack?.({ ok: true, group: { id: groupId, name: group?.name ?? '' }, ...roomSnapshot() });
+    });
+
+    socket.on('group:decline', (_data: any, ack?: Ack) => {
+      if (!peer || !mainRoomId) return ack?.({ error: 'not-joined' });
+      groupRegistryFor(mainRoomId).decline(peer.id);
+      ack?.({ ok: true });
+    });
+
+    socket.on('group:leave', async (_data: any, ack?: Ack) => {
+      if (!peer || !mainRoomId || !roomId) return ack?.({ error: 'not-joined' });
+      if (!isGroupRoom(roomId)) return ack?.({ error: 'not-in-group' });
+      const home = mainRoomId;
+      const mainRoom = sfu.getRoom(home);
+      if (!mainRoom) return ack?.({ error: 'room-closed' });
+      groupRegistryFor(home).leave(peer.id);
+      try {
+        await movePeerTo(home);
+      } catch (err) {
+        logger.error('group return failed:', (err as Error).message);
+        return ack?.({ error: 'internal-error' });
+      }
+      ack?.({ ok: true, group: null, ...roomSnapshot() });
+    });
+
+    socket.on('groups:end', async (_data: any, ack?: Ack) => {
+      if (!peer || !mainRoomId || !roomId) return ack?.({ error: 'not-joined' });
+      if (peer.role !== 'host' || roomId !== mainRoomId) return ack?.({ error: 'forbidden' });
+      const registry = groupRegistryFor(mainRoomId);
+      for (const { groupId, members } of registry.closeAll()) {
+        for (const memberId of members) {
+          const target = io.sockets.sockets.get(memberId);
+          target?.emit('group:closed');
+        }
+        setTimeout(() => { try { sfu.getRoom(groupId)?.close(); } catch { /* noop */ } }, 20_000).unref();
+      }
+      ack?.({ ok: true });
+    });
+
     // --- Whiteboard (RP-36) ---------------------------------------------
     // The host draws and clears; everyone joined sees the same board. Each
     // room has its own board store, so another room's strokes never appear.
@@ -1105,8 +1260,13 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           catch (e) { logger.error('Clock stop failed', e); }
         }
         io.to(roomId).emit('peerLeft', peer.id);
-        logMeetingEvent(roomId, 'left', peer.displayName);
-        closeAttendance(roomId, peer.id, Date.now());
+        const home = mainRoomId ?? roomId;
+        if (isGroupRoom(roomId) && home !== roomId) {
+          // RP-40: leaving a group is not leaving the meeting.
+          groupRegistryFor(home).forget(peer.id);
+        }
+        logMeetingEvent(home, 'left', peer.displayName);
+        closeAttendance(home, peer.id, Date.now());
         logger.info(`[room:${roomId}] ${peer.role} ${peer.id} left`);
       }
       roomId = null;
