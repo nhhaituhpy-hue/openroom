@@ -1,3 +1,4 @@
+import { formatCountdown } from './countdown';
 import { partDay } from './record-day';
 import { inviteCode } from './host-model';
 import { copyCode } from './invite-copy';
@@ -1320,8 +1321,26 @@ class App {
       this.groupInvite = { groupId: data.groupId, name: data.name ?? '' };
       this.syncGroupUi();
     });
-    this.socket.on('group:closed', () => {
+    // RP-42: a closed main room cannot be returned to, so the guest leaves the
+    // meeting instead of sitting in a group that no longer belongs anywhere.
+    this.socket.on('group:closed', (data?: { reason?: string }) => {
+      if (data?.reason === 'main-closed') {
+        this.group = null;
+        this.groupTimer = null;
+        this.syncGroupUi();
+        this.leave();
+        return;
+      }
+      this.groupTimer = null;
       if (this.group) void this.leaveGroup();
+    });
+    this.socket.on('group:timer', (data: { endsAt: number; secondsLeft: number } | null) => {
+      this.groupTimer = data?.endsAt ? { endsAt: data.endsAt } : null;
+      this.syncGroupUi();
+      this.updateGroupTimer();
+    });
+    this.socket.on('group:warning', (data: { secondsLeft: number }) => {
+      if (data?.secondsLeft) toast(t('group.timerWarn', { n: String(data.secondsLeft) }), { key: 'group', tone: 'warn' });
     });
     this.socket.on('annot', (data: { producerId: string; strokes: { id: string; color: string; width: number; points: [number, number][] }[] }) => {
       if (data?.producerId) {
@@ -1888,6 +1907,7 @@ class App {
   private groups: { id: string; name: string; members: string[] }[] = [];
   private groupInvite: { groupId: string; name: string } | null = null;
   private groupPreview: { groups: { index: number; members: { id: string; name: string }[] }[]; skipped: { id: string; name: string }[] } | null = null;
+  private groupTimer: { endsAt: number } | null = null;
   private boardDraft: [number, number][] | null = null;
 
   private setupBoard(): void {
@@ -2183,6 +2203,25 @@ class App {
         });
       });
     }
+    // RP-42: return timer. Only the host can set it; everyone in a group sees
+    // the countdown and gets a warning before the end.
+    const timerLabel = $('#group-timer-label');
+    if (timerLabel) timerLabel.textContent = t('group.timer');
+    const timerSet = $('#group-timer-set');
+    if (timerSet) {
+      timerSet.textContent = t('group.timerSet');
+      timerSet.addEventListener('click', () => {
+        if (!this.socket?.connected || this.selfRole !== 'host') return;
+        const seconds = this.groupTimer ? 0 : Number($<HTMLSelectElement>('#group-timer')?.value ?? 300);
+        this.socket.emit('groups:timer', { seconds }, (ack: any) => {
+          if (!ack?.ok) { toast(t('group.failed'), { key: 'group', tone: 'warn' }); return; }
+          this.groupTimer = ack.timer?.endsAt ? { endsAt: ack.timer.endsAt } : null;
+          this.syncGroupUi();
+          this.updateGroupTimer();
+        });
+      });
+    }
+    window.setInterval(() => this.updateGroupTimer(), 1000);
     const leave = $('#group-leave');
     if (leave) {
       leave.textContent = t('group.leave');
@@ -2301,6 +2340,20 @@ class App {
       }
     }
     } catch { /* no DOM in headless tests */ }
+  }
+
+  private updateGroupTimer(): void {
+    const set = $('#group-timer-set');
+    if (set) {
+      set.textContent = this.groupTimer
+        ? `${t('group.timerOff')} ${formatCountdown((this.groupTimer.endsAt - Date.now()) / 1000)}`
+        : t('group.timerSet');
+    }
+    const left = $('#group-timer-left');
+    if (left) {
+      const show = this.group && this.groupTimer ? formatCountdown((this.groupTimer.endsAt - Date.now()) / 1000) : '';
+      left.textContent = show ? t('group.timerLeft', { t: show }) : '';
+    }
   }
 
   private async applyGroupState(ack: any): Promise<void> {
