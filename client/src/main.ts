@@ -143,6 +143,7 @@ class App {
   private speakerId = '';
   private speakerChecked = false;
   private lastReactionAt = 0;
+  private assistant = false;
   private audioOptions: AudioOptions = readAudioOptions(localStorage.getItem(AUDIO_OPTION_KEY));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private webcamProducer: any = null;
@@ -1089,7 +1090,7 @@ class App {
       button.type = 'button';
       button.className = admit ? 'tonal compact' : 'ghost compact';
       button.onclick = async () => {
-        if (!current() || button.disabled || this.selfRole !== 'host') return;
+        if (!current() || button.disabled || (this.selfRole !== 'host' && !this.assistant)) return;
         const busy = (value: boolean) => {
           row.setAttribute('aria-busy', String(value));
           for (const b of row.querySelectorAll('button')) b.disabled = value;
@@ -1299,6 +1300,7 @@ class App {
     this.socket.on('reaction:show', (msg: { peerId: string; displayName: string; icon: ReactionIcon; ts: number }) => this.showReaction(msg));
     this.socket.on('questions', (list: QaItem[]) => this.renderQuestions(list));
     this.socket.on('poll', (data: { poll: PollView | null; mine: string | null }) => this.renderPoll(data.poll, data.mine));
+    this.socket.on('assistant:state', (data: { assistant: boolean }) => { this.assistant = data.assistant === true; this.renderWaiting(); });
     this.socket.on('chat', (msg: { peerId: string; displayName: string; text: string; ts: number }) => {
       this.addChatMessage(msg);
     });
