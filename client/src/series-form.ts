@@ -42,3 +42,46 @@ export function newSeriesId(): string {
   crypto.getRandomValues(bytes);
   return 'series-' + [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+
+// ---- daily and monthly rules (RP-27) ---------------------------------------
+// Mirrors server/src/scheduleSeries.ts: a daily series steps `every` days; a
+// monthly series keeps its anchor day and uses the last day of a month that
+// lacks it (31 → 30 in April, 28/29 in February) without drifting.
+export function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+export function dayOfMonthOf(day: Day): number {
+  return Number(day.slice(8, 10));
+}
+
+export function dailyDays(startDay: string, count: number, every = 1, skip: string[] = []): Day[] {
+  if (!parseDay(startDay) || !Number.isInteger(count) || count < 1 || count > SERIES_MAX) return [];
+  if (!Number.isInteger(every) || every < 1 || every > 90) return [];
+  const skipped = new Set(skip);
+  const out: Day[] = [];
+  let cursor = startDay;
+  for (let guard = 0; out.length < count && guard < SERIES_MAX * 4; guard++) {
+    if (!skipped.has(cursor)) out.push(cursor);
+    cursor = addDays(cursor, every);
+  }
+  return out;
+}
+
+export function monthlyDays(startDay: string, count: number, dayOfMonth?: number, skip: string[] = []): Day[] {
+  if (!parseDay(startDay) || !Number.isInteger(count) || count < 1 || count > SERIES_MAX) return [];
+  const anchor = dayOfMonth ?? dayOfMonthOf(startDay);
+  if (!Number.isInteger(anchor) || anchor < 1 || anchor > 31) return [];
+  const skipped = new Set(skip);
+  const [sy, sm] = startDay.split('-').map(Number);
+  const out: Day[] = [];
+  for (let i = 0; out.length < count && i < SERIES_MAX * 3; i++) {
+    const year = sy + Math.floor((sm - 1 + i) / 12);
+    const month = ((sm - 1 + i) % 12) + 1;
+    const day = Math.min(anchor, daysInMonth(year, month));
+    const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    if (date < startDay) continue;
+    if (!skipped.has(date)) out.push(date);
+  }
+  return out;
+}

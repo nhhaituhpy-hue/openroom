@@ -180,6 +180,18 @@
                 <input id="series-time" type="time" value="09:00" required />
               </div>
               <div class="sched-field">
+                <label for="series-repeat" data-i18n="series.repeat"></label>
+                <select id="series-repeat">
+                  <option value="weekly" data-i18n="series.repeat.weekly"></option>
+                  <option value="daily" data-i18n="series.repeat.daily"></option>
+                  <option value="monthly" data-i18n="series.repeat.monthly"></option>
+                </select>
+              </div>
+              <div class="sched-field" id="series-dom-field" hidden>
+                <label for="series-dom" data-i18n="series.dom"></label>
+                <input id="series-dom" type="number" min="1" max="31" step="1" value="1" />
+              </div>
+              <div class="sched-field">
                 <label for="series-count" data-i18n="series.count"></label>
                 <input id="series-count" type="number" min="1" max="52" step="1" value="4" required />
               </div>
