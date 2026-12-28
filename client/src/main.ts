@@ -437,6 +437,7 @@ class App {
         this.socket.emit(act === 'approve-share' ? act : 'stop-share', { peerId: id, shareId });
       }
       else if (act === 'dismiss') this.socket.emit('lower-hand', { peerId: id });
+      else if (act === 'assistant') this.socket.emit('assistant:set', { peerId: id, on: btn.dataset.on === '1' });
       else if (act === 'remove') this.confirmRemoval(id);
       else if (act === 'all') {
         this.rosterExpanded = true;
@@ -1301,6 +1302,7 @@ class App {
     this.socket.on('questions', (list: QaItem[]) => this.renderQuestions(list));
     this.socket.on('poll', (data: { poll: PollView | null; mine: string | null }) => this.renderPoll(data.poll, data.mine));
     this.socket.on('assistant:state', (data: { assistant: boolean }) => { this.assistant = data.assistant === true; this.renderWaiting(); });
+    this.socket.on('assistant:changed', (data: { peerId: string; assistant: boolean }) => { const peer = this.peers.get(data.peerId); if (peer) { (peer as unknown as { assistant?: boolean }).assistant = data.assistant === true; this.renderPeople(); } });
     this.socket.on('chat', (msg: { peerId: string; displayName: string; text: string; ts: number }) => {
       this.addChatMessage(msg);
     });
@@ -3414,6 +3416,9 @@ class App {
       actions = `<button type="button" class="ghost icon-only row-icon" data-act="approve" title="${label}" aria-label="${label}">${icon('mic', 16)}</button>`;
     }
     if (isHost && !self && p.role === 'guest') {
+      const on = (p as unknown as { assistant?: boolean }).assistant === true;
+      const alabel = t(on ? 'assistant.off' : 'assistant.on', { name });
+      actions += `<button type="button" class="ghost compact" data-act="assistant" data-on="${on ? '0' : '1'}" aria-pressed="${on}" aria-label="${alabel}">${t(on ? 'assistant.off' : 'assistant.on')}</button>`;
       const label = t('remove.action');
       actions += `<button type="button" class="ghost icon-only row-icon" data-act="remove" aria-haspopup="dialog" title="${label}" aria-label="${label}: ${name}">${icon('log-out', 17)}</button>`;
     }
