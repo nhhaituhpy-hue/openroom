@@ -350,6 +350,7 @@ class App {
     this.setupQa();
     this.setupPoll();
     this.setupAgenda();
+    this.setupLinks();
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
@@ -887,6 +888,8 @@ class App {
       this.selfRole = ack.role;
     this.syncPollForm();
     this.syncAgendaForm();
+    this.syncLinksForm();
+
       this.galleryBudget = ack.activeSpeakerVideoCount ?? 6;
       this.selfCanSpeak = !!ack.canSpeak;
       this.selfHandRaised = false;
@@ -1303,6 +1306,7 @@ class App {
     this.socket.on('reaction:show', (msg: { peerId: string; displayName: string; icon: ReactionIcon; ts: number }) => this.showReaction(msg));
     this.socket.on('questions', (list: QaItem[]) => this.renderQuestions(list));
     this.socket.on('poll', (data: { poll: PollView | null; mine: string | null }) => this.renderPoll(data.poll, data.mine));
+    this.socket.on('links', (data: { links: { id: string; title: string; url: string }[] }) => { this.pinnedLinks = data.links; this.renderLinks(); });
     this.socket.on('agenda', (data: { items: { id: string; title: string; presenter: string; minutes: number }[]; elapsedMs: number }) => this.applyAgenda(data));
     this.socket.on('assistant:state', (data: { assistant: boolean }) => { this.assistant = data.assistant === true; this.renderWaiting(); this.renderPeople(); });
     this.socket.on('assistant:changed', (data: { peerId: string; assistant: boolean }) => {
@@ -1836,6 +1840,78 @@ class App {
   // Quick poll. A host fills in the question and up to four options; every
   // peer sees live counts and can change a single ballot. Nothing is stored
   // in the browser, and lobby peers never receive the poll event.
+  // RP-33: links the host pins. Only joined peers get them; the address is
+  // opened by the person's own click (a plain anchor), never fetched for them.
+  private pinnedLinks: { id: string; title: string; url: string }[] = [];
+
+  private setupLinks(): void {
+    const panel = $('#links-panel');
+    if (!panel) return;
+    const title = $('#links-title');
+    if (title) title.textContent = t('links.title');
+    const url = $<HTMLInputElement>('#links-url');
+    const label = $<HTMLInputElement>('#links-label');
+    if (url) url.placeholder = t('links.url');
+    if (label) label.placeholder = t('links.label');
+    const add = $('#links-add');
+    if (add) add.textContent = t('links.add');
+    $('#links-form')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const value = url?.value.trim() ?? '';
+      if (!/^https?:\/\//i.test(value) || !this.socket?.connected) return;
+      const next = [...this.pinnedLinks.map(({ id, title, url }) => ({ id, title, url })), { title: label?.value.trim() ?? '', url: value }];
+      this.socket.emit('links:set', { links: next }, (res?: { ok?: boolean }) => {
+        if (!res?.ok) return;
+        if (url) url.value = '';
+        if (label) label.value = '';
+      });
+    });
+    panel.classList.remove('hidden');
+    this.renderLinks();
+    if (this.socket?.connected) this.socket.emit('links:get');
+  }
+
+  private syncLinksForm(): void {
+    $('#links-form')?.classList.toggle('hidden', this.selfRole !== 'host');
+    // The join reply can arrive before the panel exists (and in the unit-test
+    // DOM the list is a stub), so a failed render must not break admission.
+    try { this.renderLinks(); } catch { /* no list to draw yet */ }
+  }
+
+  private renderLinks(): void {
+    const list = $('#links-list');
+    if (!list || typeof list.replaceChildren !== 'function' || typeof list.append !== 'function') return;
+    list.replaceChildren();
+    if (!this.pinnedLinks.length) {
+      list.textContent = t('links.empty');
+      return;
+    }
+    if (typeof document.createElement !== 'function') return;
+    for (const link of this.pinnedLinks) {
+      const row = document.createElement('li');
+      row.className = 'agenda-item';
+      const a = document.createElement('a');
+      a.className = 'links-anchor';
+      a.href = link.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer nofollow';
+      a.textContent = link.title || link.url;
+      a.title = link.url;
+      row.append(a);
+      if (this.selfRole === 'host') {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'ghost compact links-remove';
+        remove.textContent = t('links.remove');
+        remove.addEventListener('click', () => {
+          this.socket?.emit('links:set', { links: this.pinnedLinks.filter((l) => l.id !== link.id).map(({ id, title, url }) => ({ id, title, url })) });
+        });
+        row.append(remove);
+      }
+      list.append(row);
+    }
+  }
+
   // RP-31: agenda panel. The host edits; everyone sees the list and the item
   // that is running now, worked out from the meeting's own elapsed time.
   private agendaItems: { id: string; title: string; presenter: string; minutes: number }[] = [];
