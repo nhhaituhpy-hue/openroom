@@ -36,8 +36,8 @@ test('RP-34 the stored name is only a label and every download is an attachment'
   assert.equal(safeDocName('a"b<c>|d?e*f:g.txt'), 'a b c d e f g.txt');
   assert.ok(DOC_MAX_COUNT >= 1 && DOC_MAX_COUNT <= 50);
   const src = readFileSync(new URL('../src/httpApi.ts', import.meta.url), 'utf8');
-  const start = src.indexOf('RP-34: private documents');
-  const block = src.slice(start, start + 3200);
+  const start = src.indexOf('RP-34/35: private documents');
+  const block = src.slice(start, src.indexOf("if (method === 'DELETE' && path.startsWith('/api/rooms/'))"));
   assert.ok(block.includes("if (!s) return sendJson(res, 401"), 'a session is required');
   assert.ok(block.includes('if (!canHost(s, room)) return sendJson(res, 403'), 'and the host of this room, on upload and on every download');
   assert.ok(block.includes("'Content-Type': 'application/octet-stream'"), 'never the uploaded type');

@@ -39,6 +39,7 @@ import { listTemplates, saveTemplate } from './templates.js';
 import { normalizeReminder } from './reminders.js';
 import { DOC_MAX_BYTES, DOC_MAX_COUNT, checkUpload } from './documents.js';
 import { newDocId, readDocBytes, saveDocBytes } from './docStore.js';
+import { findGrant, hashToken, newGrantToken, normalizeGrant } from './docGrants.js';
 import { canHost, currentRoom, transferRoom } from './roomAccess.js';
 import { activeAccount } from './departmentAccounts.js';
 import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
@@ -728,19 +729,45 @@ export async function handleApi(
     store.save();
     return sendJson(res, 200, { ok: true, reminder, scheduledAt: room.scheduledAt ?? null });
   }
-  // RP-34: private documents of one meeting. Upload is host-only and limited
+  // RP-34/35: private documents of one meeting. Upload is host-only and limited
   // by type (allowlist + magic bytes) and size; every download checks the
-  // session and the host again and is always sent as an attachment with
-  // nosniff, never rendered in the page.
+  // session and the host again — or a time-limited grant — and is always sent
+  // as an attachment with nosniff, never rendered in the page. A room invite
+  // code is never accepted as a document credential.
   if (path.startsWith('/api/rooms/') && path.includes('/documents')) {
+    const rest = path.slice('/api/rooms/'.length);
+    const [roomId, tail, docId, sub, grantId] = rest.split('/');
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    const meeting = room ? store.data.meetings[roomId] : undefined;
+    const doc = docId ? meeting?.documents?.find((d) => d.id === docId) : undefined;
+    const sendDoc = (meta: { id: string; name: string }): true | null => {
+      const bytes = readDocBytes(roomId, meta.id);
+      if (!bytes) return null;
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': bytes.length,
+        'Content-Disposition': `attachment; filename="${meta.name.replace(/[^\x20-\x7e]/g, '_')}"`,
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "sandbox; default-src 'none'",
+        'Cache-Control': 'no-store',
+      });
+      res.end(bytes);
+      return true;
+    };
+    // A grant token is the only way in without a session; it is looked up by
+    // hash and must still be unexpired and unrevoked at this very moment.
+    const grantToken = new URL(req.url ?? '/', 'http://x').searchParams.get('grant') ?? '';
+    if (method === 'GET' && tail === 'documents' && docId && !sub && grantToken) {
+      if (!doc) return sendJson(res, 404, { error: 'not-found' });
+      const found = findGrant(doc.grants, grantToken, Date.now());
+      if (!found.ok) return sendJson(res, found.reason === 'expired' ? 410 : found.reason === 'revoked' ? 403 : 404, { error: found.reason });
+      const sent = sendDoc(doc);
+      return sent ?? sendJson(res, 404, { error: 'not-found' });
+    }
     const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
-    const rest = path.slice('/api/rooms/'.length);
-    const [roomId, tail, docId] = rest.split('/');
-    const room = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
     if (!room) return sendJson(res, 404, { error: 'not-found' });
     if (!canHost(s, room)) return sendJson(res, 403, { error: 'forbidden' });
-    const meeting = store.data.meetings[roomId];
     if (!meeting) return sendJson(res, 404, { error: 'not-found' });
     if (method === 'POST' && tail === 'documents' && !docId) {
       const name = new URL(req.url ?? '/', 'http://x').searchParams.get('name') ?? '';
@@ -757,21 +784,27 @@ export async function handleApi(
       store.save();
       return sendJson(res, 200, { ok: true, document: meta });
     }
-    if (method === 'GET' && tail === 'documents' && docId) {
-      const meta = meeting.documents?.find((d) => d.id === docId);
-      if (!meta) return sendJson(res, 404, { error: 'not-found' });
-      const bytes = readDocBytes(roomId, docId);
-      if (!bytes) return sendJson(res, 404, { error: 'not-found' });
-      res.writeHead(200, {
-        'Content-Type': 'application/octet-stream',
-        'Content-Length': bytes.length,
-        'Content-Disposition': `attachment; filename="${meta.name.replace(/[^\x20-\x7e]/g, '_')}"`,
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "sandbox; default-src 'none'",
-        'Cache-Control': 'no-store',
-      });
-      res.end(bytes);
-      return true;
+    if (method === 'GET' && tail === 'documents' && docId && !sub) {
+      if (!doc) return sendJson(res, 404, { error: 'not-found' });
+      const sent = sendDoc(doc);
+      return sent ?? sendJson(res, 404, { error: 'not-found' });
+    }
+    if (method === 'POST' && tail === 'documents' && docId && sub === 'grants' && !grantId) {
+      if (!doc) return sendJson(res, 404, { error: 'not-found' });
+      const input = normalizeGrant(await body(req), Date.now());
+      if (!input) return sendJson(res, 400, { error: 'invalid-input' });
+      const token = newGrantToken();
+      const grant = { id: newDocId(), to: input.to, tokenHash: hashToken(token), expiresAt: input.expiresAt, createdAt: Date.now() };
+      (doc.grants ??= []).push(grant);
+      store.save();
+      return sendJson(res, 200, { ok: true, grant: { id: grant.id, to: grant.to, expiresAt: grant.expiresAt }, token });
+    }
+    if (method === 'DELETE' && tail === 'documents' && docId && sub === 'grants' && grantId) {
+      const grant = doc?.grants?.find((g) => g.id === grantId);
+      if (!grant) return sendJson(res, 404, { error: 'not-found' });
+      grant.revokedAt = Date.now();
+      store.save();
+      return sendJson(res, 200, { ok: true, grant: { id: grant.id, revokedAt: grant.revokedAt } });
     }
     return sendJson(res, 405, { error: 'method-not-allowed' });
   }
