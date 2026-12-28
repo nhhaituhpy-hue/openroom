@@ -1887,6 +1887,7 @@ class App {
   private group: { id: string; name: string } | null = null;
   private groups: { id: string; name: string; members: string[] }[] = [];
   private groupInvite: { groupId: string; name: string } | null = null;
+  private groupPreview: { groups: { index: number; members: { id: string; name: string }[] }[]; skipped: { id: string; name: string }[] } | null = null;
   private boardDraft: [number, number][] | null = null;
 
   private setupBoard(): void {
@@ -2157,6 +2158,31 @@ class App {
         });
       });
     }
+    // RP-41: even automatic split with a preview; nothing is sent until Apply.
+    const countSelect = $<HTMLSelectElement>('#group-count');
+    if (countSelect) {
+      for (let n = 2; n <= 8; n++) {
+        const opt = document.createElement('option');
+        opt.value = String(n);
+        opt.textContent = String(n);
+        countSelect.append(opt);
+      }
+      countSelect.value = '2';
+    }
+    const countLabel = $('#group-count-label');
+    if (countLabel) countLabel.textContent = t('group.count');
+    const auto = $('#group-auto');
+    if (auto) {
+      auto.textContent = t('group.auto');
+      auto.addEventListener('click', () => {
+        if (!this.socket?.connected || this.selfRole !== 'host') return;
+        this.socket.emit('groups:auto', { count: Number(countSelect?.value ?? 2) }, (ack: any) => {
+          if (!ack?.ok) { toast(t('group.failed'), { key: 'group', tone: 'warn' }); return; }
+          this.groupPreview = ack.plan ?? null;
+          this.syncGroupUi();
+        });
+      });
+    }
     const leave = $('#group-leave');
     if (leave) {
       leave.textContent = t('group.leave');
@@ -2206,6 +2232,46 @@ class App {
     if (section) section.classList.toggle('hidden', this.selfRole !== 'host');
     const end = $('#group-end');
     if (end) end.classList.toggle('hidden', this.selfRole !== 'host' || !(this.groups ?? []).length);
+    const preview = $('#group-preview');
+    if (preview) {
+      const plan = this.groupPreview;
+      preview.classList.toggle('hidden', !plan);
+      preview.replaceChildren();
+      if (plan) {
+        const title = document.createElement('p');
+        title.className = 'group-preview-title';
+        title.textContent = t('group.preview');
+        preview.append(title);
+        for (const slot of plan.groups ?? []) {
+          const line = document.createElement('p');
+          line.className = 'group-preview-line';
+          line.textContent = `${slot.index}. ${slot.members.map((m) => m.name).join(', ') || '—'}`;
+          preview.append(line);
+        }
+        if (plan.skipped?.length) {
+          const skipped = document.createElement('p');
+          skipped.className = 'group-preview-skipped';
+          skipped.textContent = `${t('group.skipped')}: ${plan.skipped.map((m) => m.name).join(', ')}`;
+          preview.append(skipped);
+        }
+        const apply = document.createElement('button');
+        apply.type = 'button';
+        apply.className = 'primary compact';
+        apply.textContent = t('group.apply');
+        apply.addEventListener('click', () => {
+          if (!this.socket?.connected) return;
+          const count = plan.groups?.length ?? 0;
+          this.socket.emit('groups:apply', { count }, (ack: any) => {
+            if (!ack?.ok) { toast(t('group.failed'), { key: 'group', tone: 'warn' }); return; }
+            this.groups = ack.groups ?? [];
+            this.groupPreview = null;
+            this.syncGroupUi();
+            toast(t('group.applied'), { key: 'group', tone: 'ok' });
+          });
+        });
+        preview.append(apply);
+      }
+    }
     const list = $('#groups-list');
     if (list && this.selfRole === 'host') {
       list.replaceChildren();

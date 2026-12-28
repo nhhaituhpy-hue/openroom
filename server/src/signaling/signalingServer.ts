@@ -32,6 +32,7 @@ import { boardStoreFor } from '../boardRegistry.js';
 import { normalizePointer, pointerAllowed } from '../pointer.js';
 import { annotationStoreFor } from '../annotations.js';
 import { dropGroupRegistry, groupRegistryFor, groupsBlock, isGroupRoom } from '../groups.js';
+import { distribute, verifyPlan, type Candidate } from '../groupAssign.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
@@ -1228,6 +1229,59 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         return ack?.({ error: 'internal-error' });
       }
       ack?.({ ok: true, group: null, ...roomSnapshot() });
+    });
+
+    // RP-41: an even split with a preview. Nothing moves until the host
+    // applies; only guests who may speak are ever put in the plan.
+    const groupCandidates = (): Candidate[] => {
+      const room = sfu.getRoom(mainRoomId ?? '');
+      return (room?.listPeers() ?? []).map((p) => ({ id: p.id, name: p.displayName, canSpeak: p.canSpeak, role: p.role }));
+    };
+
+    socket.on('groups:auto', (data: any, ack?: Ack) => {
+      if (!peer || !mainRoomId) return ack?.({ error: 'not-joined' });
+      if (peer.role !== 'host' || roomId !== mainRoomId) return ack?.({ error: 'forbidden' });
+      const block = groupGuard();
+      if (block) return ack?.({ error: block });
+      const list = groupCandidates();
+      const plan = distribute(list, Number(data?.count));
+      ack?.({ ok: true, plan, verified: verifyPlan(list, plan).ok });
+    });
+
+    socket.on('groups:apply', async (data: any, ack?: Ack) => {
+      if (!peer || !mainRoomId) return ack?.({ error: 'not-joined' });
+      if (peer.role !== 'host' || roomId !== mainRoomId) return ack?.({ error: 'forbidden' });
+      const block = groupGuard();
+      if (block) return ack?.({ error: block });
+      const registry = groupRegistryFor(mainRoomId);
+      const wanted = Math.max(1, Math.min(8, Math.floor(Number(data?.count) || 0)));
+      let groups = registry.list();
+      while (groups.length < wanted) {
+        const created = registry.create();
+        if (!created) break;
+        try {
+          bindRoom(await sfu.getOrCreateRoom(created.id));
+        } catch (err) {
+          registry.close(created.id);
+          logger.error('group room failed:', (err as Error).message);
+          break;
+        }
+        groups = registry.list();
+      }
+      const list = groupCandidates();
+      const plan = distribute(list, Math.min(wanted, groups.length));
+      if (!verifyPlan(list, plan).ok) return ack?.({ error: 'invalid-plan' });
+      const invited: { id: string; name: string; groupId: string }[] = [];
+      plan.groups.forEach((slot, i) => {
+        const group = groups[i];
+        if (!group) return;
+        for (const member of slot.members) {
+          if (!registry.invite(group.id, member.id)) continue;
+          io.to(member.id).emit('group:invite', { groupId: group.id, name: group.name });
+          invited.push({ id: member.id, name: member.name, groupId: group.id });
+        }
+      });
+      ack?.({ ok: true, plan, invited, groups: registry.list() });
     });
 
     socket.on('groups:end', async (_data: any, ack?: Ack) => {
