@@ -29,6 +29,7 @@ import { PollStore } from '../poll.js';
 import { normalizeAgenda } from '../agenda.js';
 import { normalizeLinks } from '../links.js';
 import { boardStoreFor } from '../boardRegistry.js';
+import { normalizePointer, pointerAllowed } from '../pointer.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
@@ -37,6 +38,8 @@ const questionStores = new Map<string, QuestionStore>();
 // Same rule as questions: the poll store is resolved per room on first use,
 // never captured while the socket is still outside any room.
 const pollStores = new Map<string, PollStore>();
+// RP-38: which peer is sharing a screen right now (peerId -> producerId).
+const screenProducers = new Map<string, string>();
 function pollStoreFor(roomId: string): PollStore {
   let store = pollStores.get(roomId);
   if (!store) { store = new PollStore(); pollStores.set(roomId, store); }
@@ -181,6 +184,11 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     });
     room.on('producer:closed', (peer: Peer, producerId: string) => {
       io.to(room.id).emit('producerClosed', { peerId: peer.id, producerId });
+      // RP-38: the pointer disappears when the share it pointed at stops.
+      if (screenProducers.get(peer.id) === producerId) {
+        screenProducers.delete(peer.id);
+        io.to(room.id).emit('pointer', { peerId: peer.id, x: 0, y: 0, active: false });
+      }
     });
     // One peer's state changed (mic, camera, hand, permission). Send just that
     // peer: rebroadcasting the whole roster costs O(N^2) bytes in a 500-person room.
@@ -593,6 +601,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           data?.rtpParameters,
           data?.appData ?? {},
         );
+        if (data?.appData?.mediaType === 'screen') screenProducers.set(peer.id, producer.id);
         ack?.({ ok: true, id: producer.id });
       } catch (err) {
         ackErr(ack, (err as Error).message);
@@ -836,6 +845,20 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     socket.on('poll:close', () => {
       if (!peer || !roomId) return;
       if (pollStoreFor(roomId).close(peer.role)) broadcastPoll();
+    });
+
+    // --- Presenter pointer (RP-38) ---------------------------------------
+    // Only a peer who is sharing a screen right now may move the pointer, and
+    // the position is a fraction of the content area.
+    socket.on('pointer:move', (data: any, ack?: Ack) => {
+      if (!peer || !roomId) return ack?.({ error: 'not-joined' });
+      if (!pointerAllowed(screenProducers.has(peer.id))) return ack?.({ error: 'not-sharing' });
+      const pos = normalizePointer(data);
+      if (!pos) return ack?.({ error: 'invalid-input' });
+      for (const other of sfu.getRoom(roomId)?.listPeers() ?? []) {
+        if (other.id !== peer.id) io.to(other.id).emit('pointer', { peerId: peer.id, x: pos.x, y: pos.y, active: true });
+      }
+      ack?.({ ok: true });
     });
 
     // --- Whiteboard (RP-36) ---------------------------------------------

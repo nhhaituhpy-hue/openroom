@@ -155,3 +155,6 @@ dialog::backdrop {overflow:hidden;overscroll-behavior:contain;}
 
 /* RP-37: board image insert and PDF export. */
 .board-tools {display:flex;gap:6px;margin-bottom:6px;}
+
+/* RP-38: presenter pointer over a shared screen. */
+.screen-pointer {position:absolute;width:14px;height:14px;border-radius:50%;background:var(--accent);border:2px solid #fff;transform:translate(-50%,-50%);box-shadow:0 1px 4px rgba(0,0,0,.35);pointer-events:none;z-index:6;}

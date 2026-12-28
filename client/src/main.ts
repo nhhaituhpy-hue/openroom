@@ -1309,6 +1309,11 @@ class App {
     this.socket.on('reaction:show', (msg: { peerId: string; displayName: string; icon: ReactionIcon; ts: number }) => this.showReaction(msg));
     this.socket.on('questions', (list: QaItem[]) => this.renderQuestions(list));
     this.socket.on('poll', (data: { poll: PollView | null; mine: string | null }) => this.renderPoll(data.poll, data.mine));
+    this.socket.on('pointer', (data: { peerId: string; x: number; y: number; active: boolean }) => {
+      if (!data.active) this.pointers.delete(data.peerId);
+      else this.pointers.set(data.peerId, { x: data.x, y: data.y });
+      this.renderStage();
+    });
     this.socket.on('board', (data: { strokes: { id: string; color: string; width: number; points: [number, number][] }[]; images: { id: string; x: number; y: number; w: number; h: number; data: string }[] }) => { this.boardStrokes = data.strokes; this.boardImages = data.images ?? []; this.renderBoard(); });
     this.socket.on('links', (data: { links: { id: string; title: string; url: string }[] }) => { this.pinnedLinks = data.links; this.renderLinks(); });
     this.socket.on('agenda', (data: { items: { id: string; title: string; presenter: string; minutes: number }[]; elapsedMs: number }) => this.applyAgenda(data));
@@ -1850,6 +1855,8 @@ class App {
   private boardStrokes: { id: string; color: string; width: number; points: [number, number][] }[] = [];
   private boardImages: { id: string; x: number; y: number; w: number; h: number; data: string }[] = [];
   private boardCache = new Map<string, HTMLImageElement>();
+  // RP-38: presenter pointers, keyed by the peer who is sharing a screen.
+  private pointers = new Map<string, { x: number; y: number }>();
   private boardDraft: [number, number][] | null = null;
 
   private setupBoard(): void {
@@ -3220,6 +3227,24 @@ class App {
       }
     }
 
+    // RP-38: the presenter sees their own shared screen too, so the pointer has
+    // a surface to point at that matches what everyone else is looking at.
+    const ownScreen = this.screen.producer?.track;
+    if (ownScreen && ownScreen.readyState === 'live' && !gallery) {
+      const ownName = this.peerName(this.selfId);
+      screens.push({
+        key: 's:self',
+        kind: 'screen',
+        peerId: this.selfId,
+        name: ownName,
+        label: t('tile.screen', { name: ownName }),
+        track: ownScreen,
+        consumerId: null,
+        micOff: false,
+        speaking: false,
+      });
+    }
+
     const speaking = new Set(this.speakerIds);
     const people: TileModel[] = [];
     for (const p of gallery ?? this.peers.values()) {
@@ -3377,6 +3402,37 @@ class App {
     if (label.textContent !== m.label) {
       label.textContent = m.label;
       label.title = m.label;
+    }
+
+    if (m.kind === 'screen') {
+      let dot = el.querySelector<HTMLElement>('.screen-pointer');
+      if (!dot) {
+        dot = document.createElement('div');
+        dot.className = 'screen-pointer';
+        dot.hidden = true;
+        el.append(dot);
+      }
+      const at = this.pointers.get(m.peerId);
+      dot.hidden = !at;
+      if (at) {
+        dot.style.left = `${(at.x * 100).toFixed(2)}%`;
+        dot.style.top = `${(at.y * 100).toFixed(2)}%`;
+      }
+      if (m.peerId === this.selfId && el.dataset.pointerBound !== '1') {
+        el.dataset.pointerBound = '1';
+        let lastSent = 0;
+        el.addEventListener('pointermove', (event) => {
+          if (!this.socket?.connected) return;
+          const now = Date.now();
+          if (now - lastSent < 50) return;
+          lastSent = now;
+          const box = el.getBoundingClientRect();
+          if (!box.width || !box.height) return;
+          const x = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
+          const y = Math.min(1, Math.max(0, (event.clientY - box.top) / box.height));
+          this.socket.emit('pointer:move', { x, y });
+        });
+      }
     }
 
     const trackId = m.track?.id ?? '';
