@@ -480,6 +480,16 @@
         <p id="summary-details" class="muted"></p>
         <p class="ai-note" data-i18n="ai.review"></p>
         <article id="summary-text" tabindex="0" dir="auto"></article>
+        <section id="summary-qa" class="summary-minutes summary-qa" hidden>
+          <h3 data-i18n="ai.qaTitle"></h3>
+          <div class="qa-ask">
+            <label class="sr-only" for="summary-qa-input" data-i18n="ai.qaTitle"></label>
+            <input id="summary-qa-input" type="text" autocomplete="off" maxlength="200" aria-describedby="summary-qa-input-example" />
+            <small id="summary-qa-input-example" class="field-example" data-i18n="ai.qaExample"></small>
+            <button type="button" class="ghost compact" id="summary-qa-ask"></button>
+          </div>
+          <div id="summary-qa-answer" role="status" aria-live="polite"></div>
+        </section>
         <section id="summary-review" class="summary-minutes summary-review" hidden>
           <h3 data-i18n="ai.reviewTitle"></h3>
           <p id="summary-review-note" class="ai-note"></p>

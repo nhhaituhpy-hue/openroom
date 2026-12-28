@@ -92,3 +92,9 @@
 /* RP-45: review questions drafted from a lesson, approved by a person. */
 .summary-review .action-answer {margin:0;white-space:pre-wrap;}
 .summary-review textarea {min-width:220px;font:inherit;padding:4px 6px;}
+
+/* RP-46: ask this recording; the answer quotes a passage of the same session. */
+.summary-qa .qa-ask {display:flex;gap:8px;align-items:center;}
+.summary-qa input {flex:1;min-width:180px;padding:4px 6px;}
+.qa-quote {margin:4px 0 6px;padding:6px 10px;border-left:3px solid var(--border);white-space:pre-wrap;}
+.sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;}
