@@ -10,7 +10,9 @@ RUN npm run build
 
 FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html
-# Vite copies public files with the checkout mode, including a private umask.
-RUN chmod 0644 /usr/share/nginx/html/verify-guest.html
+# Vite copies public files with the checkout mode, including a private umask
+# (077 leaves them 0600 and the non-root nginx worker answers 403). Make every
+# built file readable whatever the builder's umask.
+RUN chmod -R a+rX /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
