@@ -17,7 +17,7 @@ const input = (id: string) => el(id) as HTMLInputElement;
 const select = (id: string) => el(id) as HTMLSelectElement;
 const msg = (key: string) => key ? t(`ai.${key}`) : '';
 const publicErrors = ['stale','disabled','busy','duration','incomplete','invalid','consent','unauthorized',
-  'storage','unavailable','audio','silence','source','credentials','quota','provider','interrupted','timeout'];
+  'storage','unavailable','audio','silence','source','credentials','quota','provider','interrupted','timeout','local-asr','local-llm'];
 function reason(error: unknown) {
   const code = error instanceof Error ? error.message : error;
   return typeof code === 'string' && publicErrors.includes(code) ? code : 'unconfirmed';
@@ -40,7 +40,7 @@ function writeDeadline(token: AbortController, fail: () => void) {
 function initSettings(expire: () => void) {
   const panel = el('ai-settings'), editor = el('ai-editor'), edit = button('ai-edit');
   const form = el('ai-form') as HTMLFormElement, fields = el('ai-fields') as HTMLFieldSetElement;
-  const key = input('ai-key'), minutes = input('ai-minutes'), enabled = input('ai-enabled'), remove = input('ai-remove'), localUrl = input('ai-local-url');
+  const key = input('ai-key'), minutes = input('ai-minutes'), enabled = input('ai-enabled'), remove = input('ai-remove'), localUrl = input('ai-local-url'), localLlm = input('ai-local-llm'), localModel = input('ai-local-model');
   const language = select('ai-language'), model = select('ai-model');
   let current: Settings | undefined, request: AbortController | undefined;
   let status = '', error = '', badKey = '', badMinutes = '';
@@ -93,6 +93,8 @@ function initSettings(expire: () => void) {
       model.value = data.summaryModel;
       minutes.value = String(data.maxMinutes);
       localUrl.value = data.localAsrUrl ?? '';
+      localLlm.value = data.localLlmUrl ?? '';
+      localModel.value = data.localLlmModel ?? '';
       render();
       if (document.activeElement === edit || document.activeElement === el('ai-reload')) enabled.focus();
     } catch (failure) { if (request === token) failed(failure); }
@@ -124,7 +126,10 @@ function initSettings(expire: () => void) {
     render();
     try {
       const localAsrUrl = localUrl.value.trim();
-      const data = await saveSettings({ ...current, maxMinutes, enabled: enabled.checked, ...(localAsrUrl ? { localAsrUrl } : { localAsrUrl: undefined }),
+      const localLlmUrl = localLlm.value.trim();
+      const localLlmModel = localModel.value.trim();
+      const data = await saveSettings({ ...current, maxMinutes, enabled: enabled.checked,
+        localAsrUrl: localAsrUrl || undefined, localLlmUrl: localLlmUrl || undefined, localLlmModel: localLlmModel || undefined,
         language: language.value as Settings['language'], summaryModel: model.value as Settings['summaryModel'] },
         key.value, removing, token.signal);
       if (request !== token) return;

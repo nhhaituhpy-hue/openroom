@@ -5,6 +5,9 @@ export type Settings = {
   maxMinutes: number; language: Language;
   /** RP-49: optional self-hosted recognizer on the local network. */
   localAsrUrl?: string;
+  /** RP-50: optional self-hosted chat model for the summary step. */
+  localLlmUrl?: string;
+  localLlmModel?: string;
 };
 
 const language = (s: unknown): s is Language => s === 'vi' || s === 'en';
@@ -32,13 +35,15 @@ async function request(path: string, signal?: AbortSignal, method = 'GET', body?
 }
 
 function settings(data: Settings): Settings {
-  const { revision, enabled, hasKey, transcriptionModel, summaryModel, language: lang, maxMinutes, localAsrUrl } = data;
+  const { revision, enabled, hasKey, transcriptionModel, summaryModel, language: lang, maxMinutes, localAsrUrl, localLlmUrl, localLlmModel } = data;
   if (!nonempty(revision) || typeof enabled !== 'boolean' || typeof hasKey !== 'boolean' ||
       transcriptionModel !== 'gpt-transcribe' || !['gpt-5.4-mini', 'gpt-5.5'].includes(summaryModel) ||
       !language(lang) || !validMinutes(maxMinutes) ||
-      (localAsrUrl !== undefined && (typeof localAsrUrl !== 'string' || !localAsrUrl.trim() || localAsrUrl.length > 300))) throw new Error('unconfirmed');
+      (localAsrUrl !== undefined && (typeof localAsrUrl !== 'string' || !localAsrUrl.trim() || localAsrUrl.length > 300)) ||
+      (localLlmUrl !== undefined && (typeof localLlmUrl !== 'string' || !localLlmUrl.trim() || localLlmUrl.length > 300)) ||
+      (localLlmModel !== undefined && (typeof localLlmModel !== 'string' || !localLlmModel.trim() || localLlmModel.length > 100))) throw new Error('unconfirmed');
   return { revision, enabled, hasKey, transcriptionModel, summaryModel, language: lang, maxMinutes,
-    ...(localAsrUrl ? { localAsrUrl } : {}) };
+    ...(localAsrUrl ? { localAsrUrl } : {}), ...(localLlmUrl ? { localLlmUrl } : {}), ...(localLlmModel ? { localLlmModel } : {}) };
 }
 
 export async function readSettings(signal: AbortSignal) {
@@ -54,7 +59,8 @@ export async function saveSettings(input: Settings, key: string, remove: boolean
   }));
   if (updated.hasKey !== (!remove && (hasKey || !!key)) || updated.enabled !== body.enabled ||
       updated.summaryModel !== body.summaryModel || updated.language !== body.language ||
-      updated.maxMinutes !== body.maxMinutes || (updated.localAsrUrl ?? '') !== (body.localAsrUrl ?? '')) throw new Error('unconfirmed');
+      updated.maxMinutes !== body.maxMinutes || (updated.localAsrUrl ?? '') !== (body.localAsrUrl ?? '') ||
+      (updated.localLlmUrl ?? '') !== (body.localLlmUrl ?? '') || (updated.localLlmModel ?? '') !== (body.localLlmModel ?? '')) throw new Error('unconfirmed');
   return updated;
 }
 

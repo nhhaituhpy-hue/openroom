@@ -8,7 +8,7 @@ import type { RecordingRecord } from './store.js';
 const kind = z.enum(['meeting', 'lesson']);
 const language = z.enum(['vi', 'en']);
 const failure = z.enum(['audio', 'silence', 'source', 'credentials', 'quota', 'provider',
-  'interrupted', 'duration', 'stale', 'storage', 'timeout']);
+  'interrupted', 'duration', 'stale', 'storage', 'timeout', 'local-asr', 'local-llm']);
 const summary = z.strictObject({ text: z.string().trim().min(1).max(64_000), createdAt: z.int().positive(), kind, language });
 const snapshot = z.strictObject({
   status: z.enum(['none', 'running', 'complete', 'failed', 'cancelled']), revision: z.uuid(),
