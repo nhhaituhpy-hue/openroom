@@ -88,3 +88,7 @@
 .action-fields input {padding:4px 6px;min-width:120px;}
 .action-missing {margin:0;font-size:12px;}
 .action-confirmed {margin:0;font-size:13px;font-weight:600;}
+
+/* RP-45: review questions drafted from a lesson, approved by a person. */
+.summary-review .action-answer {margin:0;white-space:pre-wrap;}
+.summary-review textarea {min-width:220px;font:inherit;padding:4px 6px;}
