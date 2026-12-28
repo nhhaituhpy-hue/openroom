@@ -26,6 +26,8 @@ export interface AdminConfig {
 }
 
 export interface RoomRecord {
+  seriesId?: string;
+  seriesDay?: string;
   departmentId?: string;
   ownerId?: string;
   e2ee?: string; // Public key commitment only; never the room key.
