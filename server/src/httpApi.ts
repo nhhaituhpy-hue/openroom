@@ -43,7 +43,7 @@ import { attendanceRows } from './attendance.js';
 import { attendanceSheet } from './attendance-export.js';
 import { buildIcs, icsFileName } from './calendarIcs.js';
 import { runRoomTool } from './agentRooms.js';
-import { listTemplates, saveTemplate } from './templates.js';
+import { deleteTemplate, listTemplates, saveTemplate } from './templates.js';
 import { normalizeReminder } from './reminders.js';
 import { DOC_MAX_BYTES, DOC_MAX_COUNT, checkUpload } from './documents.js';
 import { newDocId, readDocBytes, saveDocBytes } from './docStore.js';
@@ -487,11 +487,16 @@ export async function handleApi(
   // RP-30: room templates (admin sessions). A template keeps only ordinary
   // settings; creating a room from it never copies guests, secrets, invite
   // codes, the public flag or recordings.
-  if (path === '/api/templates' || path === '/api/templates/apply') {
+  if (path === '/api/templates' || path === '/api/templates/apply' || path.startsWith('/api/templates/')) {
     const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
     if (s.role !== 'admin') return sendJson(res, 403, { error: 'forbidden' });
     if (method === 'GET' && path === '/api/templates') return sendJson(res, 200, { templates: listTemplates() });
+    // RP-30: remove one template. The room it was saved from is untouched.
+    if (method === 'DELETE' && path.startsWith('/api/templates/')) {
+      const id = decodeURIComponent(path.slice('/api/templates/'.length));
+      return deleteTemplate(id) ? sendJson(res, 200, { ok: true }) : sendJson(res, 404, { error: 'not-found' });
+    }
     const b = await body(req);
     if (!b || typeof b !== 'object' || Array.isArray(b)) return sendJson(res, 400, { error: 'invalid-input' });
     try {
