@@ -8,7 +8,7 @@ const dir = process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'or-series-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
 const { store } = await import('../dist/store.js');
 const { runRoomTool } = await import('../dist/agentRooms.js');
-const { addDays } = await import('../dist/scheduleSeries.js');
+const { addDays, monthlyOccurrences } = await import('../dist/scheduleSeries.js');
 
 const live = new Map();
 const run = (tool, args = {}) => runRoomTool(tool, args, { getRoom: (id) => live.get(id) });
@@ -108,4 +108,22 @@ test('RP-26 a running occurrence is refused and unknown days are not found', () 
   assert.throws(() => run('rooms_series_edit', { seriesId: 'series-edit-2', day: addDays(startDay, 28), action: 'cancel' }), /not-found/);
   assert.throws(() => run('rooms_series_edit', { seriesId: 'series-edit-2', day, action: 'explode' }), /invalid-input/);
   assert.throws(() => run('rooms_series_edit', { seriesId: 'series-edit-2', day, action: 'reschedule', timeOfDay: '7:00' }), /invalid-input/);
+});
+
+test('RP-27 daily and monthly series book the days the rule says', () => {
+  const start = addDays(new Date().toISOString().slice(0, 10), 5);
+  const daily = run('rooms_series_create', { seriesId: 'series-daily-1', name: 'Ôn', repeat: 'daily', every: 2, startDay: start, timeOfDay: '08:00', count: 3 });
+  assert.deepEqual(daily.days, [start, addDays(start, 2), addDays(start, 4)]);
+  assert.equal(daily.created.length, 3);
+
+  const monthly = run('rooms_series_create', { seriesId: 'series-month-1', name: 'Họp', repeat: 'monthly', startDay: start, timeOfDay: '08:00', count: 3, dayOfMonth: 31 });
+  const expected = monthlyOccurrences({ startDay: start, count: 3, dayOfMonth: 31 });
+  assert.deepEqual(monthly.days, expected);
+  assert.equal(monthly.created.length, expected.length);
+  for (const day of expected) {
+    const room = Object.values(store.data.rooms).find((r) => r.seriesId === 'series-month-1' && r.seriesDay === day);
+    assert.ok(room, `a room exists for ${day}`);
+    assert.equal(new Date(room.scheduledAt).toISOString().slice(10, 16), 'T08:00');
+  }
+  assert.throws(() => run('rooms_series_create', { seriesId: 'series-bad-rep', name: 'X', repeat: 'yearly', startDay: start, timeOfDay: '08:00', count: 2 }), /invalid-input/);
 });

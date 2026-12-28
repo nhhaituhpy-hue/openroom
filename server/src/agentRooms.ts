@@ -5,7 +5,7 @@ import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './
 import { closeMeeting, createMeeting } from './sessions.js';
 import type { SfuManager } from './sfu/SfuManager.js';
 import { store, type RoomRecord } from './store.js';
-import { parseDay, seriesKey, weeklyOccurrences } from './scheduleSeries.js';
+import { dailyOccurrences, monthlyOccurrences, parseDay, seriesKey, weeklyOccurrences } from './scheduleSeries.js';
 
 // Require matching open records in both indexes, including for web-created rooms.
 function managed(roomId: string): RoomRecord | undefined {
@@ -192,9 +192,20 @@ export function createSeries(args: Record<string, unknown>, sfu: SfuManager, can
   const skip = Array.isArray(args.skip)
     ? args.skip.filter((d): d is string => typeof d === 'string' && !!parseDay(d))
     : [];
-  const days = weeklyOccurrences({
-    startDay, weekday: Number(args.weekday), count: Number(args.count ?? 4), skip,
-  });
+  const repeat = args.repeat === undefined ? 'weekly' : args.repeat;
+  const count = Number(args.count ?? 4);
+  let days: string[];
+  if (repeat === 'daily') {
+    days = dailyOccurrences({ startDay, count, every: args.every === undefined ? 1 : Number(args.every), skip });
+  } else if (repeat === 'monthly') {
+    days = monthlyOccurrences({
+      startDay, count, dayOfMonth: args.dayOfMonth === undefined ? undefined : Number(args.dayOfMonth), skip,
+    });
+  } else if (repeat === 'weekly') {
+    days = weeklyOccurrences({ startDay, weekday: Number(args.weekday), count, skip });
+  } else {
+    throw new Error('invalid-input');
+  }
   if (!days.length) throw new Error('invalid-input');
   const base = args.name.trim().slice(0, 100);
   const created: string[] = [];
