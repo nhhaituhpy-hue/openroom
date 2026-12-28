@@ -11,6 +11,9 @@ Mở các đường dẫn dưới đây **trên máy chủ OpenRoom của bạn*
 | Xếp lịch cả khóa | [Lên lịch riêng hoặc công khai](#schedule) · [Mã hóa đầu cuối (beta)](#e2ee) |
 | Lưu bài giảng | [Ghi hình và xử lý cảnh báo](#record) · [Chọn nơi lưu](#drive) · [Phát, tải hoặc xóa](#library) |
 | Quản trị máy chủ | [Tài khoản và email](#accounts) · [Báo cáo và thời hạn lưu](#privacy) · [Kết nối qua MCP](#mcp) · [Kết nối từ xa](#network) |
+| Dùng công cụ trong phòng | [Phản hồi, hỏi đáp, bình chọn, chương trình, bảng trắng, nhóm, phụ đề](#room-tools) |
+| Sau buổi học | [Điểm danh, tài liệu, mẫu phòng, nhắc lịch](#reports) · [Công cụ lịch](#calendar-tools) |
+| Vận hành máy chủ | [Công cụ quản trị](#admin-tools) |
 
 <a id="join"></a>
 ## Vào phòng với tư cách khách
@@ -155,3 +158,52 @@ Không cần OpenAI để sử dụng OpenRoom. Nếu có sự đồng ý xử l
 Khi mic đang bật và trình duyệt báo có nhiều hơn một đầu vào, một hộp chọn hiện cạnh nút mic. Chọn đầu vào khác sẽ phát ngay nguồn mới và dừng nguồn cũ; mic bị rút hoặc bị thu hồi quyền sẽ được đóng lại thay vì tiếp tục phát.
 
 Bảng **Xử lý âm thanh** xuất hiện khi trình duyệt hỗ trợ các ràng buộc âm thanh (khử vọng, lọc ồn, tự động tăng âm). Mỗi dòng chỉ hiện khi `getSupportedConstraints()` báo có; tích vào sẽ phát lại mic đang bật và không bị tắt với ràng buộc mới, và không có gì trong đó tự bật mic.
+
+<a id="room-tools"></a>
+## Công cụ trong phòng
+
+Các nút dưới đây là tùy chọn; không có gì tự bật.
+
+| Công cụ | Cách hoạt động |
+| --- | --- |
+| Phản hồi nhanh | Bộ biểu tượng cố định trên thanh điều khiển. Mỗi kết nối gửi một phản hồi trong khoảng 1,5 giây, phát cho cả phòng và không lưu lại; không đụng tới hàng đợi giơ tay. |
+| Hỏi đáp và ủng hộ | Người đã vào phòng được gửi câu hỏi; danh sách nằm trong bộ nhớ của phòng nên người còn chờ không thấy, người vào muộn chỉ thấy phần đang có. Chủ phòng đánh dấu đã trả lời; khách ủng hộ một lần mỗi kết nối. Câu bị từ chối vẫn giữ chữ đã gõ. |
+| Bình chọn nhanh | Chủ phòng mở một câu hỏi với vài lựa chọn, mọi người bỏ phiếu một lần và có thể đổi, chủ phòng đóng lại. Sau khi đóng không nhận phiếu nữa; bảng tổng hợp không cho biết ai chọn gì. |
+| Trợ lý của chủ phòng | Chủ phòng có thể phong một khách đã vào làm trợ lý: duyệt người vào và điều phối phát biểu, nhưng vẫn là khách — không cài đặt, không bình chọn, không ghi hình, không mời. Rời phòng là hết quyền. |
+| Chương trình buổi | Chủ phòng giữ danh sách mục (tên, người trình bày, số phút). Mục đang diễn ra được suy ra từ đồng hồ; chương trình không điều khiển đồng hồ thực của phòng. |
+| Bảng trắng | Chủ phòng vẽ bằng con trỏ, chèn ảnh JPEG và xoá bảng; người đã vào đều xem được. Người vào muộn nhận bảng hiện tại, phòng khác không thấy. **Xuất PDF** lưu bảng đang xem, không gọi dịch vụ ngoài. |
+| Con trỏ và ghi chú khi trình chiếu | Khi đang chia sẻ màn hình, người trình chiếu chỉ được một vị trí và vẽ/xoá nét trên một lớp phủ. Nguồn màn hình không bị sửa; lớp phủ mất khi dừng chia sẻ hoặc đổi nguồn. |
+| Nhóm thảo luận | Chủ phòng chia khách thành nhóm (thủ công hoặc chia đều ngẫu nhiên), mỗi nhóm là một phòng media riêng với chat riêng. Trong nhóm không chia sẻ màn hình được; hẹn giờ báo trước khi hết và đưa mọi người trở về. Sau khi chuyển nhóm, mic và camera tắt. |
+| Phụ đề trực tiếp | Mặc định tắt. Người nói tự bật phụ đề cho mình và thấy nội dung được gửi; máy chủ giữ sự đồng ý theo từng người, từng phiên và dừng yêu cầu khi họ dừng hoặc rời đi. Bản dịch tiếng Anh là tùy chọn, luôn giữ dòng gốc. |
+| Chọn thiết bị và xử lý âm thanh | Hộp chọn mic, camera và (nếu trình duyệt hỗ trợ) loa chỉ hiện khi có hơn một thiết bị. Bảng xử lý âm thanh chỉ hiện thứ trình duyệt thực sự hỗ trợ; không tự bật gì. |
+
+<a id="reports"></a>
+## Điểm danh, tài liệu và mẫu phòng
+
+| Việc | Cách hoạt động |
+| --- | --- |
+| Báo cáo điểm danh | **Quản trị → Điểm danh** ở mỗi dòng phòng liệt kê từng người theo tài khoản hoặc kết nối, kèm mức xác minh, thời lượng có mặt (phút:giây, không làm tròn lên), số kết nối và còn trong phòng hay không. Hai khách trùng tên vẫn là hai dòng; thời gian tạm nghỉ không tính. **Tải .xlsx** xuất đúng các dòng đó. |
+| Tài liệu riêng tư | **Quản trị → Tài liệu** tải lên PDF, PNG, JPEG hoặc văn bản (5 MB mỗi tệp, 10 tệp mỗi phòng), liệt kê, tải xuống dạng tệp đính kèm và tạo liên kết có hạn (1, 7, 30 hoặc 90 ngày). Liên kết chỉ hiện một lần khi tạo và thu hồi được; liên kết hết hạn hoặc bị thu hồi thì ngừng hoạt động. Mã mời của phòng không bao giờ là quyền tài liệu. |
+| Mẫu phòng | **Lưu thành mẫu** ở mỗi dòng phòng chỉ giữ cấu hình thường (phòng chờ, thời lượng dự kiến, đối tượng, mô tả, mức quan trọng). **Dùng mẫu** tạo phòng riêng tư mới với mã mời riêng; **Xoá** bỏ mẫu và không đụng các phòng đã tạo. |
+| Nhắc lịch qua email | Phòng đã hẹn giờ có nút **Nhắc lịch**: bật và chọn nhắc trước 5 phút đến 24 giờ. Thư chỉ gửi tới hộp thư của chủ phòng, cần cấu hình gửi thư, mỗi giờ bắt đầu gửi tối đa một lần và không gửi sau khi huỷ hoặc đổi giờ. |
+
+<a id="calendar-tools"></a>
+## Công cụ lịch
+
+| Việc | Cách hoạt động |
+| --- | --- |
+| Thêm vào lịch | Mỗi dòng lịch có **Thêm vào lịch (.ics)**: giờ UTC, tên phòng và thời lượng dự kiến — không có mã mời hay liên kết khách. |
+| Chỉ buổi này | Ở dòng thuộc một chuỗi, **Chỉ buổi này** đổi giờ riêng ngày đó hoặc huỷ riêng ngày đó. Các ngày khác giữ nguyên; phòng đang chạy hoặc tạm nghỉ bị từ chối. |
+
+<a id="admin-tools"></a>
+## Công cụ quản trị
+
+| Công cụ | Hiện gì và không bao giờ làm gì |
+| --- | --- |
+| Dung lượng bản ghi | Dung lượng trống/tổng, kích thước bản ghi và trạng thái sắp đầy. Không tự xoá; không đo được thì ghi là chưa đo, không báo an toàn. |
+| Tải máy chủ | CPU, RAM của máy và từng worker (phòng, người, CPU) kèm phạm vi đo. Mẫu cũ hoặc thiếu ghi là không rõ; không hiện tên máy, địa chỉ hay đường dẫn. |
+| Thống kê sử dụng | Tắt cho tới khi quản trị viên duyệt chính sách. Sau đó là tổng hợp ngày/tháng theo bộ phận (lượt vào, byte, mẫu vòng tay) kèm đơn vị và độ phủ; lượt vào không phải số người duy nhất; tắt chính sách thì xoá dữ liệu đã thu. |
+| Sao lưu và khôi phục cấu hình | Gói JSON kèm danh mục những gì có và không có trong gói. Bí mật và dữ liệu cá nhân ghi rõ là bị loại và không khôi phục được từ gói. Khôi phục xem trước trước, từ chối gói sai/lạ mà không đổi gì, giữ cấu hình cũ để hoàn tác một bước, và bỏ qua phần chứa bí mật để cấu hình tay. |
+| Tên, logo và màu nhấn | Tên đơn vị, logo PNG/JPEG/WebP (256 KB, từ chối SVG) và một màu nhấn để suy ra cả bảng màu. Màu không giữ được tương phản bị từ chối, không tự chỉnh; đặt lại đưa mọi thứ về mặc định. |
+| Cài như ứng dụng | Trình duyệt hỗ trợ có thể cài OpenRoom từ trang chủ. Ngoại tuyến chỉ giữ vỏ ứng dụng — trang chờ nói rõ cần kết nối mới họp được. Liên kết mời và phản hồi API không bao giờ bị lưu đệm hay phát lại. |
+| Webhook cho n8n | Một sự kiện, `meeting.ended`, gửi tới địa chỉ quản trị viên đặt (https, hoặc http chỉ với địa chỉ nội bộ/loopback) và gửi thử được. Nội dung chỉ có mã, mốc thời gian và số đếm — không tên, email, mã mời, tên phòng hay bí mật. Mỗi lần gửi có mã sự kiện để loại trùng; tắt được. |

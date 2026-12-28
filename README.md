@@ -61,6 +61,10 @@ Press `Ctrl+C` to stop; keep `./data` for your next sign-in. [Five-minute guide 
 | [Record with consent](docs/usage.md#record) | The host browser saves numbered WebM parts. Watch for two-hour, last-guest and sign-in warnings. Recording never restarts automatically. |
 | [Manage recordings](docs/usage.md#library) | Administrators can filter sessions, play parts in order, download from either source, retry uploads and free server space. [Storage options](docs/usage.md#drive): server, both, Drive only or Drive with a temporary server copy. Removing an entry doesn’t delete a Google file. |
 | [Administer access](docs/usage.md#accounts) | Password login, optional SMTP or Resend, host domains and optional organization sign-in (OIDC). Review activity, session history and media requests. [History retention](docs/usage.md#privacy) does not delete recordings. |
+| [Tools in the room](docs/usage.md#room-tools) | Quick reactions, questions with upvotes, a quick poll, a host assistant, an agenda, a whiteboard with PDF export, a presenter pointer and notes over a shared screen, breakout groups with a return timer, live captions with optional English translation, and device pickers. |
+| [Attendance, documents and templates](docs/usage.md#reports) | Attendance by account or connection with an `.xlsx` export, private documents with time-limited links, room templates, and opt-in e-mail reminders. |
+| [Calendar tools](docs/usage.md#calendar-tools) | Download one scheduled room as an `.ics` file; move or cancel a single occurrence of a series. |
+| [Administrator tools](docs/usage.md#admin-tools) | Recording storage headroom, server load, approved usage statistics, configuration backup and restore, name/logo/accent colour, install as an app, and an optional n8n webhook. |
 
 ## Class and meeting schedules
 
