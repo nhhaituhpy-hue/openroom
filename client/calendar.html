@@ -23,6 +23,21 @@
         <ol id="sessions"></ol>
       </section>
     </main>
+    <dialog id="occurrence-dialog" class="occ" aria-labelledby="occ-title">
+      <h2 id="occ-title"></h2>
+      <p class="muted" data-i18n="occ.note"></p>
+      <div class="ai-field">
+        <label for="occ-time" data-i18n="occ.time"></label>
+        <input id="occ-time" type="time" step="300" autocomplete="off" aria-describedby="occ-time-example">
+        <small id="occ-time-example" class="field-example" data-i18n="occ.timeExample"></small>
+      </div>
+      <p id="occ-status" class="muted" role="status"></p>
+      <div class="row-actions">
+        <button id="occ-move" class="primary compact" type="button" data-i18n="occ.move"></button>
+        <button id="occ-cancel" class="close compact" type="button" data-i18n="occ.cancel"></button>
+        <button id="occ-close" class="ghost compact" type="button" data-i18n="occ.close"></button>
+      </div>
+    </dialog>
     <script type="module" src="/src/agenda-calendar.ts"></script>
   </body>
 </html>

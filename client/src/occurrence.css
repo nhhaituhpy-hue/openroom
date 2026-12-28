@@ -1,0 +1,4 @@
+/* RP-26: the dialog for one occurrence of a series. */
+dialog.occ { max-width: min(460px, 92vw); width: 100%; padding: 1.4rem 1.5rem; border-radius: 18px; }
+dialog.occ h2 { margin: 0 0 .4rem; font-size: 1.1rem; }
+dialog.occ .row-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .6rem; }
