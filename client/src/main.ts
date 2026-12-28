@@ -143,6 +143,7 @@ class App {
   private speakerId = '';
   private speakerChecked = false;
   private lastReactionAt = 0;
+  private assistant = false;
   private audioOptions: AudioOptions = readAudioOptions(localStorage.getItem(AUDIO_OPTION_KEY));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private webcamProducer: any = null;
@@ -436,6 +437,7 @@ class App {
         this.socket.emit(act === 'approve-share' ? act : 'stop-share', { peerId: id, shareId });
       }
       else if (act === 'dismiss') this.socket.emit('lower-hand', { peerId: id });
+      else if (act === 'assistant') this.socket.emit('assistant:set', { peerId: id, on: btn.dataset.on === '1' });
       else if (act === 'remove') this.confirmRemoval(id);
       else if (act === 'all') {
         this.rosterExpanded = true;
@@ -1089,7 +1091,7 @@ class App {
       button.type = 'button';
       button.className = admit ? 'tonal compact' : 'ghost compact';
       button.onclick = async () => {
-        if (!current() || button.disabled || this.selfRole !== 'host') return;
+        if (!current() || button.disabled || (this.selfRole !== 'host' && !this.assistant)) return;
         const busy = (value: boolean) => {
           row.setAttribute('aria-busy', String(value));
           for (const b of row.querySelectorAll('button')) b.disabled = value;
@@ -1299,6 +1301,19 @@ class App {
     this.socket.on('reaction:show', (msg: { peerId: string; displayName: string; icon: ReactionIcon; ts: number }) => this.showReaction(msg));
     this.socket.on('questions', (list: QaItem[]) => this.renderQuestions(list));
     this.socket.on('poll', (data: { poll: PollView | null; mine: string | null }) => this.renderPoll(data.poll, data.mine));
+    this.socket.on('assistant:state', (data: { assistant: boolean }) => { this.assistant = data.assistant === true; this.renderWaiting(); });
+    this.socket.on('assistant:changed', (data: { peerId: string; assistant: boolean }) => {
+      const peer = this.peers.get(data.peerId);
+      if (!peer) return;
+      (peer as unknown as { assistant?: boolean }).assistant = data.assistant === true;
+      // An existing roster row is not rebuilt by syncRows, so drop it and let
+      // renderPeople draw it again with the new label and aria-pressed.
+      for (const map of Object.values(this.rosterRows)) {
+        const row = map.get(data.peerId);
+        if (row) { row.remove(); map.delete(data.peerId); }
+      }
+      this.renderPeople();
+    });
     this.socket.on('chat', (msg: { peerId: string; displayName: string; text: string; ts: number }) => {
       this.addChatMessage(msg);
     });
@@ -1309,6 +1324,17 @@ class App {
     this.socket.on('consumerResumed', (data: { consumerId: string }) => this.onConsumerPaused(data.consumerId, false));
     this.socket.on('producerClosed', (data: { peerId: string; producerId: string }) => this.render());
 
+    // Lobby events are only sent to hosts and assistants, so these listeners
+    // are registered for everyone: an assistant is not known at join time.
+    this.socket.on('entry:state', state => this.applyEntry(state));
+    this.socket.on('waiting:add', ({ id, displayName }) => {
+      if (this.entry?.paused || this.requests.has(id)) return;
+      this.requests.set(id, displayName);
+      this.renderWaiting(true);
+    });
+    this.socket.on('waiting:remove', ({ id }) => {
+      if (this.requests.delete(id)) this.renderWaiting();
+    });
     if (this.selfRole === 'host') {
       this.socket.on('invite:changed', () => void this.refreshInvite());
       this.socket.on('protection:state', state => this.syncProtection(state));
@@ -1316,15 +1342,6 @@ class App {
         if (this.entry?.paused || this.selfRole !== 'host') return;
         const message = t('protect.alert', { n: String(count) });
         if (!updateToast('protection', message)) toast(message, { key: 'protection', tone: 'warn' });
-      });
-      this.socket.on('entry:state', state => this.applyEntry(state));
-      this.socket.on('waiting:add', ({ id, displayName }) => {
-        if (this.entry?.paused || this.requests.has(id)) return;
-        this.requests.set(id, displayName);
-        this.renderWaiting(true);
-      });
-      this.socket.on('waiting:remove', ({ id }) => {
-        if (this.requests.delete(id)) this.renderWaiting();
       });
     }
 
@@ -3412,6 +3429,9 @@ class App {
       actions = `<button type="button" class="ghost icon-only row-icon" data-act="approve" title="${label}" aria-label="${label}">${icon('mic', 16)}</button>`;
     }
     if (isHost && !self && p.role === 'guest') {
+      const on = (p as unknown as { assistant?: boolean }).assistant === true;
+      const alabel = t(on ? 'assistant.off' : 'assistant.on', { name });
+      actions += `<button type="button" class="ghost compact" data-act="assistant" data-on="${on ? '0' : '1'}" aria-pressed="${on}" aria-label="${alabel}">${t(on ? 'assistant.off' : 'assistant.on')}</button>`;
       const label = t('remove.action');
       actions += `<button type="button" class="ghost icon-only row-icon" data-act="remove" aria-haspopup="dialog" title="${label}" aria-label="${label}: ${name}">${icon('log-out', 17)}</button>`;
     }

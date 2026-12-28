@@ -25,6 +25,7 @@ import { preserveManagerTails, type ManagerRecorder, logMeetingEvent, touchMeeti
 import { isReactionIcon, ReactionLimiter } from '../reactions.js';
 import { QuestionStore } from '../questions.js';
 import { PollStore } from '../poll.js';
+import { canApproveGuests, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
 const questionStores = new Map<string, QuestionStore>();
@@ -111,7 +112,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
   function notifyHosts(roomId: string, event: string, data: unknown): void {
     for (const p of sfu.getRoom(roomId)?.listPeers() ?? []) {
-      if (p.role === 'host') io.to(p.id).emit(event, data);
+      if (p.role === 'host' || isAssistant(p)) io.to(p.id).emit(event, data);
     }
   }
   const lobby = new WaitingRoom(notifyHosts);
@@ -274,9 +275,22 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (record.entry.paused) lobby.invalidate(roomId, 'entry-paused');
       ack?.({ ok: true, entry: record.entry });
     });
+    // A host may grant or revoke the assistant flag for a guest in the room.
+    socket.on('assistant:set', (data: any, ack: Ack) => {
+      if (!roomId || !peer || !session?.active() || sfu.getRoom(roomId)?.getPeer(socket.id) !== peer) return ackErr(ack, 'forbidden');
+      const target = sfu.getRoom(roomId)?.getPeer(String(data?.peerId ?? ''));
+      if (!target || !canGrantAssistant(peer, target)) return ackErr(ack, 'forbidden');
+      target.assistant = data?.on === true;
+      io.to(target.id).emit('assistant:state', { assistant: target.assistant });
+      notifyHosts(roomId, 'assistant:changed', { peerId: target.id, assistant: target.assistant });
+      ack?.({ ok: true });
+    });
     socket.on('waiting:decide', (data: any, ack: Ack) => {
-      if (!roomId || peer?.role !== 'host' || !session?.active() ||
+      // A host must still hold a live session; an assistant is a guest and
+      // never has one, so the session check applies to hosts only.
+      if (!roomId || !peer || !canApproveGuests(peer) ||
           sfu.getRoom(roomId)?.getPeer(socket.id) !== peer) return ackErr(ack, 'forbidden');
+      if (peer.role === 'host' && !session?.active()) return ackErr(ack, 'forbidden');
       if (typeof data?.admit !== 'boolean' || !lobby.decide(roomId, data.id, data.admit)) {
         return ackErr(ack, 'not-waiting');
       }
