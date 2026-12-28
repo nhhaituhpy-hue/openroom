@@ -12,6 +12,7 @@ const labels = {
   prevMonth: ['Previous month', 'Tháng trước'], nextMonth: ['Next month', 'Tháng sau'],
   prevWeek: ['Previous week', 'Tuần trước'], nextWeek: ['Next week', 'Tuần sau'],
   create: ['Schedule a session', 'Lên lịch'], edit: ['Edit', 'Chỉnh sửa'],
+  ics: ['Add to calendar (.ics)', 'Thêm vào lịch (.ics)'],
   live: ['Live now', 'Đang diễn ra'], upcoming: ['Upcoming', 'Sắp tới'], ended: ['Ended', 'Đã kết thúc'],
   important: ['Important', 'Quan trọng'], public: ['Public', 'Công khai'], private: ['Private', 'Riêng tư'],
   audience: ['Audience', 'Đối tượng'], minutes: ['min', 'phút'],
@@ -201,6 +202,10 @@ function eventRow(event: Session | CalendarRoom, view: View, now: number) {
     const edit = link(`/home?edit=${encodeURIComponent(event.roomId)}`, tr('edit'), 'ghost', 'edit');
     edit.setAttribute('aria-label', `${tr('edit')}: ${event.name}`);
     row.append(edit);
+    const ics = link(`/api/rooms/${encodeURIComponent(event.roomId)}/calendar.ics`, tr('ics'), 'ghost', 'calendar');
+    ics.setAttribute('aria-label', `${tr('ics')}: ${event.name}`);
+    ics.setAttribute('download', '');
+    row.append(ics);
   }
   return row;
 }

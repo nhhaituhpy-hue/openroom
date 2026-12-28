@@ -41,6 +41,7 @@ import { store, validPolicy, type StoragePolicy } from './store.js';
 import { createSeries, editSeriesOccurrence } from './agentRooms.js';
 import { attendanceRows } from './attendance.js';
 import { attendanceSheet } from './attendance-export.js';
+import { buildIcs, icsFileName } from './calendarIcs.js';
 import { runRoomTool } from './agentRooms.js';
 import { listTemplates, saveTemplate } from './templates.js';
 import { normalizeReminder } from './reminders.js';
@@ -706,6 +707,31 @@ export async function handleApi(
       'Content-Length': buffer.length,
       'Content-Disposition': `attachment; filename="${fileName}"`,
       'Cache-Control': 'no-store',
+    });
+    res.end(buffer);
+    return true;
+  }
+  // RP-24: one scheduled room as an .ics file, for its host or an
+  // administrator. UTC times, the room name and planned length only — no
+  // invite code and no guest link in the file.
+  if (method === 'GET' && path.startsWith('/api/rooms/') && path.endsWith('/calendar.ics')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/calendar.ics'.length);
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!room) return sendJson(res, 404, { error: 'not-found' });
+    if (s.role !== 'admin' && !canHost(s, room)) return sendJson(res, 403, { error: 'forbidden' });
+    if (typeof room.scheduledAt !== 'number' || !Number.isFinite(room.scheduledAt) || !room.durationMinutes) {
+      return sendJson(res, 409, { error: 'not-scheduled' });
+    }
+    const file = buildIcs({ roomId: room.roomId, name: room.name, scheduledAt: room.scheduledAt, durationMinutes: room.durationMinutes });
+    const buffer = Buffer.from(file, 'utf8');
+    res.writeHead(200, {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      'Content-Length': buffer.length,
+      'Content-Disposition': `attachment; filename="${icsFileName(room.roomId, room.scheduledAt)}"`,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
     });
     res.end(buffer);
     return true;
