@@ -8,6 +8,7 @@ import { local, start, validDriveId, type Group } from './recording-library-mode
 import { buildMinutes } from './minutes-model';
 import { actionsText, confirmAction, extractActions, type ActionConfirmed, type ActionDraft } from './actions-model';
 import { approveQuestion, extractQuestions, questionsText, type ApprovedQuestion, type ReviewDraft } from './review-model';
+import { askRecording } from './recording-qa';
 import './ai.css';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -247,6 +248,7 @@ export function initAi(date: (ts: number) => string, expire: () => void) {
     actionsKey = '';
     approvedQuestions = [];
     reviewKey = '';
+    clearQa();
     error = notice = exported = '';
     clearConsent();
     for (const key of ['text','target','info','models','details','status','error','blocked','export']) part(key).textContent = '';
@@ -296,6 +298,7 @@ export function initAi(date: (ts: number) => string, expire: () => void) {
     renderMinutes(part('output').hidden || mode !== 'view' ? undefined : saved);
     renderActions(part('output').hidden || mode !== 'view' ? undefined : saved);
     renderReview(part('output').hidden || mode !== 'view' ? undefined : saved);
+    paintQa(part('output').hidden || mode !== 'view' ? undefined : saved);
     part('details').textContent = saved ? `${msg(saved.kind)} · ${msg(saved.language)} · ${date(saved.createdAt)}` : '';
     part('export').textContent = msg(exported);
     part('confirmation').hidden = mode !== 'delete';
@@ -530,6 +533,68 @@ export function initAi(date: (ts: number) => string, expire: () => void) {
     return row;
   }
 
+  // RP-46: ask this recording. The answer is a passage of the open session,
+  // quoted with its source; there is no model call and no other session in
+  // reach, and a question this recording cannot support is said to have no basis.
+  function clearQa() {
+    const input = document.getElementById('summary-qa-input') as HTMLInputElement | null;
+    const answer = document.getElementById('summary-qa-answer');
+    if (input) input.value = '';
+    if (answer) answer.textContent = '';
+  }
+
+  function paintQa(saved: SummaryState['summary'] | undefined) {
+    const box = document.getElementById('summary-qa');
+    const ask = document.getElementById('summary-qa-ask') as HTMLButtonElement | null;
+    const input = document.getElementById('summary-qa-input') as HTMLInputElement | null;
+    if (!box || !ask || !input) return;
+    box.hidden = !saved;
+    ask.textContent = msg('qaAsk');
+    input.placeholder = msg('qaPlaceholder');
+  }
+
+  function answerQuestion() {
+    const input = document.getElementById('summary-qa-input') as HTMLInputElement | null;
+    const answer = document.getElementById('summary-qa-answer');
+    const saved = state?.summary;
+    if (!input || !answer || !saved || !group) return;
+    answer.textContent = '';
+    const result = askRecording(input.value, {
+      sessionId: group.parts[0].id, text: saved.text, parts: group.parts,
+    }, group.parts[0].id);
+    if (!result.ok) {
+      answer.textContent = msg(result.reason === 'empty' ? 'qaEmpty' : 'qaNoBasis');
+      input.focus();
+      return;
+    }
+    const label = document.createElement('p');
+    label.className = 'muted';
+    label.textContent = msg('qaQuote');
+    const quote = document.createElement('blockquote');
+    quote.className = 'qa-quote';
+    quote.textContent = result.quote;
+    answer.append(label, quote);
+    if (result.source && seekRecording) {
+      const total = Math.floor((result.atMs ?? 0) / 1000);
+      const clock = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'ghost compact';
+      open.textContent = t('ai.qaSource', { t: clock });
+      open.onclick = () => {
+        if (!group || !result.source) return;
+        seekRecording?.(group, result.source.index, result.source.offsetMs);
+        dialog.close();
+      };
+      answer.append(open);
+    } else {
+      const note = document.createElement('p');
+      note.className = 'muted';
+      note.textContent = msg('qaNoClock');
+      answer.append(note);
+    }
+  }
+
   function failure(id: string, failure: unknown) {
     watch.stop(id);
     known.delete(id);
@@ -727,6 +792,10 @@ export function initAi(date: (ts: number) => string, expire: () => void) {
       }).catch(() => { /* clipboard refused: the list stays on screen */ });
     };
   }
+  const qaAsk = document.getElementById('summary-qa-ask');
+  if (qaAsk) qaAsk.onclick = () => answerQuestion();
+  const qaInput = document.getElementById('summary-qa-input') as HTMLInputElement | null;
+  if (qaInput) qaInput.onkeydown = (event) => { if (event.key === 'Enter') { event.preventDefault(); answerQuestion(); } };
   window.addEventListener('pagehide', clear);
   window.addEventListener('pageshow', event => {
     if (event.persisted && !el('dash-view').classList.contains('hidden')) settings.show();
