@@ -545,12 +545,13 @@ function bind(): void {
       return box && !box.checked;
     });
     const name = $<HTMLInputElement>('#series-name').value.trim();
-    if (!name || !days.length) { seriesStatus.textContent = t('series.none'); return; }
+    const keep = days.length - skip.length;
+    if (!name || keep < 1) { seriesStatus.textContent = t('series.none'); return; }
     void api<{ created?: string[]; error?: string }>('/api/series', {
       method: 'POST',
       body: {
         seriesId, name, weekday: Number(seriesWeekday.value), startDay: seriesStart.value,
-        timeOfDay: $<HTMLInputElement>('#series-time').value, count: days.length + skip.length,
+        timeOfDay: $<HTMLInputElement>('#series-time').value, count: days.length - skip.length,
         skip, durationMinutes: 60, waitingRoom: true,
       },
     }).then((res) => {

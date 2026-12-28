@@ -23,4 +23,5 @@ test('RP-25 one id per preview keeps a double press from booking twice', () => {
   assert.ok(home.includes("api<{ created?: string[]; error?: string }>('/api/series'"), 'it posts to the series endpoint');
   assert.ok(home.includes('seriesId, name, weekday: Number(seriesWeekday.value), startDay: seriesStart.value'), 'the preview id is reused on save');
   assert.ok(home.includes('return box && !box.checked;'), 'an unticked day is sent as a skip');
+  assert.ok(home.includes('count: days.length - skip.length,'), 'it asks for exactly the ticked days');
 });
