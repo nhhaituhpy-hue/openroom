@@ -891,6 +891,7 @@ class App {
     this.syncAgendaForm();
     this.syncLinksForm();
     this.syncBoardRole();
+    this.requestPanels();
 
       this.galleryBudget = ack.activeSpeakerVideoCount ?? 6;
       this.selfCanSpeak = !!ack.canSpeak;
@@ -1888,6 +1889,17 @@ class App {
     panel.classList.remove('hidden');
     this.renderBoard();
     if (this.socket?.connected) this.socket.emit('board:get');
+  }
+
+  // The panels are set up before the socket is connected, so their first
+  // request would be dropped. After the join reply we ask again — this is what
+  // lets a late joiner see the agenda, the pinned links and the whiteboard.
+  private requestPanels(): void {
+    const sock = this.socket as unknown as { connected?: boolean; emit?: (event: string) => void } | undefined;
+    if (!sock?.connected || typeof sock.emit !== 'function') return;
+    sock.emit('links:get');
+    sock.emit('board:get');
+    sock.emit('agenda:get');
   }
 
   private syncBoardRole(): void {
