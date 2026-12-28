@@ -28,6 +28,7 @@ import { QUESTION_INTERVAL_MS, QuestionStore } from '../questions.js';
 import { PollStore } from '../poll.js';
 import { normalizeAgenda } from '../agenda.js';
 import { normalizeLinks } from '../links.js';
+import { BoardStore } from '../whiteboard.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
@@ -36,6 +37,12 @@ const questionStores = new Map<string, QuestionStore>();
 // Same rule as questions: the poll store is resolved per room on first use,
 // never captured while the socket is still outside any room.
 const pollStores = new Map<string, PollStore>();
+const boardStores = new Map<string, BoardStore>();
+function boardStoreFor(roomId: string): BoardStore {
+  let store = boardStores.get(roomId);
+  if (!store) { store = new BoardStore(); boardStores.set(roomId, store); }
+  return store;
+}
 function pollStoreFor(roomId: string): PollStore {
   let store = pollStores.get(roomId);
   if (!store) { store = new PollStore(); pollStores.set(roomId, store); }
@@ -835,6 +842,34 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     socket.on('poll:close', () => {
       if (!peer || !roomId) return;
       if (pollStoreFor(roomId).close(peer.role)) broadcastPoll();
+    });
+
+    // --- Whiteboard (RP-36) ---------------------------------------------
+    // The host draws and clears; everyone joined sees the same board. Each
+    // room has its own board store, so another room's strokes never appear.
+    const broadcastBoard = (): void => {
+      if (!roomId) return;
+      const strokes = boardStoreFor(roomId).view();
+      for (const other of sfu.getRoom(roomId)?.listPeers() ?? []) io.to(other.id).emit('board', { strokes });
+    };
+    socket.on('board:get', () => {
+      if (!peer || !roomId) return;
+      io.to(peer.id).emit('board', { strokes: boardStoreFor(roomId).view() });
+    });
+    socket.on('board:draw', (data: any, ack?: Ack) => {
+      if (!peer || !roomId) return;
+      if (peer.role !== 'host') return ack?.({ error: 'forbidden' });
+      const stroke = boardStoreFor(roomId).draw(data);
+      if (!stroke) return ack?.({ error: 'invalid-input' });
+      broadcastBoard();
+      ack?.({ ok: true, stroke });
+    });
+    socket.on('board:clear', (data: any, ack?: Ack) => {
+      if (!peer || !roomId) return;
+      if (peer.role !== 'host') return ack?.({ error: 'forbidden' });
+      boardStoreFor(roomId).clear();
+      broadcastBoard();
+      ack?.({ ok: true });
     });
 
     // --- Pinned links (RP-33) -------------------------------------------
