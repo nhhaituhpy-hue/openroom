@@ -36,6 +36,8 @@ import './connection-quality.css';
 import { RecordingParts, PART_STATE_KEY } from './recording-parts';
 import { IdbQueueStore, LocalQueue, partKey, queueEnabled, QUEUE_SETTING, type QueuedPart } from './recording-queue';
 type QaItem = { id: string; peerId: string; displayName: string; text: string; ts: number; answered: boolean; votes: number };
+type PollOption = { id: string; text: string; votes: number };
+type PollView = { id: string; question: string; options: PollOption[]; open: boolean; ts: number };
 import { REACTION_COOLDOWN_MS, REACTION_ICONS, REACTION_SHOW_MS, REACTION_SVG, reactionAllowed, reactionVisible, type ReactionIcon } from './reactions';
 import { AUDIO_OPTION_KEY, AUDIO_OPTION_KEYS, audioConstraints, readAudioOptions, supportedAudioOptions, type AudioOptionKey, type AudioOptions } from './audio-options';
 
@@ -345,6 +347,7 @@ class App {
     this.setupAudioOptions();
     this.setupReactions();
     this.setupQa();
+    this.setupPoll();
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
@@ -1294,6 +1297,7 @@ class App {
     });
     this.socket.on('reaction:show', (msg: { peerId: string; displayName: string; icon: ReactionIcon; ts: number }) => this.showReaction(msg));
     this.socket.on('questions', (list: QaItem[]) => this.renderQuestions(list));
+    this.socket.on('poll', (data: { poll: PollView | null; mine: string | null }) => this.renderPoll(data.poll, data.mine));
     this.socket.on('chat', (msg: { peerId: string; displayName: string; text: string; ts: number }) => {
       this.addChatMessage(msg);
     });
@@ -1803,6 +1807,84 @@ class App {
       }
       return row;
     }));
+  }
+
+  // Quick poll. A host fills in the question and up to four options; every
+  // peer sees live counts and can change a single ballot. Nothing is stored
+  // in the browser, and lobby peers never receive the poll event.
+  private setupPoll(): void {
+    const panel = $('#poll-panel');
+    const form = $<HTMLFormElement>('#poll-form');
+    if (!panel || !form) return;
+    const title = $('#poll-title');
+    if (title) title.textContent = t('poll.title');
+    const question = $<HTMLInputElement>('#poll-question');
+    if (question) question.placeholder = t('poll.question');
+    for (let n = 1; n <= 4; n++) {
+      const box = $<HTMLInputElement>(`#poll-opt-${n}`);
+      if (box) box.placeholder = t('poll.option');
+    }
+    const open = $('#poll-open');
+    if (open) open.textContent = t('poll.open');
+    if (this.selfRole === 'host') form.classList.remove('hidden');
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const text = question?.value.trim() ?? '';
+      const options: string[] = [];
+      for (let n = 1; n <= 4; n++) {
+        const value = $<HTMLInputElement>(`#poll-opt-${n}`)?.value.trim() ?? '';
+        if (value) options.push(value);
+      }
+      if (!text || options.length < 2 || !this.socket?.connected) return;
+      this.socket.emit('poll:open', { question: text, options });
+      if (question) question.value = '';
+      for (let n = 1; n <= 4; n++) { const box = $<HTMLInputElement>(`#poll-opt-${n}`); if (box) box.value = ''; }
+    });
+    panel.classList.remove('hidden');
+    this.renderPoll(null, null);
+  }
+
+  private renderPoll(poll: PollView | null, mine: string | null): void {
+    const body = $('#poll-body');
+    const form = $('#poll-form');
+    if (!body) return;
+    if (form) form.classList.toggle('hidden', !(this.selfRole === 'host' && !poll?.open));
+    if (!poll) { body.textContent = t('poll.none'); return; }
+    const list = document.createElement('ul');
+    list.className = 'poll-options';
+    const head = document.createElement('p');
+    head.className = 'poll-question';
+    head.textContent = poll.question;
+    body.replaceChildren(head, list);
+    for (const option of poll.options) {
+      const row = document.createElement('li');
+      row.className = option.id === mine ? 'poll-option mine' : 'poll-option';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'poll-vote';
+      button.dataset.id = option.id;
+      button.disabled = !poll.open;
+      button.textContent = `${option.text} · ${option.votes}`;
+      button.addEventListener('click', () => {
+        if (this.socket?.connected) this.socket.emit('poll:vote', { optionId: option.id });
+      });
+      row.append(button);
+      list.append(row);
+    }
+    if (this.selfRole === 'host' && poll.open) {
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'poll-close';
+      close.textContent = t('poll.close');
+      close.addEventListener('click', () => { if (this.socket?.connected) this.socket.emit('poll:close'); });
+      body.append(close);
+    }
+    if (!poll.open) {
+      const done = document.createElement('p');
+      done.className = 'poll-done';
+      done.textContent = t('poll.closed');
+      body.append(done);
+    }
   }
 
   private async toggleMic(): Promise<void> {

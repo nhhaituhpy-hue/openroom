@@ -338,6 +338,18 @@
         <select id="speaker-select" class="ctrl speaker-select hidden" data-i18n-title="speaker.title"></select>
         <div id="reactions" class="reactions hidden"></div>
         <div id="reaction-layer" class="reaction-layer" aria-live="polite"></div>
+        <section id="poll-panel" class="poll-panel hidden">
+          <h3 id="poll-title" class="poll-title"></h3>
+          <form id="poll-form" class="poll-form hidden">
+            <input id="poll-question" class="poll-input" maxlength="80" autocomplete="off">
+            <input id="poll-opt-1" class="poll-input" maxlength="80" autocomplete="off">
+            <input id="poll-opt-2" class="poll-input" maxlength="80" autocomplete="off">
+            <input id="poll-opt-3" class="poll-input" maxlength="80" autocomplete="off">
+            <input id="poll-opt-4" class="poll-input" maxlength="80" autocomplete="off">
+            <button id="poll-open" class="poll-open" type="submit"></button>
+          </form>
+          <div id="poll-body" class="poll-body"></div>
+        </section>
         <section id="qa-panel" class="qa-panel hidden">
           <h3 id="qa-title" class="qa-title"></h3>
           <form id="qa-form" class="qa-form">
