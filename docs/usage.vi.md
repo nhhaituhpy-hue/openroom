@@ -151,3 +151,5 @@ Cấu hình [HTTPS và cổng truyền âm thanh, hình ảnh](deployment.md#tri
 ## Tóm tắt bằng OpenAI API (tùy chọn)
 
 Không cần OpenAI để sử dụng OpenRoom. Nếu có sự đồng ý xử lý âm thanh qua dịch vụ bên ngoài, quản trị viên có thể nhập khóa riêng tại `/admin`, chọn giới hạn thời lượng, rồi mở **Thư viện bản ghi** để tóm tắt từng phiên học hoặc họp. Mặc định tắt, có phí API. [Cài đặt, sử dụng và xóa bản tóm tắt](ai-summary.vi.md).
+
+Khi mic đang bật và trình duyệt báo có nhiều hơn một đầu vào, một hộp chọn hiện cạnh nút mic. Chọn đầu vào khác sẽ phát ngay nguồn mới và dừng nguồn cũ; mic bị rút hoặc bị thu hồi quyền sẽ được đóng lại thay vì tiếp tục phát.

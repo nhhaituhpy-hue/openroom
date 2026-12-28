@@ -325,6 +325,9 @@ class App {
       $('#raise-hand-btn').focus();
     });
     $<HTMLButtonElement>('#mic-btn').addEventListener('click', () => void this.toggleMic());
+    const micSelect = $<HTMLSelectElement>('#mic-select');
+    micSelect.addEventListener('change', () => { if (micSelect.value) void this.switchMic(micSelect.value); });
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => void this.fillMicSelect());
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
@@ -1582,6 +1585,7 @@ class App {
       if (mic) {
         this.micProducer = producer;
         this.micMuted = false;
+        void this.fillMicSelect();
         track.addEventListener('ended', () => {
           if (this.micProducer !== producer) return;
           this.micProducer = null;
@@ -1693,6 +1697,26 @@ class App {
       if (epoch === this.speakEpoch) this.mediaBusy = false;
       this.render();
     }
+  }
+
+  // Only shown when the browser reports more than one microphone; labels are
+  // blank until permission is granted, so unnamed inputs get a number.
+  private async fillMicSelect(): Promise<void> {
+    const select = $<HTMLSelectElement>('#mic-select');
+    if (!select) return;
+    if (!this.micProducer || !navigator.mediaDevices?.enumerateDevices) { select.classList.add('hidden'); return; }
+    try {
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'audioinput');
+      if (devices.length < 2) { select.replaceChildren(); select.classList.add('hidden'); return; }
+      select.replaceChildren(...devices.map((device, index) => {
+        const option = document.createElement('option');
+        option.value = device.deviceId;
+        option.textContent = device.label || t('mic.device', { n: String(index + 1) });
+        option.selected = device.deviceId === this.micDeviceId;
+        return option;
+      }));
+      select.classList.remove('hidden');
+    } catch { select.classList.add('hidden'); }
   }
 
   // Replace the live microphone: the new source is published first, then the

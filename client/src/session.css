@@ -95,3 +95,5 @@ dialog::backdrop {overflow:hidden;overscroll-behavior:contain;}
 #compare-code {color:var(--accent-ink); background:var(--accent-soft); padding:12px; border-radius:var(--r-md); text-align:center; font-size:clamp(16px,4vw,22px);}
 #verify-key {padding:0 9px; font-size:12px; min-height:44px;}
 @media(max-width:520px) { .topbar:has(#verify-key:not(.hidden)) .brand { display:none; } }
+
+.mic-select {max-width: 150px; padding: 0 8px; font: inherit; font-size: 12px;}
