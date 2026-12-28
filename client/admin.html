@@ -107,6 +107,44 @@
           <section id="mail-settings" class="admin-section"></section>
           <section id="api-keys" class="admin-section" aria-labelledby="key-title" hidden></section>
           <section id="protection-settings" class="admin-section" aria-labelledby="protection-title" hidden></section>
+          <section id="usage" class="admin-section" aria-labelledby="usage-title" hidden>
+            <h2 id="usage-title" data-i18n="usage.title"></h2>
+            <form id="usage-policy-form" class="edit-form" autocomplete="off">
+              <div class="ai-field ai-check">
+                <label for="usage-enabled" data-i18n="usage.enable"></label>
+                <input id="usage-enabled" type="checkbox" autocomplete="off" aria-describedby="usage-enabled-example">
+                <small id="usage-enabled-example" class="field-example" data-i18n="usage.enableExample"></small>
+              </div>
+              <div class="ai-field">
+                <label for="usage-retention" data-i18n="usage.retention"></label>
+                <input id="usage-retention" type="number" inputmode="numeric" min="1" max="365" step="1" aria-describedby="usage-retention-example">
+                <small id="usage-retention-example" class="field-example" data-i18n="usage.retentionExample"></small>
+              </div>
+              <p id="usage-policy-note" class="muted" role="status"></p>
+              <button id="usage-save" class="primary compact" type="submit" data-i18n="usage.save"></button>
+            </form>
+            <div class="usage-controls">
+              <label for="usage-range" data-i18n="usage.range"></label>
+              <select id="usage-range"><option value="day" data-i18n="usage.day"></option><option value="month" data-i18n="usage.month"></option></select>
+              <label for="usage-date" data-i18n="usage.date"></label>
+              <input id="usage-date" type="text" autocomplete="off" aria-describedby="usage-date-example">
+              <small id="usage-date-example" class="field-example" data-i18n="usage.dateExample"></small>
+              <label for="usage-department" data-i18n="usage.department"></label>
+              <select id="usage-department" aria-describedby="usage-department-example"><option value="" data-i18n="usage.allDepartments"></option></select>
+              <small id="usage-department-example" class="field-example" data-i18n="usage.departmentExample"></small>
+              <button id="usage-show" class="ghost compact" type="button" data-i18n="usage.show"></button>
+            </div>
+            <p id="usage-totals"></p>
+            <p id="usage-coverage" class="muted"></p>
+            <table>
+              <thead><tr>
+                <th data-i18n="usage.colDay"></th><th data-i18n="usage.colJoins"></th><th data-i18n="usage.colSent"></th>
+                <th data-i18n="usage.colReceived"></th><th data-i18n="usage.colRtt"></th><th data-i18n="usage.colSamples"></th>
+              </tr></thead>
+              <tbody id="usage-rows"></tbody>
+            </table>
+            <p class="muted" data-i18n="usage.note"></p>
+          </section>
           <section id="resources" class="admin-section" aria-labelledby="resources-title" data-state="unmeasured">
             <div class="section-head">
               <h2 id="resources-title" data-i18n="res.title"></h2>
