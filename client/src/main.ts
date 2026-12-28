@@ -3227,6 +3227,24 @@ class App {
       }
     }
 
+    // RP-38: the presenter sees their own shared screen too, so the pointer has
+    // a surface to point at that matches what everyone else is looking at.
+    const ownScreen = this.screen.producer?.track;
+    if (ownScreen && ownScreen.readyState === 'live' && !gallery) {
+      const ownName = this.peerName(this.selfId);
+      screens.push({
+        key: 's:self',
+        kind: 'screen',
+        peerId: this.selfId,
+        name: ownName,
+        label: t('tile.screen', { name: ownName }),
+        track: ownScreen,
+        consumerId: null,
+        micOff: false,
+        speaking: false,
+      });
+    }
+
     const speaking = new Set(this.speakerIds);
     const people: TileModel[] = [];
     for (const p of gallery ?? this.peers.values()) {
