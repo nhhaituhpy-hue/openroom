@@ -1,0 +1,4 @@
+/* RP-53: usage statistics in the admin dashboard. */
+#usage table {width:100%;border-collapse:collapse;font-size:13px;}
+#usage th, #usage td {text-align:left;padding:4px 6px;border-bottom:1px solid var(--border);}
+#usage-policy-note {font-size:13px;}

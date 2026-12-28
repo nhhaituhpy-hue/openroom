@@ -8,6 +8,7 @@ import { createSignalingServer } from './signaling/signalingServer.js';
 import { handleApi, startRecordingWorker } from './httpApi.js';
 import { config } from './config.js';
 import { logger } from './logger.js';
+import { startUsageSampler } from './usageSampler.js';
 
 async function main(): Promise<void> {
   const sfu = new SfuManager();
@@ -15,6 +16,7 @@ async function main(): Promise<void> {
   recover();
   store.retain();
   void startRecordingWorker();
+  startUsageSampler(sfu);
   setInterval(() => {
     try { checkpoint(); } catch (e) { logger.error('Clock checkpoint failed', e); }
   }, 30_000).unref();

@@ -6,6 +6,7 @@ import { extractAudio } from './summaryAudio.js';
 import { processSummary } from './openaiSummary.js';
 import { storageReport } from './storageReport.js';
 import { HostResources, resourceReport } from './resourceMonitor.js';
+import { readPolicy, savePolicy, usageReport } from './usageStats.js';
 import { aiSettings, readAI, saveAI } from './aiSettings.js';
 import { driveAccessToken, recordingStatus, recordingIntent, listRecordings, saveRecording, retryRecording, sweepRecordings } from './recordingStorage.js';
 import { changeRoot, FolderError, listFolders, recordingDay } from './driveFolders.js';
@@ -912,6 +913,38 @@ export async function handleApi(
         return sendJson(res, 400, { error: e.message, field });
       }
       return sendJson(res, 500, { error: 'storage' });
+    }
+  }
+
+  // RP-53: statistics policy and the aggregate usage report. Statistics are
+  // recorded only after the administrator approves the policy; the report is
+  // aggregate only (no person, room or recording is identifiable in it).
+  if (path === '/api/admin/usage-policy') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    try {
+      if (method === 'GET') return sendJson(res, 200, readPolicy());
+      if (method !== 'PUT') return sendJson(res, 405, { error: 'invalid' });
+      const input = await body(req);
+      if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+      return sendJson(res, 200, savePolicy(input));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      return sendJson(res, message === 'stale' ? 409 : 400, { error: message === 'stale' ? 'stale' : 'invalid' });
+    }
+  }
+
+  if (path === '/api/admin/usage' && method === 'GET') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    try {
+      return sendJson(res, 200, usageReport({
+        range: url.searchParams.get('range'), date: url.searchParams.get('date'),
+        departmentId: url.searchParams.get('department'),
+      }));
+    } catch {
+      return sendJson(res, 400, { error: 'invalid' });
     }
   }
 

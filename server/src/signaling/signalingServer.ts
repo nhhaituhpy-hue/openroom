@@ -36,6 +36,8 @@ import { distribute, verifyPlan, type Candidate } from '../groupAssign.js';
 import { planTimer, remainingSeconds } from '../groupTimer.js';
 import { CAPTION_LANGUAGE, CaptionSession, captionProviderFor, captionsAvailable, openaiCaptionTranslator } from '../captions.js';
 import { readAI } from '../aiSettings.js';
+import { recordJoin } from '../usageStats.js';
+import { departmentForRoom } from '../usageSampler.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
@@ -492,6 +494,9 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         if (liveSession) unwatch = watchSession(liveSession, endSession);
         socket.join(targetRoomId!);
         const firstHost = role === 'host' && !memberStatus(targetRoomId!).since;
+        // RP-53: a join is counted as a join (not a unique person), only when a
+        // statistics policy is approved.
+        try { recordJoin(departmentForRoom(targetRoomId!)); } catch { /* statistics never block a join */ }
         logMeetingEvent(targetRoomId!, 'joined', displayName, role);
         noteAttendance(targetRoomId!, { id: peer.id, name: displayName, role, ...(peer.email ? { email: peer.email } : {}), from: peer.joinedAt });
         if (firstHost) socket.to(targetRoomId!).emit('meeting:state',memberStatus(targetRoomId!));
