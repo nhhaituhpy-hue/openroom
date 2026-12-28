@@ -338,6 +338,14 @@
         <select id="speaker-select" class="ctrl speaker-select hidden" data-i18n-title="speaker.title"></select>
         <div id="reactions" class="reactions hidden"></div>
         <div id="reaction-layer" class="reaction-layer" aria-live="polite"></div>
+        <section id="board-panel" class="board-panel hidden">
+          <div class="board-head">
+            <h3 id="board-title" class="poll-title"></h3>
+            <button id="board-clear" class="ghost compact hidden" type="button"></button>
+          </div>
+          <canvas id="board-canvas" class="board-canvas" width="300" height="180"></canvas>
+          <p id="board-hint" class="board-hint"></p>
+        </section>
         <section id="links-panel" class="poll-panel links-panel hidden">
           <h3 id="links-title" class="poll-title"></h3>
           <form id="links-form" class="poll-form hidden">

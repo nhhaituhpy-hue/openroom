@@ -351,6 +351,7 @@ class App {
     this.setupPoll();
     this.setupAgenda();
     this.setupLinks();
+    this.setupBoard();
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
@@ -889,6 +890,7 @@ class App {
     this.syncPollForm();
     this.syncAgendaForm();
     this.syncLinksForm();
+    this.syncBoardRole();
 
       this.galleryBudget = ack.activeSpeakerVideoCount ?? 6;
       this.selfCanSpeak = !!ack.canSpeak;
@@ -1306,6 +1308,7 @@ class App {
     this.socket.on('reaction:show', (msg: { peerId: string; displayName: string; icon: ReactionIcon; ts: number }) => this.showReaction(msg));
     this.socket.on('questions', (list: QaItem[]) => this.renderQuestions(list));
     this.socket.on('poll', (data: { poll: PollView | null; mine: string | null }) => this.renderPoll(data.poll, data.mine));
+    this.socket.on('board', (data: { strokes: { id: string; color: string; width: number; points: [number, number][] }[] }) => { this.boardStrokes = data.strokes; this.renderBoard(); });
     this.socket.on('links', (data: { links: { id: string; title: string; url: string }[] }) => { this.pinnedLinks = data.links; this.renderLinks(); });
     this.socket.on('agenda', (data: { items: { id: string; title: string; presenter: string; minutes: number }[]; elapsedMs: number }) => this.applyAgenda(data));
     this.socket.on('assistant:state', (data: { assistant: boolean }) => { this.assistant = data.assistant === true; this.renderWaiting(); this.renderPeople(); });
@@ -1840,6 +1843,89 @@ class App {
   // Quick poll. A host fills in the question and up to four options; every
   // peer sees live counts and can change a single ballot. Nothing is stored
   // in the browser, and lobby peers never receive the poll event.
+  // RP-36: a basic whiteboard. The host draws with the pointer and can clear;
+  // everyone joined watches the same board. Points are normalised, so the
+  // board looks the same at any window size.
+  private boardStrokes: { id: string; color: string; width: number; points: [number, number][] }[] = [];
+  private boardDraft: [number, number][] | null = null;
+
+  private setupBoard(): void {
+    const panel = $('#board-panel');
+    if (!panel) return;
+    const title = $('#board-title');
+    if (title) title.textContent = t('board.title');
+    const clear = $('#board-clear');
+    if (clear) clear.textContent = t('board.clear');
+    const hint = $('#board-hint');
+    if (hint) hint.textContent = this.selfRole === 'host' ? t('board.draw') : t('board.watch');
+    const canvas = $<HTMLCanvasElement>('#board-canvas');
+    const pos = (event: PointerEvent): [number, number] => {
+      const box = canvas?.getBoundingClientRect();
+      const w = box?.width || 1;
+      const h = box?.height || 1;
+      return [Math.min(1, Math.max(0, (event.clientX - (box?.left ?? 0)) / w)), Math.min(1, Math.max(0, (event.clientY - (box?.top ?? 0)) / h))];
+    };
+    canvas?.addEventListener('pointerdown', (event) => {
+      if (this.selfRole !== 'host' || !this.socket?.connected) return;
+      canvas.setPointerCapture?.(event.pointerId);
+      this.boardDraft = [pos(event)];
+      this.renderBoard();
+    });
+    canvas?.addEventListener('pointermove', (event) => {
+      if (!this.boardDraft) return;
+      this.boardDraft.push(pos(event));
+      this.renderBoard();
+    });
+    const finish = (): void => {
+      const points = this.boardDraft;
+      this.boardDraft = null;
+      if (!points || points.length < 2 || !this.socket?.connected) { this.renderBoard(); return; }
+      this.socket.emit('board:draw', { color: '#1f1a17', width: 3, points: points.slice(0, 400) }, () => this.renderBoard());
+    };
+    canvas?.addEventListener('pointerup', finish);
+    canvas?.addEventListener('pointercancel', finish);
+    clear?.addEventListener('click', () => this.socket?.emit('board:clear'));
+    panel.classList.remove('hidden');
+    this.renderBoard();
+    if (this.socket?.connected) this.socket.emit('board:get');
+  }
+
+  private syncBoardRole(): void {
+    const host = this.selfRole === 'host';
+    $('#board-clear')?.classList.toggle('hidden', !host);
+    const hint = $('#board-hint');
+    if (hint) hint.textContent = host ? t('board.draw') : t('board.watch');
+    const canvas = $<HTMLCanvasElement>('#board-canvas');
+    if (canvas?.style) canvas.style.cursor = host ? 'crosshair' : 'default';
+  }
+
+  private renderBoard(): void {
+    const canvas = $<HTMLCanvasElement>('#board-canvas');
+    if (!canvas || typeof canvas.getContext !== 'function') return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#fffdf6';
+    ctx.fillRect(0, 0, w, h);
+    const paint = (stroke: { color: string; width: number; points: [number, number][] }): void => {
+      ctx.strokeStyle = stroke.color;
+      ctx.lineWidth = Math.max(1, stroke.width * (w / 300));
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      stroke.points.forEach(([x, y], index) => {
+        const px = x * w;
+        const py = y * h;
+        if (index === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    };
+    for (const stroke of this.boardStrokes) paint(stroke);
+    if (this.boardDraft) paint({ color: '#1f1a17', width: 3, points: this.boardDraft });
+  }
+
   // RP-33: links the host pins. Only joined peers get them; the address is
   // opened by the person's own click (a plain anchor), never fetched for them.
   private pinnedLinks: { id: string; title: string; url: string }[] = [];

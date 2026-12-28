@@ -146,3 +146,9 @@ dialog::backdrop {overflow:hidden;overscroll-behavior:contain;}
 /* RP-33: pinned links. */
 .links-anchor { color: var(--accent-ink); text-decoration: underline; overflow-wrap: anywhere; }
 .links-remove { margin-left: auto; }
+
+/* RP-36: whiteboard panel (host draws, everyone watches). */
+.board-panel {position:fixed;right:16px;bottom:96px;width:320px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px;z-index:69;font-size:13px;}
+.board-head {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;}
+.board-canvas {display:block;width:100%;height:auto;aspect-ratio:5/3;border:1px solid var(--border);border-radius:10px;background:#fffdf6;touch-action:none;}
+.board-hint {margin:6px 0 0;font-size:12px;color:var(--ink-2);}
