@@ -36,6 +36,7 @@ import { attendanceRows } from './attendance.js';
 import { attendanceSheet } from './attendance-export.js';
 import { runRoomTool } from './agentRooms.js';
 import { listTemplates, saveTemplate } from './templates.js';
+import { normalizeReminder } from './reminders.js';
 import { canHost, currentRoom, transferRoom } from './roomAccess.js';
 import { activeAccount } from './departmentAccounts.js';
 import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
@@ -686,6 +687,23 @@ export async function handleApi(
     const meeting = store.data.meetings[roomId];
     const rows = attendanceRows(meeting?.attendance ?? [], meeting?.breaks ?? [], Date.now());
     return sendJson(res, 200, { roomId, rows, verified: { account: rows.filter((r) => r.verified === 'account').length, connection: rows.filter((r) => r.verified === 'connection').length } });
+  }
+  // RP-32: e-mail reminder for a scheduled room. Opt-in, host only; a lead
+  // time is required and the reminder is sent at most once per start time.
+  if (method === 'POST' && path.startsWith('/api/rooms/') && path.endsWith('/reminder')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/reminder'.length);
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!room) return sendJson(res, 404, { error: 'not-found' });
+    if (!canHost(s, room)) return sendJson(res, 403, { error: 'forbidden' });
+    const b = await body(req);
+    const reminder = normalizeReminder(b);
+    if (!reminder) return sendJson(res, 400, { error: 'invalid-input' });
+    if (reminder.enabled && typeof room.scheduledAt !== 'number') return sendJson(res, 409, { error: 'not-scheduled' });
+    room.reminder = reminder;
+    store.save();
+    return sendJson(res, 200, { ok: true, reminder, scheduledAt: room.scheduledAt ?? null });
   }
   if (method === 'DELETE' && path.startsWith('/api/rooms/')) {
     const s = validateSession(sessionCookie(req));

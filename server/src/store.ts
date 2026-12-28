@@ -47,6 +47,8 @@ export interface RoomRecord {
   audience?: string;
   important?: boolean;
   publicSchedule?: boolean; // Only literal true opts in.
+  reminder?: { enabled: boolean; leadMinutes: number }; // RP-32, opt-in per room.
+  reminderSent?: string[]; // Keys already sent, capped.
 }
 
 export interface MeetingEvent {

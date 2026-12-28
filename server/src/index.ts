@@ -1,6 +1,7 @@
 import http from 'node:http';
 import {checkpoint, recover} from './sessions.js';
 import { store } from './store.js';
+import { runReminders } from './reminderJob.js';
 import { pruneAuth } from './auth.js';
 import { SfuManager } from './sfu/SfuManager.js';
 import { createSignalingServer } from './signaling/signalingServer.js';
@@ -20,6 +21,9 @@ async function main(): Promise<void> {
   setInterval(() => {
     try { pruneAuth(); store.retain(); } catch (e) { logger.error('Prune failed', e); }
   }, 3600_000).unref();
+  setInterval(() => {
+    void runReminders().catch((e) => logger.error('Reminder pass failed', e));
+  }, 30_000).unref();
   for (const signal of ['SIGTERM','SIGINT']) process.once(signal, () => {
     checkpoint(true);
     process.exit(0);
