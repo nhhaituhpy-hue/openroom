@@ -1741,11 +1741,15 @@ class App {
     if (!panel || !navigator.mediaDevices?.getSupportedConstraints) return;
     const supported = supportedAudioOptions(navigator.mediaDevices.getSupportedConstraints());
     if (!supported.length) { panel.classList.add('hidden'); return; }
-    const inputs: Array<[string, AudioOptionKey]> = [['#opt-echo', 'echoCancellation'], ['#opt-noise', 'noiseSuppression'], ['#opt-gain', 'autoGainControl']];
-    for (const [selector, key] of inputs) {
+    const summary = panel.querySelector('summary');
+    if (summary) summary.textContent = t('audio.title');
+    const inputs: Array<[string, AudioOptionKey, string]> = [['#opt-echo', 'echoCancellation', 'audio.echo'], ['#opt-noise', 'noiseSuppression', 'audio.noise'], ['#opt-gain', 'autoGainControl', 'audio.gain']];
+    for (const [selector, key, labelKey] of inputs) {
       const input = $<HTMLInputElement>(selector);
       const label = input?.parentElement;
       if (!input || !label) continue;
+      const caption = label.querySelector('span');
+      if (caption) caption.textContent = t(labelKey);
       const offered = supported.includes(key);
       label.classList.toggle('hidden', !offered);
       input.checked = this.audioOptions[key];
