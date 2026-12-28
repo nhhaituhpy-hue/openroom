@@ -23,7 +23,10 @@ import { canHost, currentRoom } from '../roomAccess.js';
 import { validateSession, watchSession, type Session } from '../auth.js';
 import { preserveManagerTails, type ManagerRecorder, logMeetingEvent, touchMeetingPeak, memberStatus, pause, resume, stop } from '../sessions.js';
 import { isReactionIcon, ReactionLimiter } from '../reactions.js';
+import { QuestionStore } from '../questions.js';
 import type { ChatMessage, PeerRole } from '../types.js';
+
+const questionStores = new Map<string, QuestionStore>();
 
 const ROOM_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
@@ -741,6 +744,28 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       for (const other of sfu.getRoom(roomId)?.listPeers() ?? []) {
         io.to(other.id).emit('reaction:show', message);
       }
+    });
+
+    // --- Q&A -------------------------------------------------------------
+    // Questions stay in memory for the session. Any joined peer may ask one;
+    // only a host may mark one answered. Peers still waiting in the lobby are
+    // not in the room's peer list, so they never receive the list.
+    const questions = questionStores.get(roomId ?? '') ?? new QuestionStore();
+    if (roomId) questionStores.set(roomId, questions);
+    const broadcastQuestions = (): void => {
+      const list = questions.list();
+      for (const other of sfu.getRoom(roomId ?? '')?.listPeers() ?? []) io.to(other.id).emit('questions', list);
+    };
+    socket.on('question:add', (data: any) => {
+      if (!peer || !roomId) return;
+      if (!reactions.allow(peer.id, Date.now())) return;
+      const added = questions.add({ peerId: peer.id, displayName: peer.displayName, text: data?.text });
+      if (added) broadcastQuestions();
+    });
+    socket.on('question:answer', (data: any) => {
+      if (!peer || !roomId) return;
+      if (!questions.setAnswered(String(data?.id ?? ''), Boolean(data?.answered), peer.role)) return;
+      broadcastQuestions();
     });
 
     socket.on('approve-speak', (data: any) => {
