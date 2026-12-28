@@ -338,6 +338,17 @@
         <select id="speaker-select" class="ctrl speaker-select hidden" data-i18n-title="speaker.title"></select>
         <div id="reactions" class="reactions hidden"></div>
         <div id="reaction-layer" class="reaction-layer" aria-live="polite"></div>
+        <section id="agenda-panel" class="poll-panel agenda-panel hidden">
+          <h3 id="agenda-title" class="poll-title"></h3>
+          <form id="agenda-form" class="poll-form hidden">
+            <input id="agenda-item-title" class="poll-input" maxlength="120" autocomplete="off">
+            <input id="agenda-presenter" class="poll-input" maxlength="80" autocomplete="off">
+            <input id="agenda-minutes" class="poll-input" type="number" min="1" max="600" step="1" value="10" inputmode="numeric">
+            <button id="agenda-add" class="poll-open" type="submit"></button>
+          </form>
+          <ol id="agenda-list" class="agenda-list"></ol>
+          <button id="agenda-clear" class="ghost compact hidden" type="button"></button>
+        </section>
         <section id="poll-panel" class="poll-panel hidden">
           <h3 id="poll-title" class="poll-title"></h3>
           <form id="poll-form" class="poll-form hidden">

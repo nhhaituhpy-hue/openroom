@@ -71,6 +71,7 @@ export interface MeetingRecord {
   uniqueNames: string[];
   events: MeetingEvent[];
   attendance?: { id: string; name: string; role: string; email?: string; from: number; to?: number }[];
+  agenda?: { id: string; title: string; presenter: string; minutes: number }[];
   breaks?: { from: number; to?: number }[];
   clock?: {
     elapsed: number;
