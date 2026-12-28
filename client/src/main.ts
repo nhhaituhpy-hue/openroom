@@ -135,6 +135,7 @@ class App {
   private micProducer: any = null;
   private micDeviceId = '';
   private camDeviceId = '';
+  private speakerId = '';
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private webcamProducer: any = null;
   private readonly screen = new ScreenShare();
@@ -332,6 +333,9 @@ class App {
     const camSelect = $<HTMLSelectElement>('#cam-select');
     camSelect.addEventListener('change', () => { if (camSelect.value) void this.switchCam(camSelect.value); });
     navigator.mediaDevices?.addEventListener?.('devicechange', () => void this.fillCamSelect());
+    const speakerSelect = $<HTMLSelectElement>('#speaker-select');
+    speakerSelect.addEventListener('change', () => { if (speakerSelect.value) void this.setSpeaker(speakerSelect.value); });
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => void this.fillSpeakerSelect());
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
@@ -451,6 +455,7 @@ class App {
   private playRemoteAudio(): void {
     const audio = $<HTMLAudioElement>('#remote-audio');
     if (audio.srcObject !== this.remoteAudioStream) audio.srcObject = this.remoteAudioStream;
+    void this.fillSpeakerSelect();
     audio.play().then(
       () => dismissToast('audio'),
       (err: Error) => {
@@ -1722,6 +1727,40 @@ class App {
       }));
       select.classList.remove('hidden');
     } catch { select.classList.add('hidden'); }
+  }
+
+  // Output selection only exists where the browser can actually route audio
+  // (HTMLMediaElement.setSinkId). It changes playback alone: microphones,
+  // cameras and the recording mix are untouched, and browsers without it keep
+  // playing through the default output with no picker shown.
+  private async fillSpeakerSelect(): Promise<void> {
+    const select = $<HTMLSelectElement>('#speaker-select');
+    const audio = $<HTMLAudioElement>('#remote-audio');
+    if (!select) return;
+    if (!audio || typeof audio.setSinkId !== 'function' || !navigator.mediaDevices?.enumerateDevices) { select.classList.add('hidden'); return; }
+    try {
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'audiooutput');
+      if (devices.length < 2) { select.replaceChildren(); select.classList.add('hidden'); return; }
+      select.replaceChildren(...devices.map((device, index) => {
+        const option = document.createElement('option');
+        option.value = device.deviceId;
+        option.textContent = device.label || t('speaker.device', { n: String(index + 1) });
+        option.selected = device.deviceId === this.speakerId;
+        return option;
+      }));
+      select.classList.remove('hidden');
+    } catch { select.classList.add('hidden'); }
+  }
+
+  private async setSpeaker(deviceId: string): Promise<void> {
+    const audio = $<HTMLAudioElement>('#remote-audio');
+    if (!audio || typeof audio.setSinkId !== 'function') return;
+    try {
+      await audio.setSinkId(deviceId);
+      this.speakerId = deviceId;
+    } catch {
+      toast(t('speaker.failed'), { key: 'media', tone: 'warn' });
+    }
   }
 
   // The camera picker only exists while a webcam is live, so choosing an input
