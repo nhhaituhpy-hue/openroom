@@ -772,6 +772,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'board.clear': 'Clear board',
     'group.title': 'Breakout groups',
     'group.create': 'New group',
+    'group.end': 'End all groups',
     'group.invite': 'Invite',
     'group.inviteText': 'Join {name}?',
     'group.accept': 'Join group',

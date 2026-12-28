@@ -2145,6 +2145,18 @@ class App {
         });
       });
     }
+    const end = $('#group-end');
+    if (end) {
+      end.textContent = t('group.end');
+      end.addEventListener('click', () => {
+        if (!this.socket?.connected || this.selfRole !== 'host') return;
+        this.socket.emit('groups:end', {}, (ack: any) => {
+          if (!ack?.ok) { toast(t('group.failed'), { key: 'group', tone: 'warn' }); return; }
+          this.groups = [];
+          this.syncGroupUi();
+        });
+      });
+    }
     const leave = $('#group-leave');
     if (leave) {
       leave.textContent = t('group.leave');
@@ -2192,6 +2204,8 @@ class App {
     }
     const section = $('#groups-section');
     if (section) section.classList.toggle('hidden', this.selfRole !== 'host');
+    const end = $('#group-end');
+    if (end) end.classList.toggle('hidden', this.selfRole !== 'host' || !(this.groups ?? []).length);
     const list = $('#groups-list');
     if (list && this.selfRole === 'host') {
       list.replaceChildren();
