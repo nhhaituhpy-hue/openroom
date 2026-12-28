@@ -1,9 +1,11 @@
 import { initStoragePolicy } from './storage-policy';
+import { showBranding } from './branding';
 import { initStorageReport } from './storage-report';
 import { initResources } from './resources';
 import { initUsage } from './usage';
 import { initConfigBackup } from './config-backup';
 import { initConfigRestore } from './config-restore';
+import { initBrandingAdmin } from './branding-admin';
 import { copyCode } from './invite-copy';
 import { initDriveSettings } from './drive-settings';
 import { initAdminRoom } from './admin-room';
@@ -43,6 +45,8 @@ initResources();
 const usage = initUsage();
 const configBackup = initConfigBackup();
 const configRestore = initConfigRestore();
+const brandingAdmin = initBrandingAdmin();
+void showBranding();
 const drive = initDriveSettings(cfg => {
   storage.load(cfg);
   lastCfg = cfg;
@@ -271,6 +275,7 @@ async function loadDashboard(): Promise<void> {
     usage?.show();
     configBackup?.show();
     configRestore?.show();
+    brandingAdmin?.show();
     $('#privacy-section').hidden = !Number.isInteger(privacy.retentionDays) || !Array.isArray(privacy.downloads);
     daysInput.value = String(privacy.retentionDays ?? '');
     downloads = privacy.downloads ?? [];

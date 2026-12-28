@@ -1,4 +1,5 @@
 import { formatCountdown } from './countdown';
+import { showBranding } from './branding';
 import { partDay } from './record-day';
 import { inviteCode } from './host-model';
 import { copyCode } from './invite-copy';
@@ -4427,3 +4428,4 @@ class App {
 }
 
 new App();
+void showBranding();
