@@ -133,6 +133,7 @@ class App {
   private recvTransport: any = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private micProducer: any = null;
+  private micDeviceId = '';
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private webcamProducer: any = null;
   private readonly screen = new ScreenShare();
@@ -324,6 +325,9 @@ class App {
       $('#raise-hand-btn').focus();
     });
     $<HTMLButtonElement>('#mic-btn').addEventListener('click', () => void this.toggleMic());
+    const micSelect = $<HTMLSelectElement>('#mic-select');
+    micSelect.addEventListener('change', () => { if (micSelect.value) void this.switchMic(micSelect.value); });
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => void this.fillMicSelect());
     $<HTMLButtonElement>('#cam-btn').addEventListener('click', () => void this.toggleCam());
     $<HTMLButtonElement>('#share-btn').addEventListener('click', () => void this.toggleShare());
     $<HTMLButtonElement>('#record-btn').addEventListener('click', () => void this.toggleRecording());
@@ -1581,6 +1585,16 @@ class App {
       if (mic) {
         this.micProducer = producer;
         this.micMuted = false;
+        void this.fillMicSelect();
+        track.addEventListener('ended', () => {
+          if (this.micProducer !== producer) return;
+          this.micProducer = null;
+          this.micMuted = true;
+          try { producer.close(); } catch { /* noop */ }
+          if (this.socket.connected) this.socket.emit('closeProducer', { producerId: producer.id });
+          toast(t('mic.ended'), { key: 'media', tone: 'warn' });
+          this.render();
+        });
       } else {
         this.webcamProducer = producer;
         this.camOff = false;
@@ -1679,6 +1693,55 @@ class App {
       }
     } catch {
       if (epoch === this.speakEpoch) toast(t('toast.media'), { key: 'media', tone: 'warn' });
+    } finally {
+      if (epoch === this.speakEpoch) this.mediaBusy = false;
+      this.render();
+    }
+  }
+
+  // Only shown when the browser reports more than one microphone; labels are
+  // blank until permission is granted, so unnamed inputs get a number.
+  private async fillMicSelect(): Promise<void> {
+    const select = $<HTMLSelectElement>('#mic-select');
+    if (!select) return;
+    if (!this.micProducer || !navigator.mediaDevices?.enumerateDevices) { select.classList.add('hidden'); return; }
+    try {
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'audioinput');
+      if (devices.length < 2) { select.replaceChildren(); select.classList.add('hidden'); return; }
+      select.replaceChildren(...devices.map((device, index) => {
+        const option = document.createElement('option');
+        option.value = device.deviceId;
+        option.textContent = device.label || t('mic.device', { n: String(index + 1) });
+        option.selected = device.deviceId === this.micDeviceId;
+        return option;
+      }));
+      select.classList.remove('hidden');
+    } catch { select.classList.add('hidden'); }
+  }
+
+  // Replace the live microphone: the new source is published first, then the
+  // old producer is closed so the far side never hears both.
+  private async switchMic(deviceId: string): Promise<void> {
+    if (this.mediaBusy || !this.sendTransport || !this.selfCanSpeak || this.rest.paused || !this.micProducer) return;
+    const epoch = this.speakEpoch;
+    this.mediaBusy = true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } } });
+      if (epoch !== this.speakEpoch || !this.micProducer) { stream.getTracks().forEach((track) => track.stop()); return; }
+      const previous = this.micProducer;
+      const wasMuted = this.micMuted;
+      await this.publishDevice(stream.getAudioTracks()[0], epoch);
+      if (this.micProducer === previous || !this.micProducer) { stream.getTracks().forEach((track) => track.stop()); return; }
+      if (wasMuted) {
+        await this.micProducer.pause();
+        this.micMuted = true;
+        this.socket.emit('pauseProducer', { producerId: this.micProducer.id });
+      }
+      previous.close();
+      if (this.socket.connected) this.socket.emit('closeProducer', { producerId: previous.id });
+      this.micDeviceId = deviceId;
+    } catch {
+      if (epoch === this.speakEpoch) toast(t('mic.switch'), { key: 'media', tone: 'warn' });
     } finally {
       if (epoch === this.speakEpoch) this.mediaBusy = false;
       this.render();

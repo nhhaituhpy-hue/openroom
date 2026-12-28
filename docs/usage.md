@@ -151,3 +151,5 @@ Use [HTTPS and reachable media ports](deployment.md), then copy a fresh invitati
 ## OpenAI API summaries (optional)
 
 OpenRoom works without OpenAI. With consent for external audio processing, enter your own key in `/admin`, set a duration limit and choose a lesson or meeting in the **Recording library**. Off by default; API charges apply. [Configure, use and delete summaries](ai-summary.md).
+
+While your microphone is on, a picker appears next to the mic button when the browser reports more than one input. Choosing another input publishes it at once and stops the old one, and a microphone that is unplugged or loses permission is closed instead of staying published.
