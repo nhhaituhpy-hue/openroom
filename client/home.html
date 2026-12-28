@@ -46,6 +46,7 @@
         <section class="quick">
           <button id="new-meeting" class="primary big"><span class="ico" data-icon="video"></span><span data-i18n="home.new"></span></button>
           <button id="schedule" class="ghost big"><span class="ico" data-icon="calendar"></span><span data-i18n="home.schedule"></span></button>
+          <button id="series" class="ghost big"><span class="ico" data-icon="calendar"></span><span data-i18n="series.open"></span></button>
           <a id="calendar-link" href="/calendar" class="ghost big hidden"><span class="ico" data-icon="calendar"></span><span data-sched="calendar"></span></a>
           <div class="host-join">
             <div class="join-by-code">
@@ -150,6 +151,46 @@
             <span id="sched-status" class="note" role="status" tabindex="-1"></span>
             <button type="button" id="sched-dismiss" class="ghost" data-i18n="home.cancel"></button>
             <button type="submit" id="sched-submit" class="primary"></button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="series-dialog" aria-labelledby="series-title">
+        <form id="series-form" method="dialog" novalidate autocomplete="off">
+          <div class="dialog-head">
+            <h2 id="series-title" data-i18n="series.title"></h2>
+            <button type="button" id="series-cancel" class="ghost icon-only" data-icon="x" data-i18n-title="home.cancel"></button>
+          </div>
+          <div class="sched-content">
+            <div class="sched-field">
+              <label for="series-name" data-i18n="series.name"></label>
+              <input id="series-name" type="text" maxlength="100" required />
+            </div>
+            <div class="sched-when">
+              <div class="sched-field">
+                <label for="series-weekday" data-i18n="series.weekday"></label>
+                <select id="series-weekday"></select>
+              </div>
+              <div class="sched-field">
+                <label for="series-start" data-i18n="series.start"></label>
+                <input id="series-start" type="date" required />
+              </div>
+              <div class="sched-field">
+                <label for="series-time" data-i18n="series.time"></label>
+                <input id="series-time" type="time" value="09:00" required />
+              </div>
+              <div class="sched-field">
+                <label for="series-count" data-i18n="series.count"></label>
+                <input id="series-count" type="number" min="1" max="52" step="1" value="4" required />
+              </div>
+            </div>
+            <p id="series-hint" data-i18n="series.hint"></p>
+            <ul id="series-days" class="series-days"></ul>
+            <p id="series-status" role="status"></p>
+            <div class="dialog-actions">
+              <button type="button" id="series-close" class="ghost" data-i18n="home.cancel"></button>
+              <button type="submit" id="series-save" class="primary" data-i18n="series.save"></button>
+            </div>
           </div>
         </form>
       </dialog>
