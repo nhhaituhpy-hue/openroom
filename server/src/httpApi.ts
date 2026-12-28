@@ -33,6 +33,7 @@ import { LegacyDriveLocked, disconnectDrive, effectiveDrive, applyDriveSettings,
 import { store, validPolicy, type StoragePolicy } from './store.js';
 import { createSeries, editSeriesOccurrence } from './agentRooms.js';
 import { attendanceRows } from './attendance.js';
+import { attendanceSheet } from './attendance-export.js';
 import { canHost, currentRoom, transferRoom } from './roomAccess.js';
 import { activeAccount } from './departmentAccounts.js';
 import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
@@ -626,6 +627,26 @@ export async function handleApi(
     return sendJson(res, 200, { ok: true, ...next });
   }
 
+  // RP-29: the same attendance report as an .xlsx download. Host only, and
+  // only the rows of this room are written to the file.
+  if (method === 'GET' && path.startsWith('/api/rooms/') && path.endsWith('/attendance.xlsx')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/attendance.xlsx'.length);
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!room) return sendJson(res, 404, { error: 'not-found' });
+    if (!canHost(s, room)) return sendJson(res, 403, { error: 'forbidden' });
+    const meeting = store.data.meetings[roomId];
+    const { fileName, buffer } = attendanceSheet(room.name, meeting?.attendance ?? [], meeting?.breaks ?? [], Date.now());
+    res.writeHead(200, {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Length': buffer.length,
+      'Content-Disposition': `attachment; filename="${fileName}"`,
+      'Cache-Control': 'no-store',
+    });
+    res.end(buffer);
+    return true;
+  }
   // RP-28: attendance of one room, host only. Rows are keyed by account or
   // connection, never by display name, and break time is excluded.
   if (method === 'GET' && path.startsWith('/api/rooms/') && path.endsWith('/attendance')) {
