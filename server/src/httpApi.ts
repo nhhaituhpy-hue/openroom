@@ -111,7 +111,9 @@ function readRaw(req: http.IncomingMessage, max: number): Promise<Buffer | null>
     req.on('data', (c: Buffer) => {
       if (done) return;
       size += c.length;
-      if (size > max) { done = true; resolve(null); req.destroy(); return; }
+      // Drain a little past the cap so the caller can still answer 413 instead
+      // of the socket dying under the client; a runaway body is cut off.
+      if (size > max) { done = true; resolve(null); if (size > max * 2) req.destroy(); else req.resume(); return; }
       chunks.push(c);
     });
     req.on('end', () => { if (!done) { done = true; resolve(Buffer.concat(chunks)); } });
