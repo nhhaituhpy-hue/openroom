@@ -2225,6 +2225,10 @@ class App {
 
   private async applyGroupState(ack: any): Promise<void> {
     this.releaseMedia();
+    // A different room has a different conversation: do not carry the old log over.
+    $<HTMLDivElement>('#chat-log')?.replaceChildren();
+    this.chatUnread = 0;
+    this.lastChat = { peerId: '', ts: 0 };
     this.routerCaps = ack.routerRtpCapabilities;
     this.selfId = ack.selfId ?? this.selfId;
     this.selfCanSpeak = !!ack.canSpeak;
