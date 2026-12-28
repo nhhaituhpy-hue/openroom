@@ -153,3 +153,5 @@ Cấu hình [HTTPS và cổng truyền âm thanh, hình ảnh](deployment.md#tri
 Không cần OpenAI để sử dụng OpenRoom. Nếu có sự đồng ý xử lý âm thanh qua dịch vụ bên ngoài, quản trị viên có thể nhập khóa riêng tại `/admin`, chọn giới hạn thời lượng, rồi mở **Thư viện bản ghi** để tóm tắt từng phiên học hoặc họp. Mặc định tắt, có phí API. [Cài đặt, sử dụng và xóa bản tóm tắt](ai-summary.vi.md).
 
 Khi mic đang bật và trình duyệt báo có nhiều hơn một đầu vào, một hộp chọn hiện cạnh nút mic. Chọn đầu vào khác sẽ phát ngay nguồn mới và dừng nguồn cũ; mic bị rút hoặc bị thu hồi quyền sẽ được đóng lại thay vì tiếp tục phát.
+
+Bảng **Xử lý âm thanh** xuất hiện khi trình duyệt hỗ trợ các ràng buộc âm thanh (khử vọng, lọc ồn, tự động tăng âm). Mỗi dòng chỉ hiện khi `getSupportedConstraints()` báo có; tích vào sẽ phát lại mic đang bật và không bị tắt với ràng buộc mới, và không có gì trong đó tự bật mic.
