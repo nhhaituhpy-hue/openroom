@@ -5,6 +5,7 @@ import {
   type Generation, type Settings, type SummaryState,
 } from './ai-client';
 import { local, start, validDriveId, type Group } from './recording-library-model';
+import { buildMinutes } from './minutes-model';
 import './ai.css';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -192,6 +193,9 @@ export function initAi(date: (ts: number) => string, expire: () => void) {
   let request: AbortController | undefined;
   let error = '', notice = '', exported = '', mode: 'view' | 'delete' | 'regenerate' = 'view';
   let invalid = false, writing = false, suspended = false;
+  // RP-43: set by the recording library so a minutes entry can open the right
+  // part at the right offset. Without it the entries stay plain text.
+  let seekRecording: ((group: Group, index: number, offsetMs: number) => void) | undefined;
   const active = () => group?.parts[0].id;
 
   function reconcile(target: Group) {
@@ -275,6 +279,7 @@ export function initAi(date: (ts: number) => string, expire: () => void) {
     part('output').hidden = !available || !saved || mode !== 'view';
     part('text').textContent = !part('output').hidden && saved ? saved.text : '';
     part('text').lang = saved?.language ?? '';
+    renderMinutes(part('output').hidden || mode !== 'view' ? undefined : saved);
     part('details').textContent = saved ? `${msg(saved.kind)} · ${msg(saved.language)} · ${date(saved.createdAt)}` : '';
     part('export').textContent = msg(exported);
     part('confirmation').hidden = mode !== 'delete';
@@ -292,6 +297,54 @@ export function initAi(date: (ts: number) => string, expire: () => void) {
       control.disabled = control.id === 'summary-close' ? writing : !!request;
     }
   }
+  // RP-43: only a timestamp the summary text really carries, and only where the
+  // recording covers it, becomes a button. Missing parts are said out loud.
+  function renderMinutes(saved: SummaryState['summary'] | undefined) {
+    const box = document.getElementById('summary-minutes');
+    const list = document.getElementById('summary-minutes-list');
+    const note = document.getElementById('summary-minutes-note');
+    if (!box || !list || !note || !group) return;
+    list.textContent = '';
+    note.textContent = '';
+    const doc = saved ? buildMinutes(saved.text, group.parts) : undefined;
+    box.hidden = !doc;
+    if (!doc) return;
+    const notes: string[] = [];
+    if (doc.warnings.includes('no-timestamps')) notes.push('minutesNone');
+    if (doc.warnings.includes('gap')) notes.push('minutesGap');
+    if (doc.warnings.includes('beyond')) notes.push('minutesBeyond');
+    if (doc.warnings.includes('unlinked')) notes.push('minutesUnlinked');
+    note.textContent = notes.map((key) => msg(key)).join(' ');
+    const clock = (atMs: number) => {
+      const total = Math.floor(atMs / 1000);
+      return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+    };
+    for (const segment of doc.segments) {
+      const item = document.createElement('li');
+      const text = document.createElement('span');
+      text.textContent = segment.text;
+      if (segment.source && seekRecording) {
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'ghost compact';
+        open.textContent = clock(segment.atMs);
+        open.setAttribute('aria-label', t('ai.minutesOpen', { t: clock(segment.atMs) }));
+        open.onclick = () => {
+          if (!group || !segment.source) return;
+          seekRecording?.(group, segment.source.index, segment.source.offsetMs);
+          dialog.close();
+        };
+        item.append(open, text);
+      } else {
+        const stamp = document.createElement('span');
+        stamp.className = 'muted';
+        stamp.textContent = `${clock(segment.atMs)} · ${msg('minutesNoSource')}`;
+        item.append(stamp, text);
+      }
+      list.append(item);
+    }
+  }
+
   function failure(id: string, failure: unknown) {
     watch.stop(id);
     known.delete(id);
@@ -471,6 +524,7 @@ export function initAi(date: (ts: number) => string, expire: () => void) {
     if (event.persisted && !el('dash-view').classList.contains('hidden')) settings.show();
   });
   return { show: settings.show, clear,
+    setSeek(fn: (group: Group, index: number, offsetMs: number) => void) { seekRecording = fn; },
     button(group: Group) {
       reconcile(group);
       const trigger = document.createElement('button');

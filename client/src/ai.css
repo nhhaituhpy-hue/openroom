@@ -71,3 +71,10 @@
   #summary-dialog .section-head { gap: 6px; }
   #summary-text { padding: 10px; }
 }
+
+/* RP-43: minutes with source timestamps. */
+.summary-minutes {margin-top:12px;}
+.summary-minutes h3 {margin:0 0 4px;font-size:14px;}
+.summary-minutes-list {margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;}
+.summary-minutes-list li {display:flex;gap:8px;align-items:baseline;}
+.summary-minutes-list button {flex:none;font-variant-numeric:tabular-nums;}
