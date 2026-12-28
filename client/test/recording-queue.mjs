@@ -94,3 +94,12 @@ test('RP-13 the panel is opt-in, bound to the signed-in account and never sends 
     assert.equal(i18n.split(`'${key}'`).length - 1, 2, `${key} in both languages`);
   }
 });
+
+test('RP-13 switching the queue on also keeps a part that already failed', async () => {
+  const { readFileSync } = await import('node:fs');
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const toggle = main.slice(main.indexOf('private toggleQueue('), main.indexOf('private async loadQueue('));
+  assert.match(toggle, /this\.recParts\.kept\(row\.part\)/);
+  assert.match(toggle, /void this\.keepLocally\(row\.part, kept\.blob, kept\.upload, this\.recSection\)/);
+  assert.match(main, /this\.recSection=this\.recRun\.section/);
+});

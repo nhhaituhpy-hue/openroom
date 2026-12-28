@@ -202,6 +202,7 @@ class App {
   private recQueue?: LocalQueue;
   private queueList: QueuedPart[] = [];
   private queueLoaded?: string;
+  private recSection = '';
   private recCanvas: HTMLCanvasElement | null = null;
   private recInterval: number | null = null;
   private recAudioCtx: AudioContext | null = null;
@@ -1888,6 +1889,7 @@ class App {
       this.recRun={section:crypto.randomUUID(),roomId:this.hostRoomId,active:true,pending:0,failed:false,part:0,stream,
         name:new Date().toISOString().slice(0,19).replace(/[:T]/g,'-'),
         room:this.roomName||'Recording'};
+      this.recSection=this.recRun.section;
       this.syncVideoConsumers();
       this.beginPart();
       this.setRecStatus('recording');
@@ -2205,7 +2207,15 @@ class App {
   private toggleQueue(): void {
     const on = queueEnabled(localStorage.getItem(QUEUE_SETTING));
     if (on) localStorage.removeItem(QUEUE_SETTING);
-    else localStorage.setItem(QUEUE_SETTING, 'on');
+    else {
+      localStorage.setItem(QUEUE_SETTING, 'on');
+      // Parts that already failed before the switch was on are still held in
+      // memory; keep them too instead of asking for a new recording.
+      for (const row of this.recParts.list()) {
+        const kept = this.recParts.kept(row.part);
+        if (kept) void this.keepLocally(row.part, kept.blob, kept.upload, this.recSection);
+      }
+    }
     this.queueList = [];
     this.queueLoaded = undefined;
     this.renderPartStatus();
