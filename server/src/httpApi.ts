@@ -102,21 +102,23 @@ function readBody(req: http.IncomingMessage): Promise<any> {
   });
 }
 
-// Raw upload reader with its own cap; the JSON reader stays at 1 MB.
+// Raw upload reader with its own cap; the JSON reader stays at 1 MB. An
+// oversized body is read to the end and discarded so the client still receives
+// the 413 instead of a reset connection; beyond three times the cap it is cut.
 function readRaw(req: http.IncomingMessage, max: number): Promise<Buffer | null> {
   return new Promise((resolve) => {
     const chunks: Buffer[] = [];
     let size = 0;
+    let over = false;
     let done = false;
     req.on('data', (c: Buffer) => {
       if (done) return;
       size += c.length;
-      // Drain a little past the cap so the caller can still answer 413 instead
-      // of the socket dying under the client; a runaway body is cut off.
-      if (size > max) { done = true; resolve(null); if (size > max * 2) req.destroy(); else req.resume(); return; }
+      if (size > max * 3) { done = true; resolve(null); req.destroy(); return; }
+      if (size > max) { over = true; chunks.length = 0; return; }
       chunks.push(c);
     });
-    req.on('end', () => { if (!done) { done = true; resolve(Buffer.concat(chunks)); } });
+    req.on('end', () => { if (!done) { done = true; resolve(over ? null : Buffer.concat(chunks)); } });
     req.on('error', () => { if (!done) { done = true; resolve(null); } });
   });
 }
