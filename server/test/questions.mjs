@@ -35,8 +35,10 @@ test('RP-19 the signalling handlers check role on the server and skip the lobby'
   const start = src.indexOf("socket.on('question:add'");
   assert.ok(start > 0);
   const block = src.slice(start, src.indexOf("socket.on('approve-speak'", start));
-  assert.ok(block.includes("questions.setAnswered(String(data?.id ?? ''), Boolean(data?.answered), peer.role)"));
+  assert.ok(block.includes("questionStoreFor(roomId).setAnswered(String(data?.id ?? ''), Boolean(data?.answered), peer.role)"));
   assert.ok(block.includes('if (!peer || !roomId) return;'));
   assert.ok(src.includes("emit('questions', list)"));
+  assert.ok(!src.includes("questionStores.get(roomId ?? '') ?? new QuestionStore()"), 'the store must not be captured at connect time');
+  assert.ok(src.includes("questionStoreFor(roomId).add("), 'questions land in the room store');
   assert.ok(src.includes('for (const other of sfu.getRoom(roomId ?? \'\')?.listPeers() ?? []) io.to(other.id).emit(\'questions\', list)'), 'broadcast follows the room peer list, so lobby peers are excluded');
 });

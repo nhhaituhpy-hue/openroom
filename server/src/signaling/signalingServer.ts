@@ -28,6 +28,14 @@ import type { ChatMessage, PeerRole } from '../types.js';
 
 const questionStores = new Map<string, QuestionStore>();
 
+// One store per room, created on first use. It must not be captured when the
+// socket connects: at that moment the peer has not joined a room yet.
+function questionStoreFor(roomId: string): QuestionStore {
+  let store = questionStores.get(roomId);
+  if (!store) { store = new QuestionStore(); questionStores.set(roomId, store); }
+  return store;
+}
+
 const ROOM_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
 const entryState = (room: RoomRecord) => room.entry ?? { paused: false, revision: 0 };
@@ -750,21 +758,19 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
     // Questions stay in memory for the session. Any joined peer may ask one;
     // only a host may mark one answered. Peers still waiting in the lobby are
     // not in the room's peer list, so they never receive the list.
-    const questions = questionStores.get(roomId ?? '') ?? new QuestionStore();
-    if (roomId) questionStores.set(roomId, questions);
     const broadcastQuestions = (): void => {
-      const list = questions.list();
+      const list = questionStoreFor(roomId ?? '').list();
       for (const other of sfu.getRoom(roomId ?? '')?.listPeers() ?? []) io.to(other.id).emit('questions', list);
     };
     socket.on('question:add', (data: any) => {
       if (!peer || !roomId) return;
       if (!reactions.allow(peer.id, Date.now())) return;
-      const added = questions.add({ peerId: peer.id, displayName: peer.displayName, text: data?.text });
+      const added = questionStoreFor(roomId).add({ peerId: peer.id, displayName: peer.displayName, text: data?.text });
       if (added) broadcastQuestions();
     });
     socket.on('question:answer', (data: any) => {
       if (!peer || !roomId) return;
-      if (!questions.setAnswered(String(data?.id ?? ''), Boolean(data?.answered), peer.role)) return;
+      if (!questionStoreFor(roomId).setAnswered(String(data?.id ?? ''), Boolean(data?.answered), peer.role)) return;
       broadcastQuestions();
     });
 
