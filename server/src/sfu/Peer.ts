@@ -11,6 +11,8 @@ import type { PeerPublic, PeerRole } from '../types.js';
  *               raise-hand approval) before producing audio/video.
  */
 export class Peer {
+  assistant = false;
+
   public readonly id: string;
   public readonly displayName: string;
   public role: PeerRole;
