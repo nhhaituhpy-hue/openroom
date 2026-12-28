@@ -71,3 +71,41 @@ test('RP-25 another series is booked separately without touching the first', () 
   }
   assert.notEqual(snapshot, after);
 });
+
+test('RP-26 one occurrence can move or be cancelled, its siblings are untouched', () => {
+  const startDay = monday(4);
+  const args = { seriesId: 'series-edit-1', name: 'Văn', weekday: 1, startDay, timeOfDay: '09:00', count: 3 };
+  const made = run('rooms_series_create', args);
+  assert.equal(made.created.length, 3);
+  const snapshot = () => Object.fromEntries(Object.values(store.data.rooms).map((r) => [r.seriesDay, { at: r.scheduledAt, rev: r.scheduleRevision ?? 0 }]));
+  const before = snapshot();
+
+  const moved = run('rooms_series_edit', { seriesId: 'series-edit-1', day: made.days[1], action: 'reschedule', timeOfDay: '10:30' });
+  assert.equal(moved.action, 'reschedule');
+  const after = snapshot();
+  assert.equal(after[made.days[1]].at, Date.parse(`${made.days[1]}T10:30:00Z`));
+  assert.equal(after[made.days[1]].rev, 1);
+  assert.deepEqual(after[made.days[0]], before[made.days[0]], 'the first occurrence is unchanged');
+  assert.deepEqual(after[made.days[2]], before[made.days[2]], 'the third occurrence is unchanged');
+
+  const cancelled = run('rooms_series_edit', { seriesId: 'series-edit-1', day: made.days[2], action: 'cancel' });
+  assert.equal(cancelled.status, 'cancelled');
+  const left = Object.values(store.data.rooms).map((r) => r.seriesDay).sort();
+  assert.deepEqual(left, [made.days[0], made.days[1]].sort(), 'only the cancelled occurrence is gone');
+  assert.equal(snapshot()[made.days[1]].at, after[made.days[1]].at, 'the moved one stays moved');
+});
+
+test('RP-26 a running occurrence is refused and unknown days are not found', () => {
+  const startDay = monday(4);
+  const made = run('rooms_series_create', { seriesId: 'series-edit-2', name: 'Sử', weekday: 1, startDay, timeOfDay: '09:00', count: 2 });
+  const day = made.days[0];
+  const room = Object.values(store.data.rooms).find((r) => r.seriesDay === day);
+  const meeting = store.data.meetings[room.roomId];
+  meeting.clock = { ...(meeting.clock ?? {}), since: Date.now() - 60_000 }; // the room is running now
+  assert.throws(() => run('rooms_series_edit', { seriesId: 'series-edit-2', day, action: 'cancel' }), /in-progress/);
+  assert.throws(() => run('rooms_series_edit', { seriesId: 'series-edit-2', day, action: 'reschedule', timeOfDay: '11:00' }), /in-progress|in-progress/);
+  assert.equal(store.data.rooms[room.inviteCode].scheduledAt, room.scheduledAt, 'the running room keeps its time');
+  assert.throws(() => run('rooms_series_edit', { seriesId: 'series-edit-2', day: addDays(startDay, 28), action: 'cancel' }), /not-found/);
+  assert.throws(() => run('rooms_series_edit', { seriesId: 'series-edit-2', day, action: 'explode' }), /invalid-input/);
+  assert.throws(() => run('rooms_series_edit', { seriesId: 'series-edit-2', day, action: 'reschedule', timeOfDay: '7:00' }), /invalid-input/);
+});

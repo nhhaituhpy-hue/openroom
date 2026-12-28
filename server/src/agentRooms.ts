@@ -146,6 +146,7 @@ export function runRoomTool(name: string, args: Record<string, unknown>, sfu: Sf
   if (!store.data.admin.configured || !store.data.admin.email) throw new Error('not-found');
   if (name === 'rooms_create') return summary(create(args, canPublish), sfu);
   if (name === 'rooms_series_create') return createSeries(args, sfu, canPublish);
+  if (name === 'rooms_series_edit') return editSeriesOccurrence(args, sfu, canPublish);
   if (name === 'rooms_list') {
     const offset = integer(args.offset, 0, Number.MAX_SAFE_INTEGER, 0);
     const limit = integer(args.limit, 1, 100, 25);
@@ -210,4 +211,34 @@ export function createSeries(args: Record<string, unknown>, sfu: SfuManager, can
   }
   store.save();
   return { seriesId, days, created, skipped, keys: days.map((d) => seriesKey(seriesId, d)) };
+}
+
+// RP-26: change one occurrence of a series. Only that room is touched: a
+// reschedule moves its start time, a cancel closes it like any other room.
+// A room that is running (or on a break) is refused by the shared guards, so
+// an edit can never cut into a live session.
+export function editSeriesOccurrence(args: Record<string, unknown>, sfu: SfuManager, canPublish = false): Record<string, unknown> {
+  const { rooms } = store.data;
+  const seriesId = typeof args.seriesId === 'string' ? args.seriesId.trim() : '';
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(seriesId)) throw new Error('invalid-input');
+  const day = parseDay(args.day);
+  if (!day) throw new Error('invalid-input');
+  const room = Object.values(rooms).find((r) => r.seriesId === seriesId && r.seriesDay === day);
+  if (!room) throw new Error('not-found');
+  if (args.action === 'cancel') {
+    return { seriesId, day, action: 'cancel', ...cancel(room, sfu) };
+  }
+  if (args.action === 'reschedule') {
+    const time = typeof args.timeOfDay === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(args.timeOfDay) ? args.timeOfDay : undefined;
+    if (!time) throw new Error('invalid-input');
+    if (room.publicSchedule === true && !canPublish) throw new Error('forbidden');
+    const scheduledAt = Date.parse(`${day}T${time}:00Z`);
+    if (!(scheduledAt > Date.now())) throw new Error('invalid-input');
+    reschedule(room, {
+      scheduledAt: new Date(scheduledAt).toISOString(),
+      durationMinutes: args.durationMinutes ?? room.durationMinutes,
+    }, sfu);
+    return { seriesId, day, action: 'reschedule', ...summary(room, sfu) };
+  }
+  throw new Error('invalid-input');
 }

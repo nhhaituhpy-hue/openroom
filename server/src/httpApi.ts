@@ -31,7 +31,7 @@ import { allowInvite } from './joinLimit.js';
 import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './invites.js';
 import { LegacyDriveLocked, disconnectDrive, effectiveDrive, applyDriveSettings, saveRefreshToken } from './driveVault.js';
 import { store, validPolicy, type StoragePolicy } from './store.js';
-import { createSeries } from './agentRooms.js';
+import { createSeries, editSeriesOccurrence } from './agentRooms.js';
 import { canHost, currentRoom, transferRoom } from './roomAccess.js';
 import { activeAccount } from './departmentAccounts.js';
 import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
@@ -424,6 +424,23 @@ export async function handleApi(
     } catch (error) {
       const message = error instanceof Error ? error.message : 'error';
       return sendJson(res, message === 'invalid-input' ? 400 : 409, { error: message });
+    }
+  }
+  // RP-26: move or cancel one occurrence of a series (admin sessions, same
+  // account that booked it). Only that room is touched; a running room is
+  // refused by the shared guards.
+  if (method === 'POST' && path === '/api/series/edit') {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    if (s.role !== 'admin') return sendJson(res, 403, { error: 'forbidden' });
+    const b = await body(req);
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return sendJson(res, 400, { error: 'invalid-input' });
+    try {
+      return sendJson(res, 200, { ok: true, ...editSeriesOccurrence(b as Record<string, unknown>, sfu, true) });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      const status = message === 'invalid-input' ? 400 : message === 'not-found' ? 404 : message === 'forbidden' ? 403 : 409;
+      return sendJson(res, status, { error: message });
     }
   }
   if (method === 'POST' && path === '/api/rooms') {
