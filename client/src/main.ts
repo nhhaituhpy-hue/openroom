@@ -1302,7 +1302,18 @@ class App {
     this.socket.on('questions', (list: QaItem[]) => this.renderQuestions(list));
     this.socket.on('poll', (data: { poll: PollView | null; mine: string | null }) => this.renderPoll(data.poll, data.mine));
     this.socket.on('assistant:state', (data: { assistant: boolean }) => { this.assistant = data.assistant === true; this.renderWaiting(); });
-    this.socket.on('assistant:changed', (data: { peerId: string; assistant: boolean }) => { const peer = this.peers.get(data.peerId); if (peer) { (peer as unknown as { assistant?: boolean }).assistant = data.assistant === true; this.renderPeople(); } });
+    this.socket.on('assistant:changed', (data: { peerId: string; assistant: boolean }) => {
+      const peer = this.peers.get(data.peerId);
+      if (!peer) return;
+      (peer as unknown as { assistant?: boolean }).assistant = data.assistant === true;
+      // An existing roster row is not rebuilt by syncRows, so drop it and let
+      // renderPeople draw it again with the new label and aria-pressed.
+      for (const map of Object.values(this.rosterRows)) {
+        const row = map.get(data.peerId);
+        if (row) { row.remove(); map.delete(data.peerId); }
+      }
+      this.renderPeople();
+    });
     this.socket.on('chat', (msg: { peerId: string; displayName: string; text: string; ts: number }) => {
       this.addChatMessage(msg);
     });
