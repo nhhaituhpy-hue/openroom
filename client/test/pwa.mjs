@@ -31,8 +31,8 @@ test('RP-57 the installed app keeps only the shell: no invite URLs, no API or pr
   assert.equal(manifest.start_url, '/home');
   assert.equal(manifest.scope, '/');
   assert.equal(manifest.display, 'standalone');
-  assert.equal(manifest.theme_color, '#b4500b');
-  assert.equal(manifest.background_color, '#f4ecd8');
+  assert.equal(manifest.theme_color, '#2b45e3');
+  assert.equal(manifest.background_color, '#f8f8f6');
   assert.ok(!JSON.stringify(manifest).includes('?'), 'no invite or room URL in the manifest');
   for (const icon of manifest.icons) {
     assert.ok(existsSync(new URL(`../public${icon.src}`, import.meta.url)), `${icon.src} exists`);
@@ -43,6 +43,9 @@ test('RP-57 the installed app keeps only the shell: no invite URLs, no API or pr
   }
   assert.ok(manifest.icons.some((i) => i.purpose === 'maskable'));
 
+  for (const path of ['../index.html', '../home.html']) {
+    assert.ok(read(path).includes(`name="theme-color" content="${manifest.theme_color}"`), path);
+  }
   // only the home page links the manifest and registers the worker
   const home = read('../home.html');
   assert.ok(home.includes('<link rel="manifest" href="/manifest.webmanifest">') && home.includes('name="theme-color"'));

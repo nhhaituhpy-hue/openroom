@@ -1,3 +1,5 @@
-/* RP-52: resource view in the admin dashboard. */
-#resources ul {margin:4px 0 0;padding-left:18px;}
-#resources-scope {font-size:13px;}
+#resources-host { font-variant-numeric: tabular-nums; font-weight: 550; }
+#resources-scope { margin-top: 4px; font-size: 13px; }
+#resources-workers { list-style: none; margin: 12px 0 0; padding: 0; font-variant-numeric: tabular-nums; }
+#resources-workers li { padding-block: 8px; border-top: 1px solid var(--line); }
+#resources[data-state="unmeasured"] li { border: 0; padding: 12px; background: var(--surface-2); color: var(--ink-2); border-radius: var(--r-sm); }

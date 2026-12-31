@@ -56,8 +56,7 @@ export function initBrandingAdmin() {
     const url = logoUrl(view.hasLogo ? view.logoVersion : null);
     if (url) previewEl.src = url; else previewEl.removeAttribute('src');
     previewEl.hidden = !url;
-    if (view.accent) accentEl.value = view.accent.accent;
-    else if (!accentEl.dataset.touched) accentEl.value = '#b4500b';
+    if (!accentEl.dataset.touched) accentEl.value = view.accent?.accent ?? '#2b45e3';
     applyBranding(view);
     sync();
   }
@@ -77,6 +76,9 @@ export function initBrandingAdmin() {
       const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...init, headers: { 'X-OpenRoom': '1', ...(init.headers ?? {}) } });
       const data = await response.json().catch(() => null);
       if (response.ok && data?.ok) {
+        if (done === 'brand.resetAccentDone' || done === 'brand.resetDone' || done === 'brand.savedAccent') {
+          delete accentEl.dataset.touched;
+        }
         render(readBranding(data));
         status.textContent = t(done);
       } else {
@@ -125,7 +127,11 @@ export function initBrandingAdmin() {
       body: JSON.stringify({ reset: true, revision: current.revision }) }, 'brand.resetDone');
   });
 
-  render(null);
-  void refresh();
-  return { show() { section.hidden = false; } };
+  // The form exists on the signed-out page too. Fetch private settings only
+  // when the dashboard is authorized, not when the login screen is mounted.
+  sync();
+  return { show() {
+    section.hidden = false;
+    if (!current && !busy) void refresh();
+  } };
 }

@@ -11,7 +11,7 @@
       <main id="setup-view" class="join-screen hidden">
         <button class="lang-toggle" data-lang-toggle></button>
         <section class="join-card admin-card owner-card">
-          <div class="brand"><span class="brand-mark" data-icon="video"></span>OpenRoom</div>
+          <div class="brand"><span class="brand-mark" data-icon="door"></span>OpenRoom</div>
           <div id="owner-blocked" class="hidden" role="alert" data-i18n="owner.closed"></div>
           <form id="owner-form" class="hidden" method="post" novalidate>
             <p class="owner-step" data-i18n="owner.step1"></p>
@@ -24,7 +24,7 @@
             </label>
             <label>
               <span data-i18n="admin.email.label"></span>
-              <input id="setup-email" type="email" autocomplete="username" aria-describedby="setup-email-example" required />
+              <input id="setup-email" type="email" autocapitalize="none" spellcheck="false" autocomplete="username" aria-describedby="setup-email-example" required />
               <small class="field-example" id="setup-email-example" data-i18n="example.email"></small>
             </label>
             <label>
@@ -51,7 +51,7 @@
         <button type="button" class="ghost" data-page-back><span class="ico" data-icon="arrow-left"></span><span data-i18n="page.back"></span></button>
         <button class="lang-toggle" data-lang-toggle></button>
         <div class="join-card admin-card">
-          <h1 data-i18n="admin.login.title"></h1>
+          <h1><span class="brand-mark" data-icon="door"></span><span data-i18n="admin.login.title"></span></h1>
           <p class="tagline" data-i18n="admin.login.tagline"></p>
           <form id="login-form" novalidate method="post">
           <label>
@@ -71,14 +71,14 @@
           <div id="login-otp-row" class="hidden">
             <label>
               <span data-i18n="host.otp.label"></span>
-              <input id="login-otp" type="text" inputmode="numeric" maxlength="6" data-i18n-placeholder="host.otp.ph" aria-describedby="login-otp-example" />
+              <input id="login-otp" type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="6" data-i18n-placeholder="host.otp.ph" aria-describedby="login-otp-example" />
               <small class="field-example" id="login-otp-example" data-i18n="example.otp"></small>
             </label>
           </div>
           <button id="login-send" class="ghost block hidden" data-i18n="admin.login.send"></button>
           <a id="oidc-login" class="ghost block hidden" href="/api/auth/oidc/start" referrerpolicy="no-referrer" data-i18n="oidc.login"></a>
           <button id="login-verify" class="primary hidden" data-i18n="admin.login.verify"></button>
-          <div id="login-error" class="error hidden"></div>
+          <div id="login-error" class="error hidden" role="alert"></div>
         </div>
       </div>
 
@@ -87,333 +87,207 @@
         <header class="home-topbar">
           <div class="bar-inner">
             <button type="button" class="ghost" data-page-back><span class="ico" data-icon="arrow-left"></span><span data-i18n="page.back"></span></button>
-            <a class="brand" href="/home"><span class="brand-mark" data-icon="video"></span>OpenRoom</a>
+            <a class="brand" href="/home"><span class="brand-mark" data-icon="door"></span>OpenRoom</a>
             <div class="bar-end">
-              <a class="ghost compact" href="/home"><span class="ico" data-icon="layout-grid"></span><span data-i18n="admin.dash.rooms"></span></a>
+              <a class="ghost compact" href="/home" data-i18n-title="admin.dash.rooms"><span class="ico" data-icon="layout-grid"></span><span data-i18n="admin.dash.rooms"></span></a>
               <button class="lang-toggle" data-lang-toggle></button>
               <button id="dash-logout" class="ghost icon-only" data-icon="log-out" data-i18n-title="admin.dash.logout"></button>
             </div>
           </div>
         </header>
+        <nav id="admin-index" data-i18n-title="admin.dash.title" hidden>
+          <div class="admin-index-inner">
+            <button type="button" id="admin-menu" aria-expanded="false" aria-controls="admin-links">
+              <span class="ico" data-icon="layout-grid"></span><span data-admin-label="sections"></span>
+              <span id="admin-current"></span>
+            </button>
+            <div id="admin-links">
+              <a href="#admin-overview" aria-current="location"><span class="ico" data-icon="layout-grid"></span><span data-admin-label="overview"></span></a>
+              <a href="#admin-meetings"><span class="ico" data-icon="video"></span><span data-admin-label="meetings"></span></a>
+              <a href="#dash-recordings"><span class="ico" data-icon="play"></span><span data-i18n="admin.recordings.title"></span></a>
+              <a href="#admin-access"><span class="ico" data-icon="users"></span><span data-admin-label="access"></span></a>
+              <a href="#admin-storage"><span class="ico" data-icon="server"></span><span data-admin-label="storage"></span></a>
+              <a href="#admin-integrations"><span class="ico" data-icon="code"></span><span data-admin-label="integrations"></span></a>
+              <a href="#admin-data"><span class="ico" data-icon="shield"></span><span data-admin-label="data"></span></a>
+            </div>
+          </div>
+        </nav>
         <main class="admin-main">
-          <h1 class="admin-title" data-i18n="admin.dash.title"></h1>
-          <p class="admin-lede" id="owner-greeting"></p>
-          <section id="admin-room"></section>
-          <nav class="agenda-links" data-i18n-title="agenda.links">
-            <a class="tonal" href="/calendar"><span class="ico" data-icon="calendar"></span><span data-i18n="agenda.calendar"></span></a>
-            <a class="ghost" href="/schedule"><span data-i18n="agenda.board"></span></a>
-          </nav>
-          <section id="departments" class="admin-section" aria-labelledby="dir-title" hidden></section>
-          <section id="mail-settings" class="admin-section"></section>
-          <section id="api-keys" class="admin-section" aria-labelledby="key-title" hidden></section>
-          <section id="protection-settings" class="admin-section" aria-labelledby="protection-title" hidden></section>
-          <section id="webhook" class="admin-section" aria-labelledby="webhook-title" hidden>
-            <h2 id="webhook-title" data-i18n="webhook.title"></h2>
-            <p data-i18n="webhook.description"></p>
-            <div class="ai-field">
-              <label for="webhook-url" data-i18n="webhook.url"></label>
-              <input id="webhook-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://n8n.example.com/webhook/..." aria-describedby="webhook-url-example">
-              <small id="webhook-url-example" class="field-example" data-i18n="webhook.urlExample"></small>
-            </div>
-            <div class="ai-field ai-check">
-              <label for="webhook-enabled" data-i18n="webhook.enabled"></label>
-              <input id="webhook-enabled" type="checkbox" autocomplete="off" aria-describedby="webhook-enabled-example">
-              <small id="webhook-enabled-example" class="field-example" data-i18n="webhook.enabledExample"></small>
-            </div>
-            <div class="row-actions">
-              <button id="webhook-save" class="primary compact" type="button" data-i18n="webhook.save"></button>
-              <button id="webhook-test" class="ghost compact" type="button" data-i18n="webhook.test"></button>
-            </div>
-            <p id="webhook-status" class="muted" role="status"></p>
-            <h3 data-i18n="webhook.recent"></h3>
-            <ul id="webhook-deliveries"></ul>
-            <p class="muted" data-i18n="webhook.note"></p>
-          </section>
-          <section id="branding" class="admin-section" aria-labelledby="branding-title" hidden>
-            <h2 id="branding-title" data-i18n="brand.title"></h2>
-            <p data-i18n="brand.description"></p>
-            <div class="ai-field">
-              <label for="brand-name" data-i18n="brand.name"></label>
-              <input id="brand-name" type="text" autocomplete="off" maxlength="60" placeholder="OpenRoom" aria-describedby="brand-name-example">
-              <small id="brand-name-example" class="field-example" data-i18n="brand.nameExample"></small>
-            </div>
-            <div class="ai-field">
-              <label for="brand-logo-file" data-i18n="brand.logo"></label>
-              <input id="brand-logo-file" type="file" accept="image/png,image/jpeg,image/webp" autocomplete="off" aria-describedby="brand-logo-file-example">
-              <small id="brand-logo-file-example" class="field-example" data-i18n="brand.logoExample"></small>
-            </div>
-            <p><img id="brand-logo-preview" class="brand-logo-preview" alt="" hidden></p>
-            <div class="ai-field">
-              <label for="brand-accent" data-i18n="brand.accent"></label>
-              <input id="brand-accent" type="color" autocomplete="off" aria-describedby="brand-accent-example">
-              <small id="brand-accent-example" class="field-example" data-i18n="brand.accentExample"></small>
-            </div>
-            <div class="row-actions">
-              <button id="brand-save-accent" class="ghost compact" type="button" data-i18n="brand.saveAccent"></button>
-              <button id="brand-reset-accent" class="ghost compact" type="button" data-i18n="brand.resetAccent"></button>
-            </div>
-            <div class="row-actions">
-              <button id="brand-save" class="primary compact" type="button" data-i18n="brand.saveName"></button>
-              <button id="brand-logo-upload" class="ghost compact" type="button" data-i18n="brand.uploadLogo"></button>
-              <button id="brand-logo-remove" class="ghost compact" type="button" data-i18n="brand.removeLogo"></button>
-              <button id="brand-reset" class="ghost compact" type="button" data-i18n="brand.reset"></button>
-            </div>
-            <p id="brand-status" class="muted" role="status"></p>
-          </section>
-          <section id="config-restore" class="admin-section" aria-labelledby="config-restore-title" hidden>
-            <h2 id="config-restore-title" data-i18n="restore.title"></h2>
-            <p data-i18n="restore.description"></p>
-            <div class="ai-field">
-              <label for="config-restore-file" data-i18n="restore.file"></label>
-              <input id="config-restore-file" type="file" accept=".json,application/json" autocomplete="off" aria-describedby="config-restore-file-example">
-              <small id="config-restore-file-example" class="field-example" data-i18n="restore.fileExample"></small>
-            </div>
-            <div class="row-actions">
-              <button id="config-restore-preview" class="ghost compact" type="button" data-i18n="restore.preview"></button>
-              <button id="config-restore-apply" class="primary compact" type="button" data-i18n="restore.apply" disabled></button>
-              <button id="config-restore-undo" class="ghost compact" type="button" data-i18n="restore.undo" disabled></button>
-            </div>
-            <p id="config-restore-status" class="muted" role="status"></p>
-            <ul id="config-restore-changes"></ul>
-            <ul id="config-restore-skipped"></ul>
-            <p id="config-restore-result" role="status"></p>
-            <p class="muted" data-i18n="restore.undoNote"></p>
-          </section>
-          <section id="config-backup" class="admin-section" aria-labelledby="config-backup-title" data-state="unmeasured" hidden>
-            <div class="section-head">
-              <h2 id="config-backup-title" data-i18n="backup.title"></h2>
-              <button id="config-backup-refresh" class="ghost compact" type="button"></button>
-            </div>
-            <p data-i18n="backup.description"></p>
-            <p><a id="config-backup-download" class="primary compact" href="/api/admin/config-backup" download data-i18n="backup.download"></a></p>
-            <p id="config-backup-warning" class="muted" role="status"></p>
-            <h3 data-i18n="backup.included"></h3>
-            <ul id="config-backup-included"></ul>
-            <h3 data-i18n="backup.excluded"></h3>
-            <ul id="config-backup-excluded"></ul>
-          </section>
-          <section id="usage" class="admin-section" aria-labelledby="usage-title" hidden>
-            <h2 id="usage-title" data-i18n="usage.title"></h2>
-            <form id="usage-policy-form" class="edit-form" autocomplete="off">
-              <div class="ai-field ai-check">
-                <label for="usage-enabled" data-i18n="usage.enable"></label>
-                <input id="usage-enabled" type="checkbox" autocomplete="off" aria-describedby="usage-enabled-example">
-                <small id="usage-enabled-example" class="field-example" data-i18n="usage.enableExample"></small>
+          <section id="admin-overview" class="admin-group" tabindex="-1" aria-labelledby="admin-title">
+            <div class="admin-intro">
+              <div>
+                <h1 id="admin-title" class="admin-title" data-i18n="admin.dash.title"></h1>
+                <p class="admin-lede" id="owner-greeting"></p>
               </div>
-              <div class="ai-field">
-                <label for="usage-retention" data-i18n="usage.retention"></label>
-                <input id="usage-retention" type="number" inputmode="numeric" min="1" max="365" step="1" aria-describedby="usage-retention-example">
-                <small id="usage-retention-example" class="field-example" data-i18n="usage.retentionExample"></small>
-              </div>
-              <p id="usage-policy-note" class="muted" role="status"></p>
-              <button id="usage-save" class="primary compact" type="submit" data-i18n="usage.save"></button>
-            </form>
-            <div class="usage-controls">
-              <label for="usage-range" data-i18n="usage.range"></label>
-              <select id="usage-range"><option value="day" data-i18n="usage.day"></option><option value="month" data-i18n="usage.month"></option></select>
-              <label for="usage-date" data-i18n="usage.date"></label>
-              <input id="usage-date" type="text" autocomplete="off" aria-describedby="usage-date-example">
-              <small id="usage-date-example" class="field-example" data-i18n="usage.dateExample"></small>
-              <label for="usage-department" data-i18n="usage.department"></label>
-              <select id="usage-department" aria-describedby="usage-department-example"><option value="" data-i18n="usage.allDepartments"></option></select>
-              <small id="usage-department-example" class="field-example" data-i18n="usage.departmentExample"></small>
-              <button id="usage-show" class="ghost compact" type="button" data-i18n="usage.show"></button>
+              <nav class="agenda-links" data-i18n-title="agenda.links">
+                <a class="tonal" href="/calendar"><span class="ico" data-icon="calendar"></span><span data-i18n="agenda.calendar"></span></a>
+                <a class="ghost" href="/schedule"><span data-i18n="agenda.board"></span></a>
+              </nav>
             </div>
-            <p id="usage-totals"></p>
-            <p id="usage-coverage" class="muted"></p>
-            <table>
-              <thead><tr>
-                <th data-i18n="usage.colDay"></th><th data-i18n="usage.colJoins"></th><th data-i18n="usage.colSent"></th>
-                <th data-i18n="usage.colReceived"></th><th data-i18n="usage.colRtt"></th><th data-i18n="usage.colSamples"></th>
-              </tr></thead>
-              <tbody id="usage-rows"></tbody>
-            </table>
-            <p class="muted" data-i18n="usage.note"></p>
-          </section>
-          <section id="resources" class="admin-section" aria-labelledby="resources-title" data-state="unmeasured">
-            <div class="section-head">
-              <h2 id="resources-title" data-i18n="res.title"></h2>
-              <button id="resources-refresh" class="ghost compact" type="button"></button>
-            </div>
-            <p id="resources-host" role="status" aria-live="polite"></p>
-            <p id="resources-scope" class="muted"></p>
-            <ul id="resources-workers"></ul>
-          </section>
-          <section id="disk-space" class="admin-section" aria-labelledby="disk-space-title" data-level="unmeasured">
-            <div class="section-head">
-              <h2 id="disk-space-title" data-i18n="disk.title"></h2>
-              <button id="disk-space-refresh" class="ghost compact" type="button"></button>
-            </div>
-            <p id="disk-space-summary"></p>
-            <p id="disk-space-warning" role="status" aria-live="polite" hidden></p>
-          </section>
-          <section id="ai-settings" class="admin-section ai-panel" aria-labelledby="ai-title" hidden>
-            <div class="section-head">
-              <h2 id="ai-title" data-i18n="ai.title"></h2>
-              <button id="ai-edit" class="ghost" type="button" aria-expanded="false" aria-controls="ai-editor">
-                <span class="ico" data-icon="settings"></span><span data-i18n="ai.settings"></span>
-              </button>
-            </div>
-            <p class="muted" data-i18n="ai.intro"></p>
-            <p id="ai-status" role="status"></p>
-            <div id="ai-editor" hidden>
-              <p class="ai-note" data-i18n="ai.cost"></p>
-              <p id="ai-error" role="alert"></p>
-              <button id="ai-reload" type="button" class="tonal" data-i18n="admin.dash.refresh" hidden></button>
-              <form id="ai-form" method="post" autocomplete="off" novalidate hidden>
-                <fieldset id="ai-fields">
-                  <div class="ai-field ai-check">
-                    <label for="ai-enabled" data-i18n="ai.enable"></label>
-                    <input id="ai-enabled" aria-describedby="ai-enabled-example" aria-invalid="false" type="checkbox" autocomplete="off">
-                    <small id="ai-enabled-example" class="field-example" data-i18n="ai.enableExample"></small>
-                  </div>
-                  <p id="ai-has-key" class="muted"></p>
-                  <div class="ai-field">
-                    <label for="ai-key" data-i18n="ai.key"></label>
-                    <input id="ai-key" aria-describedby="ai-key-example" aria-invalid="false" type="password" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
-                    <small id="ai-key-example" class="field-example" data-i18n="ai.keyExample"></small>
-                    <small id="ai-key-error" class="field-error" role="alert"></small>
-                  </div>
-                  <div class="ai-field">
-                    <label for="ai-local-url" data-i18n="ai.localUrl"></label>
-                    <input id="ai-local-url" aria-describedby="ai-local-url-example" aria-invalid="false" type="text" inputmode="url" autocomplete="off" spellcheck="false">
-                    <small id="ai-local-url-example" class="field-example" data-i18n="ai.localUrlExample"></small>
-                  </div>
-                  <div class="ai-field">
-                    <label for="ai-local-llm" data-i18n="ai.localLlm"></label>
-                    <input id="ai-local-llm" aria-describedby="ai-local-llm-example" aria-invalid="false" type="text" inputmode="url" autocomplete="off" spellcheck="false">
-                    <small id="ai-local-llm-example" class="field-example" data-i18n="ai.localLlmExample"></small>
-                  </div>
-                  <div class="ai-field">
-                    <label for="ai-local-model" data-i18n="ai.localModel"></label>
-                    <input id="ai-local-model" aria-describedby="ai-local-model-example" aria-invalid="false" type="text" autocomplete="off" spellcheck="false" maxlength="100">
-                    <small id="ai-local-model-example" class="field-example" data-i18n="ai.localModelExample"></small>
-                  </div>
-                  <div class="ai-field ai-check">
-                    <label for="ai-remove" data-i18n="ai.remove"></label>
-                    <input id="ai-remove" aria-describedby="ai-remove-example" aria-invalid="false" type="checkbox" autocomplete="off">
-                    <small id="ai-remove-example" class="field-example" data-i18n="ai.removeExample"></small>
-                  </div>
-                  <div class="ai-grid">
-                    <div class="ai-field">
-                      <strong data-i18n="ai.transcription"></strong>
-                      <code>gpt-transcribe</code>
-                    </div>
-                    <div class="ai-field">
-                      <label for="ai-model" data-i18n="ai.model"></label>
-                      <select id="ai-model" aria-describedby="ai-model-example" aria-invalid="false"><option>gpt-5.4-mini</option><option>gpt-5.5</option></select>
-                      <small id="ai-model-example" class="field-example" data-i18n="ai.modelExample"></small>
-                    </div>
-                    <div class="ai-field">
-                      <label for="ai-language" data-i18n="ai.default"></label>
-                      <select id="ai-language" aria-describedby="ai-language-example" aria-invalid="false"><option value="vi" data-i18n="ai.vi"></option><option value="en" data-i18n="ai.en"></option></select>
-                      <small id="ai-language-example" class="field-example" data-i18n="ai.languageExample"></small>
-                    </div>
-                    <div class="ai-field">
-                      <label for="ai-minutes" data-i18n="ai.minutes"></label>
-                      <input id="ai-minutes" aria-describedby="ai-minutes-example" aria-invalid="false" type="number" inputmode="numeric" min="1" max="480" step="1" required>
-                      <small id="ai-minutes-example" class="field-example" data-i18n="ai.minutesExample"></small>
-                      <small id="ai-minutes-error" class="field-error" role="alert"></small>
-                    </div>
-                  </div>
-                  <div class="ai-actions">
-                    <button type="submit" class="primary" id="ai-save" data-i18n="ai.save"></button>
-                    <button type="button" class="ghost" id="ai-discard" data-i18n="home.cancel"></button>
-                  </div>
-                </fieldset>
+            <section id="owner-enroll" class="admin-section hidden">
+              <h2 data-i18n="owner.enroll"></h2>
+              <p class="muted" data-i18n="owner.upgrade"></p>
+              <form id="enroll-form" class="edit-form" novalidate method="post">
+              <label>
+                <span data-i18n="owner.password"></span>
+                <input id="enroll-password" type="password" autocomplete="new-password" aria-describedby="enroll-password-example" required />
+                <small class="field-example" id="enroll-password-example" data-i18n="example.password"></small>
+              </label>
+                <button id="enroll-save" class="primary" data-i18n="owner.save"></button>
+                <span id="enroll-error" role="alert"></span>
               </form>
-            </div>
-          </section>
-          <section id="gw-settings" class="admin-section" hidden aria-labelledby="gw-title">
-            <div class="ai-head">
-              <h2 id="gw-title" data-i18n="gw.title"></h2>
-              <button id="gw-edit" type="button" class="tonal" aria-expanded="false" aria-controls="gw-editor" data-i18n="gw.settings"></button>
-            </div>
-            <p class="muted" data-i18n="gw.intro"></p>
-            <p id="gw-status" role="status"></p>
-            <div id="gw-editor" hidden>
-              <p id="gw-host" class="ai-note"></p>
-              <p id="gw-error" role="alert"></p>
-              <button id="gw-reload" type="button" class="tonal" data-i18n="admin.dash.refresh" hidden></button>
-              <form id="gw-form" method="post" autocomplete="off" novalidate hidden>
-                <fieldset id="gw-fields">
-                  <div class="ai-field ai-check">
-                    <label for="gw-enabled" data-i18n="gw.enable"></label>
-                    <input id="gw-enabled" aria-describedby="gw-enabled-example" aria-invalid="false" type="checkbox" autocomplete="off">
-                    <small id="gw-enabled-example" class="field-example" data-i18n="gw.enableExample"></small>
-                  </div>
-                  <p id="gw-has-key" class="muted"></p>
-                  <div class="ai-field">
-                    <label for="gw-key" data-i18n="gw.key"></label>
-                    <input id="gw-key" aria-describedby="gw-key-example" aria-invalid="false" type="password" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
-                    <small id="gw-key-example" class="field-example" data-i18n="gw.keyExample"></small>
-                  </div>
-                  <div class="ai-field ai-check">
-                    <label for="gw-remove" data-i18n="gw.remove"></label>
-                    <input id="gw-remove" aria-describedby="gw-remove-example" aria-invalid="false" type="checkbox" autocomplete="off">
-                    <small id="gw-remove-example" class="field-example" data-i18n="gw.removeExample"></small>
-                  </div>
-                  <div class="ai-grid">
-                    <div class="ai-field">
-                      <label for="gw-model" data-i18n="gw.model"></label>
-                      <input id="gw-model" type="text" aria-describedby="gw-model-example" autocomplete="off" spellcheck="false" maxlength="128">
-                      <small id="gw-model-example" class="field-example" data-i18n="gw.modelExample"></small>
-                    </div>
-                    <div class="ai-field">
-                      <label for="gw-language" data-i18n="gw.default"></label>
-                      <select id="gw-language" aria-describedby="gw-language-example"><option value="vi" data-i18n="ai.vi"></option><option value="en" data-i18n="ai.en"></option></select>
-                      <small id="gw-language-example" class="field-example" data-i18n="gw.languageExample"></small>
-                    </div>
-                  </div>
-                  <div class="ai-actions">
-                    <button type="submit" class="primary" id="gw-save" data-i18n="gw.save"></button>
-                    <button type="button" class="ghost" id="gw-discard" data-i18n="home.cancel"></button>
-                  </div>
-                </fieldset>
-              </form>
-            </div>
-          </section>
-          <section id="owner-enroll" class="admin-section hidden">
-            <h2 data-i18n="owner.enroll"></h2>
-            <p class="muted" data-i18n="owner.upgrade"></p>
-            <form id="enroll-form" class="edit-form" novalidate method="post">
-            <label>
-              <span data-i18n="owner.password"></span>
-              <input id="enroll-password" type="password" autocomplete="new-password" aria-describedby="enroll-password-example" required />
-              <small class="field-example" id="enroll-password-example" data-i18n="example.password"></small>
-            </label>
-              <button id="enroll-save" class="primary" data-i18n="owner.save"></button>
-              <span id="enroll-error" role="alert"></span>
-            </form>
-          </section>
-          <p id="owner-saved" class="guide-box hidden" role="status" data-i18n="owner.saved"></p>
-          <section class="stats-row">
-            <div class="stat-card"><span class="stat-ico" data-icon="layout-grid"></span><div class="stat-num" id="stat-rooms">—</div><div class="stat-label" data-i18n="admin.stat.rooms"></div></div>
-            <div class="stat-card"><span class="stat-ico" data-icon="radio"></span><div class="stat-num" id="stat-live">—</div><div class="stat-label" data-i18n="admin.stat.live"></div></div>
-            <div class="stat-card"><span class="stat-ico" data-icon="users"></span><div class="stat-num" id="stat-peers">—</div><div class="stat-label" data-i18n="admin.stat.peers"></div></div>
-            <div class="stat-card"><span class="stat-ico" data-icon="mail"></span><div class="stat-num" id="stat-email">—</div><div class="stat-label" data-i18n="admin.stat.email"></div></div>
+            </section>
+            <p id="owner-saved" class="guide-box hidden" role="status" data-i18n="owner.saved"></p>
+            <section id="admin-room"></section>
+            <section class="stats-row">
+              <div class="stat-card"><span class="stat-ico" data-icon="layout-grid"></span><div class="stat-num" id="stat-rooms">—</div><div class="stat-label" data-i18n="admin.stat.rooms"></div></div>
+              <div class="stat-card"><span class="stat-ico" data-icon="radio"></span><div class="stat-num" id="stat-live">—</div><div class="stat-label" data-i18n="admin.stat.live"></div></div>
+              <div class="stat-card"><span class="stat-ico" data-icon="users"></span><div class="stat-num" id="stat-peers">—</div><div class="stat-label" data-i18n="admin.stat.peers"></div></div>
+              <div class="stat-card"><span class="stat-ico" data-icon="mail"></span><div class="stat-num" id="stat-email">—</div><div class="stat-label" data-i18n="admin.stat.email"></div></div>
+            </section>
           </section>
 
-          <section class="admin-section">
+          <section id="admin-meetings" class="admin-group" tabindex="-1" aria-labelledby="meetings-title">
+            <h2 id="meetings-title" class="admin-heading" data-admin-label="meetings"></h2>
+            <section class="admin-section">
+              <div class="section-head">
+                <h2 data-i18n="admin.dash.rooms"></h2>
+                <button id="dash-refresh" class="ghost compact"><span class="ico" data-icon="refresh-cw"></span><span data-i18n="admin.dash.refresh"></span></button>
+              </div>
+              <div id="dash-rooms" class="rooms-table"></div>
+              <div id="dash-copy-result" role="status" class="note"></div>
+            </section>
+            <section class="admin-section admin-pair" id="templates">
+              <div class="section-head"><h2 data-i18n="tpl.title"></h2></div>
+              <p class="muted" data-i18n="tpl.description"></p>
+              <ul id="tpl-list" class="tpl-list"></ul>
+              <p id="tpl-status" class="muted" role="status"></p>
+            </section>
+            <section class="admin-section admin-pair">
+              <div class="section-head"><h2 data-i18n="admin.sessions.title"></h2></div>
+              <div id="dash-sessions" class="sessions-table"></div>
+            </section>
+            <section class="admin-section">
+              <div class="section-head"><h2 data-i18n="admin.analytics.title"></h2></div>
+              <div class="stats-row">
+                <div class="stat-card"><div class="stat-num" id="an-total">—</div><div class="stat-label" data-i18n="admin.analytics.sessions"></div></div>
+                <div class="stat-card"><div class="stat-num" id="an-joins">—</div><div class="stat-label" data-i18n="admin.analytics.joins"></div></div>
+                <div class="stat-card"><div class="stat-num" id="an-minutes">—</div><div class="stat-label" data-i18n="admin.analytics.minutes"></div></div>
+              </div>
+              <div id="analytics-chart" class="chart" role="region" tabindex="0" data-i18n-title="admin.analytics.title"></div>
+            </section>
+          </section>
+
+          <section class="admin-section" id="dash-recordings" tabindex="-1" aria-labelledby="library-title">
             <div class="section-head">
-              <h2 data-i18n="admin.dash.config"></h2>
-              <button id="config-edit" class="ghost compact"><span class="ico" data-icon="edit"></span><span data-i18n="admin.config.edit"></span></button>
+              <h2 id="library-title"></h2>
+              <button id="library-refresh" class="ghost" type="button"><span class="ico" data-icon="refresh-cw"></span><span data-i18n="admin.dash.refresh"></span></button>
             </div>
-            <div id="dash-config" class="config-grid"></div>
-            <div id="config-edit-form" class="hidden edit-form">
-              <label>
-                <span data-i18n="admin.domains.label"></span>
-                <textarea id="cfg-domains" rows="2" autocapitalize="none" spellcheck="false" aria-describedby="cfg-domains-example"></textarea>
-                <small class="field-example" id="cfg-domains-example" data-i18n="example.domains"></small>
-                <small class="field-example" data-i18n="owner.domains"></small>
-              </label>
-              <div class="row">
-                <button id="config-save" class="primary" data-i18n="admin.config.save"></button>
-                <button id="config-cancel" class="ghost compact" data-i18n="admin.config.cancel"></button>
-                <span id="config-status" class="muted small"></span>
+            <dl id="library-totals"></dl>
+            <div id="library-filters"></div>
+            <div id="library-player" hidden>
+              <video id="library-video" controls playsinline preload="none" width="640" height="360" aria-labelledby="library-playing"></video>
+              <div class="library-playback">
+                <strong id="library-playing" aria-live="polite"></strong>
+                <div id="library-play-status" role="status"></div>
+                <div class="library-actions">
+                  <button id="library-prev-part" type="button" class="ghost"></button>
+                  <button id="library-next-part" type="button" class="ghost"></button>
+                  <button id="library-replay" type="button" class="primary" hidden></button>
+                  <button id="library-close" type="button" class="ghost" data-i18n="admin.close"></button>
+                </div>
               </div>
             </div>
-            <details id="drive-settings" class="drive-advanced">
+            <div class="library-toolbar">
+              <span id="library-count" role="status"></span>
+              <button id="library-reset" type="button" class="tonal"></button>
+            </div>
+            <div id="library-notice" role="status"></div>
+            <div id="library-error" role="alert"></div>
+            <div id="library-groups"></div>
+            <div id="library-pages" hidden>
+              <button id="library-prev" type="button" class="ghost"></button>
+              <span id="library-page"></span>
+              <button id="library-next" type="button" class="ghost"></button>
+            </div>
+            <dialog id="library-dialog" aria-labelledby="library-heading" aria-describedby="library-target library-warning">
+              <h2 id="library-heading"></h2>
+              <strong id="library-target"></strong>
+              <p id="library-warning"></p>
+              <p id="library-dialog-error" role="alert"></p>
+              <div class="dialog-actions">
+                <button id="library-cancel" type="button" class="ghost" autofocus data-i18n="home.cancel"></button>
+                <button id="library-confirm" type="button" class="danger-solid"></button>
+              </div>
+            </dialog>
+          </section>
+
+          <section id="admin-access" class="admin-group" tabindex="-1" aria-labelledby="access-title">
+            <h2 id="access-title" class="admin-heading" data-admin-label="access"></h2>
+            <section id="departments" class="admin-section" aria-labelledby="dir-title" hidden></section>
+            <section class="admin-section admin-pair">
+              <div class="section-head">
+                <h2 data-i18n="admin.dash.config"></h2>
+                <button id="config-edit" class="ghost compact"><span class="ico" data-icon="edit"></span><span data-i18n="admin.config.edit"></span></button>
+              </div>
+              <div id="dash-config" class="config-grid"></div>
+              <div id="config-edit-form" class="hidden edit-form">
+                <label>
+                  <span data-i18n="admin.domains.label"></span>
+                  <textarea id="cfg-domains" rows="2" autocapitalize="none" spellcheck="false" aria-describedby="cfg-domains-example"></textarea>
+                  <small class="field-example" id="cfg-domains-example" data-i18n="example.domains"></small>
+                  <small class="field-example" data-i18n="owner.domains"></small>
+                </label>
+                <div class="row">
+                  <button id="config-save" class="primary" data-i18n="admin.config.save"></button>
+                  <button id="config-cancel" class="ghost compact" data-i18n="admin.config.cancel"></button>
+                  <span id="config-status" class="muted small"></span>
+                </div>
+              </div>
+            </section>
+            <section id="branding" class="admin-section admin-pair" aria-labelledby="branding-title" hidden>
+              <h2 id="branding-title" data-i18n="brand.title"></h2>
+              <p data-i18n="brand.description"></p>
+              <div class="ai-field">
+                <label for="brand-name" data-i18n="brand.name"></label>
+                <input id="brand-name" type="text" autocomplete="off" maxlength="60" placeholder="OpenRoom" aria-describedby="brand-name-example">
+                <small id="brand-name-example" class="field-example" data-i18n="brand.nameExample"></small>
+              </div>
+              <div class="admin-brand-fields">
+                <div>
+                  <div class="ai-field">
+                    <label for="brand-logo-file" data-i18n="brand.logo"></label>
+                    <input id="brand-logo-file" type="file" accept="image/png,image/jpeg,image/webp" autocomplete="off" aria-describedby="brand-logo-file-example">
+                    <small id="brand-logo-file-example" class="field-example" data-i18n="brand.logoExample"></small>
+                  </div>
+                  <p><img id="brand-logo-preview" class="brand-logo-preview" alt="" hidden></p>
+                </div>
+                <div class="ai-field">
+                  <label for="brand-accent" data-i18n="brand.accent"></label>
+                  <input id="brand-accent" type="color" autocomplete="off" aria-describedby="brand-accent-example">
+                  <small id="brand-accent-example" class="field-example" data-i18n="brand.accentExample"></small>
+                </div>
+              </div>
+              <div class="row-actions">
+                <button id="brand-save-accent" class="ghost compact" type="button" data-i18n="brand.saveAccent"></button>
+                <button id="brand-reset-accent" class="ghost compact" type="button" data-i18n="brand.resetAccent"></button>
+              </div>
+              <div class="row-actions">
+                <button id="brand-save" class="primary compact" type="button" data-i18n="brand.saveName"></button>
+                <button id="brand-logo-upload" class="ghost compact" type="button" data-i18n="brand.uploadLogo"></button>
+                <button id="brand-logo-remove" class="ghost compact" type="button" data-i18n="brand.removeLogo"></button>
+                <button id="brand-reset" class="ghost compact" type="button" data-i18n="brand.reset"></button>
+              </div>
+              <p id="brand-status" class="muted" role="status"></p>
+            </section>
+            <section id="mail-settings" class="admin-section"></section>
+            <section id="api-keys" tabindex="-1" class="admin-section" aria-labelledby="key-title" hidden></section>
+            <section id="protection-settings" class="admin-section" aria-labelledby="protection-title" hidden></section>
+          </section>
+
+          <section id="admin-storage" class="admin-group" tabindex="-1" aria-labelledby="storage-title">
+            <h2 id="storage-title" class="admin-heading" data-admin-label="storage"></h2>
+            <details id="drive-settings" class="drive-advanced admin-section">
               <summary data-i18n="owner.drive"></summary>
               <form id="drive-folder-form" class="edit-form guide-box" autocomplete="off" novalidate hidden>
                 <div class="drive-destination">
@@ -493,64 +367,6 @@
                   <span id="storage-note" role="status"></span>
                 </div>
               </form>
-      <dialog id="reminder-dialog" class="attend" aria-labelledby="remind-title">
-        <h2 id="remind-title"></h2>
-        <p id="remind-note" class="muted"></p>
-        <div class="ai-field ai-check">
-          <label for="reminder-enabled" data-i18n="remind.enable"></label>
-          <input id="reminder-enabled" type="checkbox" autocomplete="off" aria-describedby="reminder-enabled-example">
-          <small id="reminder-enabled-example" class="field-example" data-i18n="remind.enableExample"></small>
-        </div>
-        <div class="ai-field">
-          <label for="reminder-lead" data-i18n="remind.lead"></label>
-          <select id="reminder-lead"></select>
-        </div>
-        <p id="remind-status" class="muted" role="status"></p>
-        <div class="row-actions">
-          <button id="remind-save" class="primary compact" type="button" data-i18n="remind.save"></button>
-          <button id="remind-close" class="ghost compact" type="button" data-i18n="remind.close"></button>
-        </div>
-      </dialog>
-      <dialog id="documents-dialog" class="attend" aria-labelledby="docs-title">
-        <h2 id="docs-title"></h2>
-        <p class="muted" data-i18n="docs.note"></p>
-        <div class="ai-field">
-          <label for="doc-file" data-i18n="docs.file"></label>
-          <input id="doc-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.md,.csv" aria-describedby="doc-file-example">
-          <small id="doc-file-example" class="field-example" data-i18n="docs.fileExample"></small>
-        </div>
-        <div class="row-actions">
-          <button id="doc-upload" class="ghost compact" type="button" data-i18n="docs.upload"></button>
-        </div>
-        <ul id="docs-list" class="doc-list"></ul>
-        <p id="docs-status" class="muted" role="status"></p>
-        <div class="row-actions">
-          <button id="docs-close" class="primary compact" type="button" data-i18n="docs.close"></button>
-        </div>
-      </dialog>
-      <dialog id="attendance-dialog" class="attend" aria-labelledby="attend-title">
-        <h2 id="attend-title"></h2>
-        <p id="attend-meta" class="muted" role="status"></p>
-        <table class="attend-table">
-          <thead>
-            <tr>
-              <th data-i18n="attend.colName"></th>
-              <th data-i18n="attend.colRole"></th>
-              <th data-i18n="attend.colVerified"></th>
-              <th data-i18n="attend.colPresent"></th>
-              <th data-i18n="attend.colConnections"></th>
-              <th data-i18n="attend.colOpen"></th>
-            </tr>
-          </thead>
-          <tbody id="attend-rows"></tbody>
-        </table>
-        <p id="attend-empty" class="muted" hidden data-i18n="attend.empty"></p>
-        <p class="muted" data-i18n="attend.note"></p>
-        <div class="row-actions">
-          <a id="attend-download" class="ghost compact" download data-i18n="attend.download" hidden></a>
-          <button id="attend-close" class="primary compact" type="button" data-i18n="attend.close"></button>
-        </div>
-      </dialog>
               <dialog id="storage-confirm" class="confirm" aria-labelledby="storage-heading" aria-describedby="storage-warning">
                 <h2 id="storage-heading" data-i18n="storage.confirm"></h2>
                 <p id="storage-warning"></p>
@@ -623,110 +439,351 @@
                 <p id="drive-status" role="status" aria-live="polite"></p>
               </form>
             </details>
-          </section>
-
-          <section class="admin-section">
-            <div class="section-head">
-              <h2 data-i18n="admin.dash.rooms"></h2>
-              <button id="dash-refresh" class="ghost compact"><span class="ico" data-icon="refresh-cw"></span><span data-i18n="admin.dash.refresh"></span></button>
-            </div>
-            <div id="dash-rooms" class="rooms-table"></div>
-            <div id="dash-copy-result" role="status" class="note"></div>
-          </section>
-
-          <section class="admin-section" id="templates">
-            <div class="section-head"><h2 data-i18n="tpl.title"></h2></div>
-            <p class="muted" data-i18n="tpl.description"></p>
-            <ul id="tpl-list" class="tpl-list"></ul>
-            <p id="tpl-status" class="muted" role="status"></p>
-          </section>
-
-          <section class="admin-section">
-            <div class="section-head"><h2 data-i18n="admin.analytics.title"></h2></div>
-            <div class="stats-row">
-              <div class="stat-card"><div class="stat-num" id="an-total">—</div><div class="stat-label" data-i18n="admin.analytics.sessions"></div></div>
-              <div class="stat-card"><div class="stat-num" id="an-joins">—</div><div class="stat-label" data-i18n="admin.analytics.joins"></div></div>
-              <div class="stat-card"><div class="stat-num" id="an-minutes">—</div><div class="stat-label" data-i18n="admin.analytics.minutes"></div></div>
-            </div>
-            <div id="analytics-chart" class="chart"></div>
-          </section>
-
-          <section class="admin-section">
-            <div class="section-head"><h2 data-i18n="admin.sessions.title"></h2></div>
-            <div id="dash-sessions" class="sessions-table"></div>
-          </section>
-
-          <section class="admin-section" id="dash-recordings" aria-labelledby="library-title">
-            <div class="section-head">
-              <h2 id="library-title"></h2>
-              <button id="library-refresh" class="ghost" type="button"><span class="ico" data-icon="refresh-cw"></span><span data-i18n="admin.dash.refresh"></span></button>
-            </div>
-            <dl id="library-totals"></dl>
-            <div id="library-filters"></div>
-            <div id="library-player" hidden>
-              <video id="library-video" controls playsinline preload="none" width="640" height="360" aria-labelledby="library-playing"></video>
-              <div class="library-playback">
-                <strong id="library-playing" aria-live="polite"></strong>
-                <div id="library-play-status" role="status"></div>
-                <div class="library-actions">
-                  <button id="library-prev-part" type="button" class="ghost"></button>
-                  <button id="library-next-part" type="button" class="ghost"></button>
-                  <button id="library-replay" type="button" class="primary" hidden></button>
-                  <button id="library-close" type="button" class="ghost" data-i18n="admin.close"></button>
+            <section id="disk-space" class="admin-section admin-pair" aria-labelledby="disk-space-title" data-level="unmeasured">
+              <div class="section-head">
+                <h2 id="disk-space-title" data-i18n="disk.title"></h2>
+                <button id="disk-space-refresh" class="ghost compact" type="button"></button>
+              </div>
+              <p id="disk-space-summary"></p>
+              <p id="disk-space-warning" role="status" aria-live="polite" hidden></p>
+            </section>
+            <section id="resources" class="admin-section admin-pair" aria-labelledby="resources-title" data-state="unmeasured">
+              <div class="section-head">
+                <h2 id="resources-title" data-i18n="res.title"></h2>
+                <button id="resources-refresh" class="ghost compact" type="button"></button>
+              </div>
+              <p id="resources-host" role="status" aria-live="polite"></p>
+              <p id="resources-scope" class="muted"></p>
+              <ul id="resources-workers"></ul>
+            </section>
+            <section id="usage" class="admin-section" aria-labelledby="usage-title" hidden>
+              <h2 id="usage-title" data-i18n="usage.title"></h2>
+              <form id="usage-policy-form" class="edit-form" autocomplete="off">
+                <div class="ai-field ai-check">
+                  <label for="usage-enabled" data-i18n="usage.enable"></label>
+                  <input id="usage-enabled" type="checkbox" autocomplete="off" aria-describedby="usage-enabled-example">
+                  <small id="usage-enabled-example" class="field-example" data-i18n="usage.enableExample"></small>
                 </div>
+                <div class="ai-field">
+                  <label for="usage-retention" data-i18n="usage.retention"></label>
+                  <input id="usage-retention" type="number" inputmode="numeric" min="1" max="365" step="1" aria-describedby="usage-retention-example">
+                  <small id="usage-retention-example" class="field-example" data-i18n="usage.retentionExample"></small>
+                </div>
+                <p id="usage-policy-note" class="muted" role="status"></p>
+                <button id="usage-save" class="primary compact" type="submit" data-i18n="usage.save"></button>
+              </form>
+              <div class="usage-controls">
+                <div>
+                  <label for="usage-range" data-i18n="usage.range"></label>
+                  <select id="usage-range"><option value="day" data-i18n="usage.day"></option><option value="month" data-i18n="usage.month"></option></select>
+                </div>
+                <div>
+                  <label for="usage-date" data-i18n="usage.date"></label>
+                  <input id="usage-date" type="text" autocomplete="off" aria-describedby="usage-date-example">
+                  <small id="usage-date-example" class="field-example" data-i18n="usage.dateExample"></small>
+                </div>
+                <div>
+                  <label for="usage-department" data-i18n="usage.department"></label>
+                  <select id="usage-department" aria-describedby="usage-department-example"><option value="" data-i18n="usage.allDepartments"></option></select>
+                  <small id="usage-department-example" class="field-example" data-i18n="usage.departmentExample"></small>
+                </div>
+                <button id="usage-show" class="ghost compact" type="button" data-i18n="usage.show"></button>
               </div>
-            </div>
-            <div class="library-toolbar">
-              <span id="library-count" role="status"></span>
-              <button id="library-reset" type="button" class="tonal"></button>
-            </div>
-            <div id="library-notice" role="status"></div>
-            <div id="library-error" role="alert"></div>
-            <div id="library-groups"></div>
-            <div id="library-pages" hidden>
-              <button id="library-prev" type="button" class="ghost"></button>
-              <span id="library-page"></span>
-              <button id="library-next" type="button" class="ghost"></button>
-            </div>
-            <dialog id="library-dialog" aria-labelledby="library-heading" aria-describedby="library-target library-warning">
-              <h2 id="library-heading"></h2>
-              <strong id="library-target"></strong>
-              <p id="library-warning"></p>
-              <p id="library-dialog-error" role="alert"></p>
-              <div class="dialog-actions">
-                <button id="library-cancel" type="button" class="ghost" autofocus data-i18n="home.cancel"></button>
-                <button id="library-confirm" type="button" class="danger-solid"></button>
+              <p id="usage-totals"></p>
+              <p id="usage-coverage" class="muted"></p>
+              <div class="admin-table" role="region" aria-labelledby="usage-title" tabindex="0">
+                <table>
+                  <thead><tr>
+                    <th data-i18n="usage.colDay"></th><th data-i18n="usage.colJoins"></th><th data-i18n="usage.colSent"></th>
+                    <th data-i18n="usage.colReceived"></th><th data-i18n="usage.colRtt"></th><th data-i18n="usage.colSamples"></th>
+                  </tr></thead>
+                  <tbody id="usage-rows"></tbody>
+                </table>
               </div>
-            </dialog>
+              <p class="muted" data-i18n="usage.note"></p>
+            </section>
           </section>
 
-          <section id="privacy-section" class="admin-section" hidden>
-            <div class="section-head"><h2 data-i18n="privacy.title"></h2></div>
-            <p id="privacy-help" class="muted" data-i18n="privacy.help"></p>
-            <form id="privacy-form" class="edit-form">
-              <label for="retention-days" data-i18n="privacy.days"></label>
-              <input id="retention-days" type="number" min="0" max="3650" required data-i18n-placeholder="example.days" aria-describedby="retention-days-example privacy-help" />
-              <small id="retention-days-example" data-i18n="example.days" hidden></small>
-              <button class="primary" data-i18n="admin.config.save"></button>
-              <button id="purge-history" type="button" class="ghost danger" data-i18n="privacy.delete"></button>
-            </form>
-            <p id="privacy-status" role="status"></p>
-            <dialog class="confirm" id="privacy-dialog" aria-labelledby="privacy-heading" aria-describedby="privacy-scope">
-              <h2 id="privacy-heading" data-i18n="privacy.delete"></h2>
-              <p id="privacy-scope" data-i18n="privacy.scope"></p>
-              <p id="privacy-error" role="alert"></p>
-              <div class="dialog-actions">
-                <button class="ghost" id="privacy-cancel" autofocus data-i18n="admin.config.cancel"></button>
-                <button class="danger-solid" id="privacy-confirm" data-i18n="privacy.confirm"></button>
+          <section id="admin-integrations" class="admin-group" tabindex="-1" aria-labelledby="integrations-title">
+            <div class="admin-intro">
+              <h2 id="integrations-title" class="admin-heading" data-admin-label="integrations"></h2>
+              <a class="admin-key-link" href="#api-keys" data-admin-label="keys"></a>
+            </div>
+            <section id="ai-settings" class="admin-section ai-panel" aria-labelledby="ai-title" hidden>
+              <div class="section-head">
+                <h2 id="ai-title" data-i18n="ai.title"></h2>
+                <button id="ai-edit" class="ghost" type="button" aria-expanded="false" aria-controls="ai-editor">
+                  <span class="ico" data-icon="settings"></span><span data-i18n="ai.settings"></span>
+                </button>
               </div>
-            </dialog>
-            <h3 data-i18n="privacy.audit"></h3>
-            <div id="download-audit" class="sessions-table"></div>
+              <p class="muted" data-i18n="ai.intro"></p>
+              <p id="ai-status" role="status"></p>
+              <div id="ai-editor" hidden>
+                <p class="ai-note" data-i18n="ai.cost"></p>
+                <p id="ai-error" role="alert"></p>
+                <button id="ai-reload" type="button" class="tonal" data-i18n="admin.dash.refresh" hidden></button>
+                <form id="ai-form" method="post" autocomplete="off" novalidate hidden>
+                  <fieldset id="ai-fields">
+                    <div class="ai-field ai-check">
+                      <label for="ai-enabled" data-i18n="ai.enable"></label>
+                      <input id="ai-enabled" aria-describedby="ai-enabled-example" aria-invalid="false" type="checkbox" autocomplete="off">
+                      <small id="ai-enabled-example" class="field-example" data-i18n="ai.enableExample"></small>
+                    </div>
+                    <p id="ai-has-key" class="muted"></p>
+                    <div class="ai-field">
+                      <label for="ai-key" data-i18n="ai.key"></label>
+                      <input id="ai-key" aria-describedby="ai-key-example" aria-invalid="false" type="password" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                      <small id="ai-key-example" class="field-example" data-i18n="ai.keyExample"></small>
+                      <small id="ai-key-error" class="field-error" role="alert"></small>
+                    </div>
+                    <div class="ai-field">
+                      <label for="ai-local-url" data-i18n="ai.localUrl"></label>
+                      <input id="ai-local-url" aria-describedby="ai-local-url-example" aria-invalid="false" type="text" inputmode="url" autocomplete="off" spellcheck="false">
+                      <small id="ai-local-url-example" class="field-example" data-i18n="ai.localUrlExample"></small>
+                    </div>
+                    <div class="ai-field">
+                      <label for="ai-local-llm" data-i18n="ai.localLlm"></label>
+                      <input id="ai-local-llm" aria-describedby="ai-local-llm-example" aria-invalid="false" type="text" inputmode="url" autocomplete="off" spellcheck="false">
+                      <small id="ai-local-llm-example" class="field-example" data-i18n="ai.localLlmExample"></small>
+                    </div>
+                    <div class="ai-field">
+                      <label for="ai-local-model" data-i18n="ai.localModel"></label>
+                      <input id="ai-local-model" aria-describedby="ai-local-model-example" aria-invalid="false" type="text" autocomplete="off" spellcheck="false" maxlength="100">
+                      <small id="ai-local-model-example" class="field-example" data-i18n="ai.localModelExample"></small>
+                    </div>
+                    <div class="ai-field ai-check">
+                      <label for="ai-remove" data-i18n="ai.remove"></label>
+                      <input id="ai-remove" aria-describedby="ai-remove-example" aria-invalid="false" type="checkbox" autocomplete="off">
+                      <small id="ai-remove-example" class="field-example" data-i18n="ai.removeExample"></small>
+                    </div>
+                    <div class="ai-grid">
+                      <div class="ai-field">
+                        <strong data-i18n="ai.transcription"></strong>
+                        <code>gpt-transcribe</code>
+                      </div>
+                      <div class="ai-field">
+                        <label for="ai-model" data-i18n="ai.model"></label>
+                        <select id="ai-model" aria-describedby="ai-model-example" aria-invalid="false"><option>gpt-5.4-mini</option><option>gpt-5.5</option></select>
+                        <small id="ai-model-example" class="field-example" data-i18n="ai.modelExample"></small>
+                      </div>
+                      <div class="ai-field">
+                        <label for="ai-language" data-i18n="ai.default"></label>
+                        <select id="ai-language" aria-describedby="ai-language-example" aria-invalid="false"><option value="vi" data-i18n="ai.vi"></option><option value="en" data-i18n="ai.en"></option></select>
+                        <small id="ai-language-example" class="field-example" data-i18n="ai.languageExample"></small>
+                      </div>
+                      <div class="ai-field">
+                        <label for="ai-minutes" data-i18n="ai.minutes"></label>
+                        <input id="ai-minutes" aria-describedby="ai-minutes-example" aria-invalid="false" type="number" inputmode="numeric" min="1" max="480" step="1" required>
+                        <small id="ai-minutes-example" class="field-example" data-i18n="ai.minutesExample"></small>
+                        <small id="ai-minutes-error" class="field-error" role="alert"></small>
+                      </div>
+                    </div>
+                    <div class="ai-actions">
+                      <button type="submit" class="primary" id="ai-save" data-i18n="ai.save"></button>
+                      <button type="button" class="ghost" id="ai-discard" data-i18n="home.cancel"></button>
+                    </div>
+                  </fieldset>
+                </form>
+              </div>
+            </section>
+            <section id="gw-settings" class="admin-section ai-panel" hidden aria-labelledby="gw-title">
+              <div class="section-head">
+                <h2 id="gw-title" data-i18n="gw.title"></h2>
+                <button id="gw-edit" type="button" class="ghost" aria-expanded="false" aria-controls="gw-editor">
+                  <span class="ico" data-icon="settings"></span><span data-i18n="gw.settings"></span>
+                </button>
+              </div>
+              <p class="muted" data-i18n="gw.intro"></p>
+              <p id="gw-status" role="status"></p>
+              <div id="gw-editor" hidden>
+                <p id="gw-host" class="ai-note"></p>
+                <p id="gw-error" role="alert"></p>
+                <button id="gw-reload" type="button" class="tonal" data-i18n="admin.dash.refresh" hidden></button>
+                <form id="gw-form" method="post" autocomplete="off" novalidate hidden>
+                  <fieldset id="gw-fields">
+                    <div class="ai-field ai-check">
+                      <label for="gw-enabled" data-i18n="gw.enable"></label>
+                      <input id="gw-enabled" aria-describedby="gw-enabled-example" aria-invalid="false" type="checkbox" autocomplete="off">
+                      <small id="gw-enabled-example" class="field-example" data-i18n="gw.enableExample"></small>
+                    </div>
+                    <p id="gw-has-key" class="muted"></p>
+                    <div class="ai-field">
+                      <label for="gw-key" data-i18n="gw.key"></label>
+                      <input id="gw-key" aria-describedby="gw-key-example" aria-invalid="false" type="password" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                      <small id="gw-key-example" class="field-example" data-i18n="gw.keyExample"></small>
+                    </div>
+                    <div class="ai-field ai-check">
+                      <label for="gw-remove" data-i18n="gw.remove"></label>
+                      <input id="gw-remove" aria-describedby="gw-remove-example" aria-invalid="false" type="checkbox" autocomplete="off">
+                      <small id="gw-remove-example" class="field-example" data-i18n="gw.removeExample"></small>
+                    </div>
+                    <div class="ai-grid">
+                      <div class="ai-field">
+                        <label for="gw-model" data-i18n="gw.model"></label>
+                        <input id="gw-model" type="text" aria-describedby="gw-model-example" autocomplete="off" spellcheck="false" maxlength="128">
+                        <small id="gw-model-example" class="field-example" data-i18n="gw.modelExample"></small>
+                      </div>
+                      <div class="ai-field">
+                        <label for="gw-language" data-i18n="gw.default"></label>
+                        <select id="gw-language" aria-describedby="gw-language-example"><option value="vi" data-i18n="ai.vi"></option><option value="en" data-i18n="ai.en"></option></select>
+                        <small id="gw-language-example" class="field-example" data-i18n="gw.languageExample"></small>
+                      </div>
+                    </div>
+                    <div class="ai-actions">
+                      <button type="submit" class="primary" id="gw-save" data-i18n="gw.save"></button>
+                      <button type="button" class="ghost" id="gw-discard" data-i18n="home.cancel"></button>
+                    </div>
+                  </fieldset>
+                </form>
+              </div>
+            </section>
+            <section id="webhook" class="admin-section" aria-labelledby="webhook-title" hidden>
+              <h2 id="webhook-title" data-i18n="webhook.title"></h2>
+              <p data-i18n="webhook.description"></p>
+              <div class="ai-field">
+                <label for="webhook-url" data-i18n="webhook.url"></label>
+                <input id="webhook-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://n8n.example.com/webhook/..." aria-describedby="webhook-url-example">
+                <small id="webhook-url-example" class="field-example" data-i18n="webhook.urlExample"></small>
+              </div>
+              <div class="ai-field ai-check">
+                <label for="webhook-enabled" data-i18n="webhook.enabled"></label>
+                <input id="webhook-enabled" type="checkbox" autocomplete="off" aria-describedby="webhook-enabled-example">
+                <small id="webhook-enabled-example" class="field-example" data-i18n="webhook.enabledExample"></small>
+              </div>
+              <div class="row-actions">
+                <button id="webhook-save" class="primary compact" type="button" data-i18n="webhook.save"></button>
+                <button id="webhook-test" class="ghost compact" type="button" data-i18n="webhook.test"></button>
+              </div>
+              <p id="webhook-status" class="muted" role="status"></p>
+              <h3 data-i18n="webhook.recent"></h3>
+              <ul id="webhook-deliveries"></ul>
+              <p class="muted" data-i18n="webhook.note"></p>
+            </section>
           </section>
-          <footer>
-            <a id="project-guide" class="ghost" target="_blank" rel="noopener noreferrer" data-i18n="admin.project"></a>
-          </footer>
+
+          <section id="admin-data" class="admin-group" tabindex="-1" aria-labelledby="data-title">
+            <h2 id="data-title" class="admin-heading" data-admin-label="data"></h2>
+            <section id="config-backup" class="admin-section admin-pair" aria-labelledby="config-backup-title" data-state="unmeasured" hidden>
+              <div class="section-head">
+                <h2 id="config-backup-title" data-i18n="backup.title"></h2>
+                <button id="config-backup-refresh" class="ghost compact" type="button"></button>
+              </div>
+              <p data-i18n="backup.description"></p>
+              <p><a id="config-backup-download" class="primary compact" href="/api/admin/config-backup" download data-i18n="backup.download"></a></p>
+              <p id="config-backup-warning" class="muted" role="status"></p>
+              <h3 data-i18n="backup.included"></h3>
+              <ul id="config-backup-included"></ul>
+              <h3 data-i18n="backup.excluded"></h3>
+              <ul id="config-backup-excluded"></ul>
+            </section>
+            <section id="config-restore" class="admin-section admin-pair" aria-labelledby="config-restore-title" hidden>
+              <h2 id="config-restore-title" data-i18n="restore.title"></h2>
+              <p data-i18n="restore.description"></p>
+              <div class="ai-field">
+                <label for="config-restore-file" data-i18n="restore.file"></label>
+                <input id="config-restore-file" type="file" accept=".json,application/json" autocomplete="off" aria-describedby="config-restore-file-example">
+                <small id="config-restore-file-example" class="field-example" data-i18n="restore.fileExample"></small>
+              </div>
+              <div class="row-actions">
+                <button id="config-restore-preview" class="ghost compact" type="button" data-i18n="restore.preview"></button>
+                <button id="config-restore-apply" class="primary compact" type="button" data-i18n="restore.apply" disabled></button>
+                <button id="config-restore-undo" class="ghost compact" type="button" data-i18n="restore.undo" disabled></button>
+              </div>
+              <p id="config-restore-status" class="muted" role="status"></p>
+              <ul id="config-restore-changes"></ul>
+              <ul id="config-restore-skipped"></ul>
+              <p id="config-restore-result" role="status"></p>
+              <p class="muted" data-i18n="restore.undoNote"></p>
+            </section>
+            <section id="privacy-section" class="admin-section" hidden>
+              <div class="section-head"><h2 data-i18n="privacy.title"></h2></div>
+              <p id="privacy-help" class="muted" data-i18n="privacy.help"></p>
+              <form id="privacy-form" class="edit-form">
+                <label for="retention-days" data-i18n="privacy.days"></label>
+                <input id="retention-days" type="number" min="0" max="3650" required data-i18n-placeholder="example.days" aria-describedby="retention-days-example privacy-help" />
+                <small id="retention-days-example" data-i18n="example.days" hidden></small>
+                <button class="primary" data-i18n="admin.config.save"></button>
+                <button id="purge-history" type="button" class="ghost danger" data-i18n="privacy.delete"></button>
+              </form>
+              <p id="privacy-status" role="status"></p>
+              <dialog class="confirm" id="privacy-dialog" aria-labelledby="privacy-heading" aria-describedby="privacy-scope">
+                <h2 id="privacy-heading" data-i18n="privacy.delete"></h2>
+                <p id="privacy-scope" data-i18n="privacy.scope"></p>
+                <p id="privacy-error" role="alert"></p>
+                <div class="dialog-actions">
+                  <button class="ghost" id="privacy-cancel" autofocus data-i18n="admin.config.cancel"></button>
+                  <button class="danger-solid" id="privacy-confirm" data-i18n="privacy.confirm"></button>
+                </div>
+              </dialog>
+              <h3 data-i18n="privacy.audit"></h3>
+              <div id="download-audit" class="sessions-table"></div>
+            </section>
+            <footer>
+              <a id="project-guide" class="ghost" target="_blank" rel="noopener noreferrer" data-i18n="admin.project"></a>
+            </footer>
+          </section>
         </main>
+
+        <dialog id="reminder-dialog" class="attend" aria-labelledby="remind-title">
+          <h2 id="remind-title"></h2>
+          <p id="remind-note" class="muted"></p>
+          <div class="ai-field ai-check">
+            <label for="reminder-enabled" data-i18n="remind.enable"></label>
+            <input id="reminder-enabled" type="checkbox" autocomplete="off" aria-describedby="reminder-enabled-example">
+            <small id="reminder-enabled-example" class="field-example" data-i18n="remind.enableExample"></small>
+          </div>
+          <div class="ai-field">
+            <label for="reminder-lead" data-i18n="remind.lead"></label>
+            <select id="reminder-lead"></select>
+          </div>
+          <p id="remind-status" class="muted" role="status"></p>
+          <div class="row-actions">
+            <button id="remind-save" class="primary compact" type="button" data-i18n="remind.save"></button>
+            <button id="remind-close" class="ghost compact" type="button" data-i18n="remind.close"></button>
+          </div>
+        </dialog>
+        <dialog id="documents-dialog" class="attend" aria-labelledby="docs-title">
+          <h2 id="docs-title"></h2>
+          <p class="muted" data-i18n="docs.note"></p>
+          <div class="ai-field">
+            <label for="doc-file" data-i18n="docs.file"></label>
+            <input id="doc-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.md,.csv" aria-describedby="doc-file-example">
+            <small id="doc-file-example" class="field-example" data-i18n="docs.fileExample"></small>
+          </div>
+          <div class="row-actions">
+            <button id="doc-upload" class="ghost compact" type="button" data-i18n="docs.upload"></button>
+          </div>
+          <ul id="docs-list" class="doc-list"></ul>
+          <p id="docs-status" class="muted" role="status"></p>
+          <div class="row-actions">
+            <button id="docs-close" class="primary compact" type="button" data-i18n="docs.close"></button>
+          </div>
+        </dialog>
+        <dialog id="attendance-dialog" class="attend" aria-labelledby="attend-title">
+          <h2 id="attend-title"></h2>
+          <p id="attend-meta" class="muted" role="status"></p>
+          <div class="admin-table" role="region" aria-labelledby="attend-title" tabindex="0">
+            <table class="attend-table">
+              <thead>
+                <tr>
+                  <th data-i18n="attend.colName"></th>
+                  <th data-i18n="attend.colRole"></th>
+                  <th data-i18n="attend.colVerified"></th>
+                  <th data-i18n="attend.colPresent"></th>
+                  <th data-i18n="attend.colConnections"></th>
+                  <th data-i18n="attend.colOpen"></th>
+                </tr>
+              </thead>
+              <tbody id="attend-rows"></tbody>
+            </table>
+          </div>
+          <p id="attend-empty" class="muted" hidden data-i18n="attend.empty"></p>
+          <p class="muted" data-i18n="attend.note"></p>
+          <div class="row-actions">
+            <a id="attend-download" class="ghost compact" download data-i18n="attend.download" hidden></a>
+            <button id="attend-close" class="primary compact" type="button" data-i18n="attend.close"></button>
+          </div>
+        </dialog>
       </div>
     </div>
 

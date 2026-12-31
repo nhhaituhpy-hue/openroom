@@ -11,21 +11,27 @@ export async function loadBranding(): Promise<BrandingView | null> {
   } catch { return null; }
 }
 
+// Use the unbranded strings for later renames and resets, not the last
+// organisation name. All names remain text and never become HTML.
+const defaults = new WeakMap<Node, string>();
+function original(node: Node, value: string): string {
+  if (!defaults.has(node)) defaults.set(node, value);
+  return defaults.get(node)!;
+}
+const defaultMarks = new WeakMap<HTMLElement, Node[]>();
+
 export function applyBranding(view: BrandingView | null): void {
   if (!view) return;
-  if (view.name !== 'OpenRoom') {
-    document.title = withBrand(document.title, view.name);
-    for (const element of Array.from(document.querySelectorAll<HTMLElement>('.brand, .brand-name'))) {
-      if (element.classList.contains('brand-name')) { element.textContent = view.name; continue; }
-      for (const node of Array.from(element.childNodes)) {
-        if (node.nodeType === Node.TEXT_NODE && node.textContent?.includes('OpenRoom')) {
-          node.textContent = node.textContent.split('OpenRoom').join(view.name);
-        }
-      }
+  document.title = withBrand(original(document, document.title), view.name);
+  for (const element of document.querySelectorAll<HTMLElement>('.brand, .brand-name')) {
+    if (element.classList.contains('brand-name')) { element.textContent = view.name; continue; }
+    for (const node of Array.from(element.childNodes)) {
+      if (node.nodeType !== Node.TEXT_NODE) continue;
+      const text = original(node, node.textContent ?? '');
+      if (text.includes('OpenRoom')) node.textContent = withBrand(text, view.name);
     }
-    for (const link of Array.from(document.querySelectorAll<HTMLElement>('a.brand[aria-label]'))) {
-      link.setAttribute('aria-label', withBrand(link.getAttribute('aria-label') ?? '', view.name));
-    }
+    const label = element.getAttribute('aria-label');
+    if (label) element.setAttribute('aria-label', withBrand(original(element, label), view.name));
   }
   if (view.accent) {
     const root = document.documentElement.style;
@@ -34,10 +40,19 @@ export function applyBranding(view: BrandingView | null): void {
     root.setProperty('--accent-ink', view.accent.accentInk);
     root.setProperty('--accent-soft', view.accent.accentSoft);
     root.setProperty('--on-accent', view.accent.onAccent);
+  } else {
+    for (const key of ['--accent', '--accent-hover', '--accent-ink', '--accent-soft', '--on-accent']) {
+      document.documentElement.style.removeProperty(key);
+    }
   }
   const url = logoUrl(view.hasLogo ? view.logoVersion : null);
-  if (!url) return;
   for (const mark of Array.from(document.querySelectorAll<HTMLElement>('.brand-mark'))) {
+    if (!url) {
+      const svg = defaultMarks.get(mark);
+      if (svg) { mark.replaceChildren(...svg); defaultMarks.delete(mark); }
+      continue;
+    }
+    if (!defaultMarks.has(mark)) defaultMarks.set(mark, Array.from(mark.childNodes));
     const image = document.createElement('img');
     image.className = 'brand-logo';
     image.src = url;

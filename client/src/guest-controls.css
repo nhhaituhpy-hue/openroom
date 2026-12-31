@@ -13,7 +13,7 @@
 .controls #share-btn.guest-share {
   width: auto;
   padding: 0 14px;
-  border-radius: var(--r-pill);
+  border-radius: 12px;
 }
 .controls #share-btn.pending {
   background: var(--accent-soft);

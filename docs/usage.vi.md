@@ -162,11 +162,11 @@ Bảng **Xử lý âm thanh** xuất hiện khi trình duyệt hỗ trợ các r
 <a id="room-tools"></a>
 ## Công cụ trong phòng
 
-Các nút dưới đây là tùy chọn; không có gì tự bật.
+Chọn **Công cụ** ở thanh dưới để gửi cảm xúc, hỏi đáp, bình chọn, dùng bảng trắng, xem chương trình, liên kết đã ghim và chọn thiết bị. Mở **Mọi người → Nhóm thảo luận** để chia nhóm. Các nút dưới đây là tùy chọn; không có gì tự bật.
 
 | Công cụ | Cách hoạt động |
 | --- | --- |
-| Phản hồi nhanh | Bộ biểu tượng cố định trên thanh điều khiển. Mỗi kết nối gửi một phản hồi trong khoảng 1,5 giây, phát cho cả phòng và không lưu lại; không đụng tới hàng đợi giơ tay. |
+| Phản hồi nhanh | Chọn một biểu tượng trong **Công cụ → Cảm xúc**. Mỗi kết nối gửi một phản hồi trong khoảng 1,5 giây, phát cho cả phòng và không lưu lại; không đụng tới hàng đợi giơ tay. |
 | Hỏi đáp và ủng hộ | Người đã vào phòng được gửi câu hỏi; danh sách nằm trong bộ nhớ của phòng nên người còn chờ không thấy, người vào muộn chỉ thấy phần đang có. Chủ phòng đánh dấu đã trả lời; khách ủng hộ một lần mỗi kết nối. Câu bị từ chối vẫn giữ chữ đã gõ. |
 | Bình chọn nhanh | Chủ phòng mở một câu hỏi với vài lựa chọn, mọi người bỏ phiếu một lần và có thể đổi, chủ phòng đóng lại. Sau khi đóng không nhận phiếu nữa; bảng tổng hợp không cho biết ai chọn gì. |
 | Trợ lý của chủ phòng | Chủ phòng có thể phong một khách đã vào làm trợ lý: duyệt người vào và điều phối phát biểu, nhưng vẫn là khách — không cài đặt, không bình chọn, không ghi hình, không mời. Rời phòng là hết quyền. |

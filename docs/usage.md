@@ -162,11 +162,11 @@ An **Audio processing** panel appears when the browser offers audio constraints 
 <a id="room-tools"></a>
 ## Tools in the room
 
-These controls are optional; nothing starts on its own.
+Choose **Room tools** in the bottom bar for reactions, questions, polls, the whiteboard, the agenda, pinned links and device settings. Find **Breakout groups** in **People**. These controls are optional; nothing starts on its own.
 
 | Tool | How it works |
 | --- | --- |
-| Quick reactions | A fixed set of inline icons on the control bar. One reaction per connection per ~1.5 s, broadcast to the room and never stored; it does not touch the raise-hand queue. |
+| Quick reactions | Choose an icon in **Room tools → Reactions**. One reaction per connection per ~1.5 s, broadcast to the room and never stored; it does not touch the raise-hand queue. |
 | Questions and upvotes | Anyone admitted can ask; the list stays in memory for the room, so people still waiting see nothing and late joiners see only what is there. A host marks a question answered; guests can upvote once per connection. A refused question keeps the typed text. |
 | Quick poll | A host opens one question with up to a few choices, everyone votes once and may change the ballot, the host closes it. After closing no vote is accepted; the summary never shows who chose what. |
 | Host assistant | A host can make an admitted guest an assistant: they may admit people and coordinate speaking, but stay a guest — no settings, polls, recording or invitations. The role ends when they leave. |

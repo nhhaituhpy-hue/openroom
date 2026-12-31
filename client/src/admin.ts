@@ -29,6 +29,7 @@ import './wrapping-select.css';
 import { initAi } from './ai';
 import { initSummaryGateway } from './ai-gateway';
 import { initRecordingLibrary } from './recording-library';
+import './admin-workspace.css';
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
 const esc = (s: string): string =>
@@ -73,8 +74,87 @@ function showError(id: string, msg: string, isError = true): void {
   el.classList.toggle('error', isError);
 }
 
+// Only the group labels are new; the controls still use their own dictionaries.
+const sectionLabels = {
+  sections: { en: 'Sections', vi: 'Mục lục' },
+  overview: { en: 'Overview', vi: 'Tổng quan' },
+  meetings: { en: 'Meetings', vi: 'Cuộc họp' },
+  access: { en: 'Access & settings', vi: 'Truy cập và cài đặt' },
+  storage: { en: 'Storage & load', vi: 'Lưu trữ và tải' },
+  integrations: { en: 'AI & integrations', vi: 'AI và tích hợp' },
+  data: { en: 'Backup & privacy', vi: 'Sao lưu và riêng tư' },
+  keys: { en: 'API keys', vi: 'Khóa API' },
+};
+
+function initAdminIndex() {
+  const nav = $('#admin-index');
+  const menu = $('#admin-menu');
+  const current = $('#admin-current');
+  const sections = Array.from(nav.querySelectorAll<HTMLAnchorElement>('a[href^="#"]'), link => ({
+    link, target: $(link.hash),
+  }));
+  const expand = (open: boolean) => menu.setAttribute('aria-expanded', String(open));
+  menu.onclick = () => expand(menu.getAttribute('aria-expanded') !== 'true');
+  nav.addEventListener('click', event => {
+    if ((event.target as Element).closest('a')) expand(false);
+  });
+  nav.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+      expand(false);
+      menu.focus();
+    }
+  });
+  nav.addEventListener('focusout', event => {
+    if (!nav.contains(event.relatedTarget as Node | null)) expand(false);
+  });
+
+  // Track the visible section, not just the last fragment. No form or data refresh.
+  function markCurrent() {
+    if (nav.hidden) return;
+    const edge = nav.offsetHeight + 24;
+    let active = sections[0];
+    for (const section of sections) {
+      if (section.target.getBoundingClientRect().top <= edge) active = section;
+    }
+    // A short final group cannot always reach the sticky bar on tall screens.
+    if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1) {
+      active = sections[sections.length - 1];
+    }
+    if (!active.link.hasAttribute('aria-current')) {
+      nav.querySelector('[aria-current]')?.removeAttribute('aria-current');
+      active.link.setAttribute('aria-current', 'location');
+    }
+    const label = active.link.textContent ?? '';
+    if (label !== current.textContent) current.textContent = label;
+  }
+  function translate() {
+    for (const el of document.querySelectorAll<HTMLElement>('[data-admin-label]')) {
+      el.textContent = sectionLabels[el.dataset.adminLabel as keyof typeof sectionLabels][lang()];
+    }
+    markCurrent();
+  }
+  translate();
+  document.addEventListener('openroom:lang', translate);
+  window.addEventListener('scroll', markCurrent, { passive: true });
+  new ResizeObserver(markCurrent).observe($('.admin-main'));
+  return {
+    show() {
+      if (!nav.hidden) return;
+      nav.hidden = false;
+      // Native fragment navigation ran while the authenticated content was hidden.
+      sections.find(({ link }) => link.hash === location.hash)?.target.scrollIntoView();
+      markCurrent();
+    },
+    hide() { nav.hidden = true; expand(false); },
+  };
+}
+const adminIndex = initAdminIndex();
+
 function show(view: string): void {
-  if (view !== 'dash-view') { departments.hide(); apiKeys.hide(); protection.clear(); drive.clear(); storage.clear(); ai.clear(); gw.clear(); }
+  if (view !== 'dash-view') {
+    adminIndex.hide();
+    departments.hide(); apiKeys.hide(); protection.clear(); drive.clear(); storage.clear(); ai.clear(); gw.clear();
+  }
   for (const v of ['setup-view', 'login-view', 'dash-view']) {
     $<HTMLElement>(`#${v}`).classList.toggle('hidden', v !== view);
   }
@@ -303,6 +383,7 @@ async function loadDashboard(): Promise<void> {
     lastSessions = sessionsRes.meetings ?? [];
     lastRecordings = recordingsRes.recordings ?? [];
     renderDashboard();
+    adminIndex.show();
   } catch {
     if (version !== dashboardVersion) return;
     show('login-view');
@@ -482,17 +563,21 @@ function renderRooms(rooms: RoomRecord[]): void {
           : `<span class="idle-badge">${t('admin.room.empty')}</span>`;
       return `
       <div class="room-row">
-        <span class="r-name">${esc(r.name)}</span>
-        <span class="r-code">${esc(r.inviteCode)}</span>
-        <span class="r-host">${esc(r.hostEmail)}</span>
-        ${status}
-        <span class="r-host">${fmtDateTime(r.createdAt)}</span>
-        <button data-copy="${esc(r.inviteCode)}">${t('admin.copy')}</button>
-        ${typeof r.scheduledAt === 'number' ? `<button data-reminder="${esc(r.roomId)}" data-reminder-name="${esc(r.name)}" data-reminder-enabled="${r.reminder?.enabled ? '1' : '0'}" data-reminder-lead="${r.reminder?.leadMinutes ?? 15}" data-reminder-host="${esc(r.hostEmail ?? '')}">${t('remind.button')}</button>` : ''}
-        <button data-documents="${esc(r.roomId)}" data-documents-name="${esc(r.name)}">${t('docs.button')}</button>
-        <button data-template="${esc(r.roomId)}" data-template-name="${esc(r.name)}">${t('tpl.save')}</button>
-        <button data-attendance="${esc(r.roomId)}" data-attendance-name="${esc(r.name)}">${t('attend.button')}</button>
-        <button class="close" data-close="${esc(r.roomId)}">${t('admin.close')}</button>
+        <div class="admin-room-info">
+          <span class="r-name">${esc(r.name)}</span>
+          <span class="r-code">${esc(r.inviteCode)}</span>
+          <span class="r-host">${esc(r.hostEmail)}</span>
+          ${status}
+          <span class="r-host">${fmtDateTime(r.createdAt)}</span>
+        </div>
+        <div class="room-actions">
+          <button data-copy="${esc(r.inviteCode)}">${t('admin.copy')}</button>
+          ${typeof r.scheduledAt === 'number' ? `<button data-reminder="${esc(r.roomId)}" data-reminder-name="${esc(r.name)}" data-reminder-enabled="${r.reminder?.enabled ? '1' : '0'}" data-reminder-lead="${r.reminder?.leadMinutes ?? 15}" data-reminder-host="${esc(r.hostEmail ?? '')}">${t('remind.button')}</button>` : ''}
+          <button data-documents="${esc(r.roomId)}" data-documents-name="${esc(r.name)}">${t('docs.button')}</button>
+          <button data-template="${esc(r.roomId)}" data-template-name="${esc(r.name)}">${t('tpl.save')}</button>
+          <button data-attendance="${esc(r.roomId)}" data-attendance-name="${esc(r.name)}">${t('attend.button')}</button>
+          <button class="close" data-close="${esc(r.roomId)}">${t('admin.close')}</button>
+        </div>
       </div>`;
     })
     .join('');

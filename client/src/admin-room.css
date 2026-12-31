@@ -1,4 +1,4 @@
-#admin-room { border-color: var(--line-strong); overflow-wrap: anywhere; }
+#admin-room { overflow-wrap: anywhere; }
 #admin-room :is(button, a.primary) {
   min-height: 44px;
   max-width: 100%;
@@ -10,11 +10,12 @@
 #admin-room-form, #admin-room-result {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px 24px;
+  gap: 12px 16px;
   align-items: center;
 }
 #admin-room-form .edit-form { margin: 0; padding: 0; border: none; }
 #admin-room-form label { margin: 0; }
+#admin-room-form .small { font-size: 14px; }
 #admin-room-name { font-size: 16px; min-width: 0; margin-top: 6px; }
 #admin-room-wait-label {
   display: flex;
@@ -31,7 +32,17 @@
   #admin-room-form > div:first-child, #admin-room-wait-label, #admin-room-invalid { grid-column: 1 / -1; }
   #admin-room-form label[for="admin-room-name"] { grid-column: 1 / -1; margin-top: 6px; }
   #admin-room-name, #admin-room-invalid { margin-top: 0; }
-  #admin-room-create { grid-column: 2; grid-row: 3; }
+  #admin-room-create { grid-column: 2; grid-row: 3; min-height: 44px; }
+  #admin-room-name { min-height: 44px; }
+  #admin-room-form > div:first-child { display: flex; gap: 4px 16px; flex-wrap: wrap; align-items: baseline; }
+}
+/* Place the three controls in DOM order on one line, with any error below. */
+@media (min-width: 60rem) {
+  #admin-room-form { grid-template-columns: minmax(0, 1fr) auto auto; }
+  #admin-room-form label[for="admin-room-name"] { grid-column: 1; }
+  #admin-room-wait-label { grid-column: 2; grid-row: 3; }
+  #admin-room-create { grid-column: 3; }
+  #admin-room-invalid { grid-row: 4; }
 }
 #admin-room-details { display: grid; gap: 10px; min-width: 0; }
 #admin-room-qr {
@@ -55,7 +66,7 @@
 }
 #admin-room-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 #admin-room-status:not(:empty) { margin-top: 10px; font-size: 14px; color: var(--ok); }
-#admin-room-status[data-error] { color: var(--accent-ink); font-weight: 600; }
+#admin-room-status[data-error] { color: var(--danger-ink); font-weight: 600; }
 @media (max-width: 720px) {
   #admin-room-form, #admin-room-result { grid-template-columns: minmax(0, 1fr); }
   #admin-room-name { padding-inline: 10px; }
