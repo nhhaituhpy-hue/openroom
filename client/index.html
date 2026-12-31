@@ -232,6 +232,7 @@
         <span id="elapsed" data-i18n-title="break.duration"></span>
         <button id="conn-btn" class="ghost compact" data-i18n-title="conn.open"><span class="ico" data-icon="radio"></span><span class="btn-label" data-i18n="conn.open"></span></button>
         <button id="toggle-layout" class="ghost compact" aria-pressed="false" data-i18n-title="layout.spotlight"><span class="ico" data-icon="spotlight"></span><span class="btn-label" data-i18n="layout.spotlight"></span></button>
+        <button id="toggle-captions" class="ghost compact hidden" aria-pressed="false" data-i18n-title="asr.title"><span class="ico" data-icon="captions"></span><span class="btn-label" data-i18n="captions.short"></span></button>
         <button id="toggle-chat" class="ghost compact" aria-pressed="false" data-i18n-title="toggle.chat"><span class="ico" data-icon="message-square"></span><span class="btn-label" data-i18n="toggle.chat"></span><span id="chat-unread" class="notify-badge" hidden></span></button>
         <button id="toggle-people" class="ghost compact" aria-pressed="false" data-i18n-title="toggle.people"><span class="ico" data-icon="users"></span><span class="btn-label" data-i18n="toggle.people"></span><span id="people-count" class="count-badge"></span>
           <span id="waiting-badge" class="notify-badge" hidden><span class="cue-symbol" data-icon="bell"></span><span class="cue-count"></span></span>
@@ -259,6 +260,7 @@
           </span>
         </div>
         <div id="video-grid" class="video-grid"></div>
+        <div id="caption-overlay" class="caption-overlay" aria-live="polite" aria-atomic="false" hidden></div>
       </main>
 
       <section id="break-view" hidden aria-labelledby="break-title">
@@ -321,6 +323,42 @@
         </dl>
         <p class="note" data-i18n="conn.note"></p>
         <div class="dialog-actions"><button type="button" class="primary" id="conn-done" data-i18n="conn.done"></button></div>
+      </dialog>
+      <dialog id="live-notes-dialog" aria-labelledby="live-notes-title">
+        <div class="dialog-head"><h2 id="live-notes-title" data-i18n="liveSummary.title"></h2><button type="button" class="ghost icon-only" id="live-notes-close" data-icon="x" data-i18n-title="panel.close"></button></div>
+        <p class="muted" data-i18n="liveSummary.intro"></p>
+        <form id="live-notes-form">
+          <div class="summary-fields">
+            <label><span data-i18n="liveSummary.kind"></span>
+              <select id="live-notes-kind">
+                <option value="meeting" data-i18n="ai.meeting"></option>
+                <option value="lesson" data-i18n="ai.lesson"></option>
+              </select>
+            </label>
+            <label><span data-i18n="liveSummary.language"></span>
+              <select id="live-notes-language">
+                <option value="vi" data-i18n="ai.vi"></option>
+                <option value="en" data-i18n="ai.en"></option>
+              </select>
+            </label>
+          </div>
+          <label class="captions-check">
+            <input id="live-notes-consent" type="checkbox" required />
+            <span data-i18n="liveSummary.agree"></span>
+          </label>
+          <p id="live-notes-status" role="status"></p>
+          <p id="live-notes-error" role="alert" hidden></p>
+          <div class="dialog-actions">
+            <button type="button" class="ghost" id="live-notes-cancel" data-i18n="home.cancel"></button>
+            <button type="submit" class="primary" id="live-notes-submit" data-i18n="liveSummary.generate"></button>
+          </div>
+        </form>
+        <pre id="live-notes-output" hidden></pre>
+        <p id="live-notes-review" class="muted" data-i18n="liveSummary.review" hidden></p>
+        <div id="live-notes-result-actions" class="dialog-actions" hidden>
+          <button type="button" class="ghost" id="live-notes-copy" data-i18n="ai.copy"></button>
+          <button type="button" class="tonal" id="live-notes-download" data-i18n="ai.download"></button>
+        </div>
       </dialog>
       <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
       <div id="listen-banner" class="stage-note hidden" role="status"></div>
@@ -407,6 +445,36 @@
         <button id="break-open" class="ctrl hidden" data-i18n-title="break.open"><span class="ico" data-icon="pause"></span><span class="btn-label" data-i18n="break.open"></span></button>
         <button id="leave-btn" class="ctrl danger" data-icon="phone-off" data-i18n-title="leave.title"></button>
       </footer>
+
+      <aside id="transcript-panel" class="side-panel hidden">
+        <div class="panel-header"><span data-i18n="asr.title"></span><button class="ghost icon-only" data-close-panel data-icon="x" data-i18n-title="panel.close"></button></div>
+        <div class="captions-controls">
+          <label class="captions-check">
+            <input id="captions-overlay-toggle" type="checkbox" checked />
+            <span data-i18n="captions.overlay"></span>
+          </label>
+          <div id="asr-controls" class="asr-controls hidden">
+            <label class="captions-check">
+              <input id="asr-toggle" type="checkbox" />
+              <span data-i18n="captions.asrToggle"></span>
+            </label>
+            <div class="asr-lang-row">
+              <label for="asr-lang" data-i18n="captions.lang"></label>
+              <select id="asr-lang"></select>
+            </div>
+            <p class="asr-hint" data-i18n="captions.asrHint"></p>
+            <p id="asr-status" class="asr-status" role="status"></p>
+          </div>
+        </div>
+        <p id="transcript-empty" class="panel-empty" data-i18n="captions.empty"></p>
+        <div id="transcript-log" class="transcript-log"></div>
+        <div class="transcript-actions">
+          <button type="button" id="captions-copy" class="ghost compact" data-i18n="captions.copy"></button>
+          <button type="button" id="captions-download" class="ghost compact" data-i18n="captions.download"></button>
+          <button type="button" id="captions-clear" class="ghost compact hidden" data-i18n="captions.clear"></button>
+          <button type="button" id="live-notes-btn" class="primary compact hidden"><span class="ico" data-icon="sparkles"></span><span data-i18n="captions.summarize"></span></button>
+        </div>
+      </aside>
 
       <aside id="chat-panel" class="side-panel hidden">
         <div class="panel-header"><span data-i18n="panel.chat"></span><button class="ghost icon-only" data-close-panel data-icon="x" data-i18n-title="panel.close"></button></div>

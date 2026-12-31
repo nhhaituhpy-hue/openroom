@@ -27,6 +27,7 @@ import { icon } from './icons';
 import './style.css';
 import './wrapping-select.css';
 import { initAi } from './ai';
+import { initSummaryGateway } from './ai-gateway';
 import { initRecordingLibrary } from './recording-library';
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
@@ -73,7 +74,7 @@ function showError(id: string, msg: string, isError = true): void {
 }
 
 function show(view: string): void {
-  if (view !== 'dash-view') { departments.hide(); apiKeys.hide(); protection.clear(); drive.clear(); storage.clear(); ai.clear(); }
+  if (view !== 'dash-view') { departments.hide(); apiKeys.hide(); protection.clear(); drive.clear(); storage.clear(); ai.clear(); gw.clear(); }
   for (const v of ['setup-view', 'login-view', 'dash-view']) {
     $<HTMLElement>(`#${v}`).classList.toggle('hidden', v !== view);
   }
@@ -289,6 +290,7 @@ async function loadDashboard(): Promise<void> {
     configRestore?.show();
     brandingAdmin?.show();
     webhookAdmin?.show();
+    gw.show();
     $('#privacy-section').hidden = !Number.isInteger(privacy.retentionDays) || !Array.isArray(privacy.downloads);
     daysInput.value = String(privacy.retentionDays ?? '');
     downloads = privacy.downloads ?? [];
@@ -447,6 +449,7 @@ function sessionExpired() {
   showError('#login-error', t('ai.unauthorized'));
 }
 const ai = initAi(fmtDateTime, sessionExpired);
+const gw = initSummaryGateway(sessionExpired, t);
 let auditRequest = 0;
 const library = initRecordingLibrary(formatSize, fmtDateTime, rows => {
   lastRecordings = rows;
