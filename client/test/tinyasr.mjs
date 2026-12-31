@@ -51,7 +51,8 @@ test('worker event extraction and markdown export sanitize untrusted text', () =
   assert.doesNotMatch(md, /<img|\]\(|https:\/\//);
   assert.match(md, /\*\*00:00\*\*/);
   assert.match(md, /\*\*01:04\*\*/);
-  assert.doesNotMatch(sanitizeExportText('ok\u202e<script>'), /\u202e|<script>/);
+  const cleaned = sanitizeExportText('ok\u202e<script>alert(1)</script>');
+  assert.ok(!cleaned.includes('\u202e') && !cleaned.includes('<') && !cleaned.includes('>'));
 });
 
 test('ai-gateway validation and HTTP helpers enforce consent and response shape', async (t) => {
