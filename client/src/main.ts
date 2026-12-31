@@ -29,6 +29,7 @@ import {
   type CaptionState,
 } from './tinyasr-catalog';
 import { LiveTinyAsr } from './live-asr';
+import { BrowserCaptionTranslator, TRANSLATE_LANGUAGES } from './browser-translator';
 import {
   clearLiveTranscript,
   summarizeLiveRoom,
@@ -275,6 +276,9 @@ class App {
       if (toggle) toggle.checked = false;
       this.setAsrStatus(msg === 'missing-assets' || msg === 'missing-pack' ? msg : `error:${msg}`);
     },
+  });
+  private readonly captionTranslator = new BrowserCaptionTranslator({
+    onUpdate: () => this.renderCaptions(),
   });
 
   constructor() {
@@ -537,6 +541,27 @@ class App {
     overlayToggle.addEventListener('change', () => {
       this.captionOverlayOn = overlayToggle.checked;
       this.renderCaptions();
+    });
+    const translateSel = $<HTMLSelectElement>('#asr-translate-lang');
+    const offOpt = document.createElement('option');
+    offOpt.value = 'off';
+    offOpt.dataset.i18n = 'asr.translateOff';
+    offOpt.textContent = t('asr.translateOff');
+    translateSel.append(offOpt);
+    for (const item of TRANSLATE_LANGUAGES) {
+      const opt = document.createElement('option');
+      opt.value = item.code;
+      opt.textContent = item.label;
+      translateSel.append(opt);
+    }
+    translateSel.value = 'off';
+    translateSel.disabled = !this.captionTranslator.supported;
+    translateSel.addEventListener('change', () => {
+      void this.captionTranslator.setTarget(translateSel.value, this.captionState.entries, true);
+    });
+    $<HTMLButtonElement>('#asr-translate-download').addEventListener('click', () => {
+      const pair = this.captionTranslator.getState().pendingPair;
+      if (pair) void this.captionTranslator.requestPairDownload(pair.source, this.captionState.entries);
     });
     const asrToggle = $<HTMLInputElement>('#asr-toggle');
     asrToggle.addEventListener('change', () => {
@@ -996,6 +1021,9 @@ class App {
       this.summaryGatewayReady = !!ack.summaryGatewayReady && !this.protectedMedia;
       if (this.captionsAllowed && this.captionState && Array.isArray(ack.transcriptHistory)) {
         mergeCaptionEvent(this.captionState, { type: 'history', data: ack.transcriptHistory as CaptionEntry[] });
+        if (this.captionTranslator && this.captionTranslator.target !== 'off') {
+          for (const entry of this.captionState.entries.slice(-30)) this.captionTranslator.enqueue(entry);
+        }
       }
       const label=$<HTMLElement>('#room-label');
       label.textContent = label.title = this.roomName;
@@ -1500,6 +1528,7 @@ class App {
     this.socket.on('caption:commit', (data: CaptionEntry) => {
       if (!this.captionsAllowed || this.protectedMedia) return;
       mergeCaptionEvent(this.captionState, { type: 'commit', data });
+      this.captionTranslator?.enqueue(data);
       this.renderCaptions();
     });
     this.socket.on('caption:clear', () => {
@@ -3523,6 +3552,7 @@ class App {
     this.lastChat = { peerId: '', ts: 0 };
     this.asrSyncEpoch++;
     this.asr.dispose();
+    this.captionTranslator?.dispose();
     this.asrEnabled = false;
     this.asrStatusText = '';
     this.captionsAllowed = false;
@@ -3533,6 +3563,8 @@ class App {
     this.liveSummaryText = '';
     const asrToggle = document.getElementById('asr-toggle') as HTMLInputElement | null;
     if (asrToggle) asrToggle.checked = false;
+    const translateSel = document.getElementById('asr-translate-lang') as HTMLSelectElement | null;
+    if (translateSel) translateSel.value = 'off';
     $<HTMLDialogElement>('#live-notes-dialog').close();
     this.renderCaptions();
     clearToasts();
@@ -3594,6 +3626,47 @@ class App {
     const statusEl = document.getElementById('asr-status');
     if (statusEl && !this.asrStatusText) this.setAsrStatus('idle');
 
+    const trState = this.captionTranslator?.getState();
+    const trStatusEl = document.getElementById('asr-translate-status');
+    const trDownloadBtn = document.getElementById('asr-translate-download') as HTMLButtonElement | null;
+    if (trState && trStatusEl && trDownloadBtn) {
+      let trText = '';
+      if (!trState.supported) {
+        trText = t('asr.translate.unsupported');
+      } else if (trState.status === 'checking') {
+        trText = t('asr.translate.checking');
+      } else if (trState.status === 'ready') {
+        trText = t('asr.translate.ready', { target: trState.targetLang });
+      } else if (trState.status === 'downloading' && trState.pendingPair) {
+        trText = t('asr.translate.downloading', {
+          source: trState.pendingPair.source,
+          target: trState.pendingPair.target,
+          pct: String(trState.downloadPercent ?? 0),
+        });
+      } else if (trState.status === 'download-needed' && trState.pendingPair) {
+        trText = t('asr.translate.downloadNeeded', {
+          source: trState.pendingPair.source,
+          target: trState.pendingPair.target,
+        });
+      } else if (trState.status === 'pair-unavailable' && trState.pendingPair) {
+        trText = t('asr.translate.unavailable', {
+          source: trState.pendingPair.source,
+          target: trState.pendingPair.target,
+        });
+      } else if (trState.status === 'error') {
+        trText = t('asr.translate.error');
+      }
+      trStatusEl.textContent = trText;
+      const showDownload = trState.status === 'download-needed' && !!trState.pendingPair;
+      trDownloadBtn.classList.toggle('hidden', !showDownload);
+      if (showDownload && trState.pendingPair) {
+        trDownloadBtn.textContent = t('asr.translate.downloadBtn', {
+          source: trState.pendingPair.source,
+          target: trState.pendingPair.target,
+        });
+      }
+    }
+
     const log = $<HTMLDivElement>('#transcript-log');
     const empty = $<HTMLElement>('#transcript-empty');
     const partials = [...this.captionState.partials.values()];
@@ -3620,6 +3693,16 @@ class App {
         const body = document.createElement('div');
         body.textContent = entry.text;
         row.append(meta, body);
+        const translatedText = this.captionTranslator?.getTranslation(entry.id);
+        if (translatedText && trState && trState.targetLang !== 'off') {
+          const translatedRow = document.createElement('div');
+          translatedRow.className = 'transcript-translation';
+          const trTag = document.createElement('span');
+          trTag.className = 'transcript-lang';
+          trTag.textContent = trState.targetLang;
+          translatedRow.append(trTag, document.createTextNode(` ${translatedText}`));
+          row.append(translatedRow);
+        }
         frag.append(row);
       }
       for (const p of partials) {
@@ -3649,9 +3732,23 @@ class App {
       overlay.replaceChildren();
       return;
     }
-    const overlayLines: Array<{ name: string; lang: string; text: string; partial: boolean }> = [];
+    const overlayLines: Array<{
+      name: string;
+      lang: string;
+      text: string;
+      partial: boolean;
+      translation?: string;
+      targetLang?: string;
+    }> = [];
     for (const entry of this.captionState.entries.slice(-2)) {
-      overlayLines.push({ name: entry.displayName, lang: entry.lang, text: entry.text, partial: false });
+      overlayLines.push({
+        name: entry.displayName,
+        lang: entry.lang,
+        text: entry.text,
+        partial: false,
+        translation: this.captionTranslator?.getTranslation(entry.id),
+        targetLang: trState && trState.targetLang !== 'off' ? trState.targetLang : undefined,
+      });
     }
     for (const p of partials.slice(-2)) {
       overlayLines.push({ name: p.displayName, lang: p.lang, text: p.text, partial: true });
@@ -3669,6 +3766,17 @@ class App {
       const txt = document.createElement('span');
       txt.textContent = line.text;
       div.append(who, tag, txt);
+      if (line.translation && line.targetLang) {
+        const trDiv = document.createElement('div');
+        trDiv.className = 'caption-overlay-translation';
+        const trTag = document.createElement('span');
+        trTag.className = 'caption-overlay-lang';
+        trTag.textContent = line.targetLang;
+        const trTxt = document.createElement('span');
+        trTxt.textContent = line.translation;
+        trDiv.append(trTag, trTxt);
+        div.append(trDiv);
+      }
       frag.append(div);
     }
     overlay.replaceChildren(frag);
@@ -3700,6 +3808,7 @@ class App {
     try {
       await clearLiveTranscript(this.hostRoomId);
       this.captionState = { entries: [], partials: new Map() };
+      this.captionTranslator?.clear();
       this.renderCaptions();
     } catch {
       toast(t('gw.unconfirmed'), { key: 'captions', tone: 'warn' });

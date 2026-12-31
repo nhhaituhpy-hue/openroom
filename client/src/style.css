@@ -2979,6 +2979,13 @@ dialog h2 {
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.18);
 }
+.caption-overlay-translation {
+  margin-top: 2px;
+  padding-left: 8px;
+  border-left: 2px solid rgba(247, 223, 170, 0.7);
+  color: #f7dfaa;
+  font-size: 0.96rem;
+}
 
 .captions-controls {
   display: flex;
@@ -2986,6 +2993,11 @@ dialog h2 {
   gap: 10px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--line, rgba(20, 14, 8, 0.12));
+}
+.asr-translate-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .captions-check {
   display: flex;
@@ -3030,6 +3042,13 @@ dialog h2 {
   overflow-wrap: anywhere;
 }
 .transcript-item.is-partial { opacity: 0.72; font-style: italic; }
+.transcript-translation {
+  margin-top: 4px;
+  padding-left: 8px;
+  border-left: 2px solid var(--accent, #a64b2a);
+  color: var(--ink, #1c1814);
+  font-size: 0.88rem;
+}
 .transcript-meta {
   display: flex;
   align-items: center;
