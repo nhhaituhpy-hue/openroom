@@ -45,6 +45,8 @@ export class Peer {
   public lastVolumeAt = 0;
   // Last time this peer was loud enough to count as speaking (0 = never).
   public lastSpokeAt = 0;
+  // Last time this peer had an active microphone producer (grace window for flushing final caption on mute).
+  public lastAudioActiveAt = 0;
 
   public closed = false;
 
@@ -92,6 +94,14 @@ export class Peer {
     return data.mediaType === (kind === 'audio' ? 'mic' : 'webcam');
   }
 
+  public mayEmitCaption(now = Date.now()): boolean {
+    if (this.closed || !this.canSpeak) return false;
+    const mic = this.audioProducer;
+    if (!mic || mic.closed) return false;
+    if (!mic.paused) return true;
+    return this.lastAudioActiveAt > 0 && now - this.lastAudioActiveAt <= 2000;
+  }
+
   public publicInfo(): PeerPublic {
     return {
       id: this.id,
@@ -118,6 +128,7 @@ export class Peer {
   public mediaEpoch = 0;
   public releaseMedia(): void {
     this.mediaEpoch++;
+    this.lastAudioActiveAt = 0;
     this.clearShare();
     this.gallery = null;
     for (const p of this.producers.values()) {

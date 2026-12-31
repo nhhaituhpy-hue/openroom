@@ -324,6 +324,55 @@
               </form>
             </div>
           </section>
+          <section id="gw-settings" class="admin-section" hidden aria-labelledby="gw-title">
+            <div class="ai-head">
+              <h2 id="gw-title" data-i18n="gw.title"></h2>
+              <button id="gw-edit" type="button" class="tonal" aria-expanded="false" aria-controls="gw-editor" data-i18n="gw.settings"></button>
+            </div>
+            <p class="muted" data-i18n="gw.intro"></p>
+            <p id="gw-status" role="status"></p>
+            <div id="gw-editor" hidden>
+              <p id="gw-host" class="ai-note"></p>
+              <p id="gw-error" role="alert"></p>
+              <button id="gw-reload" type="button" class="tonal" data-i18n="admin.dash.refresh" hidden></button>
+              <form id="gw-form" method="post" autocomplete="off" novalidate hidden>
+                <fieldset id="gw-fields">
+                  <div class="ai-field ai-check">
+                    <label for="gw-enabled" data-i18n="gw.enable"></label>
+                    <input id="gw-enabled" aria-describedby="gw-enabled-example" aria-invalid="false" type="checkbox" autocomplete="off">
+                    <small id="gw-enabled-example" class="field-example" data-i18n="gw.enableExample"></small>
+                  </div>
+                  <p id="gw-has-key" class="muted"></p>
+                  <div class="ai-field">
+                    <label for="gw-key" data-i18n="gw.key"></label>
+                    <input id="gw-key" aria-describedby="gw-key-example" aria-invalid="false" type="password" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                    <small id="gw-key-example" class="field-example" data-i18n="gw.keyExample"></small>
+                  </div>
+                  <div class="ai-field ai-check">
+                    <label for="gw-remove" data-i18n="gw.remove"></label>
+                    <input id="gw-remove" aria-describedby="gw-remove-example" aria-invalid="false" type="checkbox" autocomplete="off">
+                    <small id="gw-remove-example" class="field-example" data-i18n="gw.removeExample"></small>
+                  </div>
+                  <div class="ai-grid">
+                    <div class="ai-field">
+                      <label for="gw-model" data-i18n="gw.model"></label>
+                      <input id="gw-model" type="text" aria-describedby="gw-model-example" autocomplete="off" spellcheck="false" maxlength="128">
+                      <small id="gw-model-example" class="field-example" data-i18n="gw.modelExample"></small>
+                    </div>
+                    <div class="ai-field">
+                      <label for="gw-language" data-i18n="gw.default"></label>
+                      <select id="gw-language" aria-describedby="gw-language-example"><option value="vi" data-i18n="ai.vi"></option><option value="en" data-i18n="ai.en"></option></select>
+                      <small id="gw-language-example" class="field-example" data-i18n="gw.languageExample"></small>
+                    </div>
+                  </div>
+                  <div class="ai-actions">
+                    <button type="submit" class="primary" id="gw-save" data-i18n="gw.save"></button>
+                    <button type="button" class="ghost" id="gw-discard" data-i18n="home.cancel"></button>
+                  </div>
+                </fieldset>
+              </form>
+            </div>
+          </section>
           <section id="owner-enroll" class="admin-section hidden">
             <h2 data-i18n="owner.enroll"></h2>
             <p class="muted" data-i18n="owner.upgrade"></p>

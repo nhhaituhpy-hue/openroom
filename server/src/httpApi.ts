@@ -12,6 +12,14 @@ import { readWebhook, saveWebhook, sendEvent } from './webhook.js';
 import { MAX_LOGO_BYTES, readBranding, readLogo, removeBrandLogo, resetBranding, saveBrandAccent, saveBrandLogo, saveBrandName } from './branding.js';
 import { applyRestore, previewRestore, undoAvailable, undoRestore } from './configRestore.js';
 import { aiSettings, readAI, saveAI } from './aiSettings.js';
+import { roomTranscripts } from './roomTranscript.js';
+import {
+  isSummaryGatewayReady,
+  readSummaryGateway,
+  saveSummaryGateway,
+  summarizeTranscript,
+  summaryGatewaySettings,
+} from './summaryGateway.js';
 import { driveAccessToken, recordingStatus, recordingIntent, listRecordings, saveRecording, retryRecording, sweepRecordings } from './recordingStorage.js';
 import { changeRoot, FolderError, listFolders, recordingDay } from './driveFolders.js';
 import { releaseLocal } from './localRelease.js';
@@ -885,6 +893,69 @@ export async function handleApi(
     return true;
   }
 
+  if (method === 'POST' && path.startsWith('/api/rooms/') && path.endsWith('/summary')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/summary'.length);
+    const rec = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!rec) return sendJson(res, 404, { error: 'not-found' });
+    if (!canHost(s, rec)) return sendJson(res, 403, { error: 'forbidden' });
+    if (rec.e2ee) return sendJson(res, 409, { error: 'disabled' });
+    const b = await body(req);
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return sendJson(res, 400, { error: 'invalid' });
+    if (b.consent !== true) return sendJson(res, 400, { error: 'consent' });
+    if ((b.kind !== 'meeting' && b.kind !== 'lesson') || (b.language !== 'vi' && b.language !== 'en')) {
+      return sendJson(res, 400, { error: 'invalid' });
+    }
+    if (!isSummaryGatewayReady()) return sendJson(res, 409, { error: 'disabled' });
+    const lines = roomTranscripts.list(roomId);
+    if (!lines.length) return sendJson(res, 400, { error: 'empty' });
+    const release = roomTranscripts.acquireSummary(roomId);
+    if (!release) return sendJson(res, 409, { error: 'busy' });
+    const controller = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) controller.abort();
+    };
+    res.on('close', onClose);
+    try {
+      const settings = readSummaryGateway();
+      const text = await summarizeTranscript(lines, b.kind, b.language, controller.signal, settings);
+      if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+      return sendJson(res, 200, {
+        text,
+        kind: b.kind,
+        language: b.language,
+        linesUsed: lines.length,
+        createdAt: Date.now(),
+      });
+    } catch (err) {
+      const code = err instanceof Error ? err.message : 'provider';
+      const status = code === 'empty' || code === 'consent' || code === 'invalid' ? 400
+        : code === 'disabled' || code === 'busy' ? 409
+        : code === 'quota' ? 429
+        : code === 'timeout' ? 504
+        : code === 'interrupted' ? 499
+        : 502;
+      if (!res.writableEnded && !res.destroyed) return sendJson(res, status, { error: code });
+      return true;
+    } finally {
+      res.off('close', onClose);
+      release();
+    }
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/rooms/') && path.endsWith('/transcript')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/transcript'.length);
+    const rec = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!rec) return sendJson(res, 404, { error: 'not-found' });
+    if (!canHost(s, rec)) return sendJson(res, 403, { error: 'forbidden' });
+    roomTranscripts.clear(roomId);
+    return sendJson(res, 200, { ok: true });
+  }
+
   if (method === 'DELETE' && path.startsWith('/api/rooms/')) {
     const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
@@ -894,6 +965,7 @@ export async function handleApi(
     if (!canHost(s, rec)) return sendJson(res, 403, { error: 'forbidden' });
     delete store.data.rooms[rec.inviteCode];
     store.save();
+    roomTranscripts.clear(roomId);
     inviteEvents.emit('changed', roomId);
     sfu.getRoom(roomId)?.close();
     closeMeeting(roomId);
@@ -1159,6 +1231,18 @@ export async function handleApi(
       pruneSummaries();
       return sendJson(res,200,settings);
     } catch (err) { return aiFailure(res,err); }
+  }
+
+  if (path === '/api/admin/summary-gateway') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    try {
+      if (method === 'GET') return sendJson(res, 200, summaryGatewaySettings());
+      if (method !== 'PUT') return sendJson(res, 405, { error: 'invalid' });
+      const input = await body(req);
+      if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+      return sendJson(res, 200, saveSummaryGateway(input));
+    } catch (err) { return aiFailure(res, err); }
   }
 
   const summary = /^\/api\/admin\/summaries\/([a-f0-9]{16})(\/cancel)?$/.exec(path);

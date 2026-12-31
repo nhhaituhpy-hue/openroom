@@ -85,6 +85,9 @@ socket.io events. Request/response pairs use socket.io acknowledgement callbacks
 | C→S | `pauseConsumer` / `resumeConsumer` | `{ consumerId }` / `{ consumerId, spatialLayer?, temporalLayer? }` — pauses hidden video tiles/tabs and resumes visible video at the target layer |
 | C→S | `requestConsumerKeyframe` | `{ consumerId }` (rate-limited per video consumer) |
 | C→S | `chat` | `{ text }` |
+| C→S / S→C | `caption:partial` | `{ lang, text }` (active speaker outside breaks/E2EE) → `{ peerId, displayName, lang, text, ts }` |
+| C→S / S→C | `caption:commit` | `{ lang, text, startSec?, endSec? }` → `{ id, peerId, displayName, lang, text, ts, startSec?, endSec? }` |
+| S→C | `caption:clear` | — (clears live partial subtitles on break) |
 | C→S | `meeting:pause` / `meeting:resume` | Host only. Pause accepts `{ until }` in epoch milliseconds or `null`. |
 | S→C | `meeting:state` | Authoritative room clock, including any active break. |
 | C→S | `leave` | — |
@@ -97,7 +100,7 @@ socket.io events. Request/response pairs use socket.io acknowledgement callbacks
 | S→C | `dominantSpeaker` | `{ peerId: string\|null }` |
 | S→C | `chat` | `{ peerId, displayName, text, ts }` |
 
-See [Peer.publicInfo](../server/src/sfu/Peer.ts) for the roster fields and [auth](auth.md) for moderation events.
+See [Peer.publicInfo](../server/src/sfu/Peer.ts) for the roster fields, [auth](auth.md) for moderation events, and [live TinyASR captions & summary gateway](tinyasr-gateway.md) for client-side WASM speech recognition and text-only meeting summaries.
 
 ## Media codecs
 

@@ -39,6 +39,8 @@ import { readAI } from '../aiSettings.js';
 import { recordJoin } from '../usageStats.js';
 import { departmentForRoom } from '../usageSampler.js';
 import { canApproveGuests, canCoordinateSpeak, canGrantAssistant, isAssistant } from '../assistants.js';
+import { MAX_COMMIT_CHARS, MAX_PARTIAL_CHARS, roomTranscripts, sanitizeCaptionText, validCaptionLang } from '../roomTranscript.js';
+import { isSummaryGatewayReady } from '../summaryGateway.js';
 import type { ChatMessage, PeerRole } from '../types.js';
 
 const questionStores = new Map<string, QuestionStore>();
@@ -247,6 +249,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       }
       captionSessions.get(room.id)?.stopAll();
       captionSessions.delete(room.id);
+      roomTranscripts.clear(room.id);
       shields.get(room.id)?.silence();
       shields.delete(room.id);
       boundRooms.delete(room.id);
@@ -519,6 +522,9 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           ...room.speakerState,
           clock: memberStatus(targetRoomId!),
           recording: recorders.has(targetRoomId!),
+          captionsAllowed: !e2ee,
+          summaryGatewayReady: !e2ee && isSummaryGatewayReady(),
+          transcriptHistory: !e2ee ? roomTranscripts.recent(targetRoomId!, 50) : [],
           routerRtpCapabilities: room.router.rtpCapabilities,
           forwardPolicy: config.forwardPolicy,
           activeSpeakerVideoCount: config.activeSpeakerVideoCount,
@@ -568,9 +574,11 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
         }
         if (action === 'pause') {
           if (recorders.delete(roomId)) io.to(roomId).emit('recording:state', false);
+          io.to(roomId).emit('caption:clear');
           for (const p of room.listPeers()) {
             const hadRequest = !!p.shareId;
             p.releaseMedia();
+            roomTranscripts.dropPeer(p.id);
             if (hadRequest) announce(p);
           }
         }
@@ -656,6 +664,9 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           annotationStoreFor(roomId).reset(producer.id);
           io.to(roomId).emit('annot', { peerId: peer.id, producerId: producer.id, strokes: [] });
         }
+        if (kind === 'audio' && producer.appData?.mediaType !== 'screen') {
+          peer.lastAudioActiveAt = Date.now();
+        }
         ack?.({ ok: true, id: producer.id });
       } catch (err) {
         ackErr(ack, (err as Error).message);
@@ -666,6 +677,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (!peer) return ackErr(ack, 'not-joined');
       const producer = peer.producers.get(data?.producerId);
       if (!producer) return ackErr(ack, 'producer-not-found');
+      const isMic = producer.kind === 'audio' && producer.appData?.mediaType !== 'screen';
+      if (isMic && !producer.paused) peer.lastAudioActiveAt = Date.now();
       try {
         await producer.pause();
       } catch {
@@ -679,8 +692,10 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (!peer) return ackErr(ack, 'not-joined');
       const producer = peer.producers.get(data?.producerId);
       if (!producer) return ackErr(ack, 'producer-not-found');
+      const isMic = producer.kind === 'audio' && producer.appData?.mediaType !== 'screen';
       try {
         await producer.resume();
+        if (isMic) peer.lastAudioActiveAt = Date.now();
       } catch {
         return ackErr(ack, 'producer-closed');
       }
@@ -1064,6 +1079,9 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           /* noop */
         }
       }
+      target.lastAudioActiveAt = 0;
+      roomTranscripts.dropPeer(target.id);
+      if (roomId) io.to(roomId).emit('caption:partial', { peerId: target.id, displayName: target.displayName, lang: '', text: '', ts: Date.now() });
       io.to(target.id).emit('speak-revoked', { voluntary });
       announce(target);
     };
@@ -1426,6 +1444,49 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       ack?.({ ok: true, lang: target });
     });
 
+    const isE2ee = () => !!(roomId && store.data.rooms[store.data.meetings[roomId]?.inviteCode]?.e2ee);
+
+    socket.on('caption:partial', (data: any) => {
+      if (!roomId || !peer || isE2ee() || onBreak() || !peer.mayEmitCaption()) return;
+      const lang = data?.lang;
+      if (!validCaptionLang(lang)) return;
+      const text = sanitizeCaptionText(data?.text, MAX_PARTIAL_CHARS);
+      if (text && !roomTranscripts.allowPartial(peer.id)) return;
+      io.to(roomId).emit('caption:partial', {
+        peerId: peer.id,
+        displayName: peer.displayName,
+        lang,
+        text,
+        ts: Date.now(),
+      });
+    });
+
+    socket.on('caption:commit', (data: any) => {
+      if (!roomId || !peer || isE2ee() || onBreak() || !peer.mayEmitCaption()) return;
+      const lang = data?.lang;
+      if (!validCaptionLang(lang)) return;
+      const text = sanitizeCaptionText(data?.text, MAX_COMMIT_CHARS);
+      if (!text || !roomTranscripts.allowCommit(peer.id)) return;
+      const ts = Date.now();
+      const entry = roomTranscripts.appendCommit(roomId, {
+        peerId: peer.id,
+        displayName: peer.displayName,
+        lang,
+        text,
+        ts,
+        startSec: typeof data?.startSec === 'number' && data.startSec >= 0 ? data.startSec : undefined,
+        endSec: typeof data?.endSec === 'number' && data.endSec >= 0 ? data.endSec : undefined,
+      });
+      io.to(roomId).emit('caption:commit', entry);
+      io.to(roomId).emit('caption:partial', {
+        peerId: peer.id,
+        displayName: peer.displayName,
+        lang,
+        text: '',
+        ts,
+      });
+    });
+
     const onLeave = (): void => {
       generation++;
       discardCaptcha(socket);
@@ -1435,6 +1496,8 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       if (roomId && peer) {
         const room = sfu.getRoom(roomId);
         if (peer.role === 'host') setRecording(roomId, peer.id, null);
+        roomTranscripts.dropPeer(peer.id);
+        io.to(roomId).emit('caption:partial', { peerId: peer.id, displayName: peer.displayName, lang: '', text: '', ts: Date.now() });
         room?.removePeer(peer.id);
         void socket.leave(roomId);
         if (peer.role === 'host' && room && !room.listPeers().some(p => p.role === 'host')) {

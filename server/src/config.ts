@@ -18,6 +18,37 @@ function oneOf<T extends string>(value: string | undefined, allowed: readonly T[
   throw new Error(`Invalid ${name}="${value}"; expected one of: ${allowed.join(', ')}`);
 }
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+export function parseSummaryGatewayUrl(raw: string | undefined): string {
+  const value = (raw ?? '').trim();
+  if (!value) return '';
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`Invalid SUMMARY_GW_URL="${value}"; must be a valid https:// URL (or http:// on loopback)`);
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error('Invalid SUMMARY_GW_URL; credentials, query strings, and fragments are not allowed');
+  }
+  const isHttps = parsed.protocol === 'https:';
+  const isLoopbackHttp = parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase());
+  if (!isHttps && !isLoopbackHttp) {
+    throw new Error('Invalid SUMMARY_GW_URL; only https:// (or http:// on loopback) is allowed');
+  }
+  return parsed.toString().replace(/\/+$/, '');
+}
+
+export function parseHeaderName(raw: string | undefined, fallback: string): string {
+  const value = (raw ?? '').trim();
+  if (!value) return fallback;
+  if (!/^[a-z0-9-]+$/i.test(value)) {
+    throw new Error(`Invalid header name "${value}"; use letters, digits, or hyphens`);
+  }
+  return value.toLowerCase();
+}
+
 export type ForwardPolicy = 'active-speakers' | 'all';
 export type WorkerScheduler = 'round-robin' | 'least-load';
 export type AudioPolicy = 'fixed' | 'adaptive';
@@ -91,6 +122,9 @@ export const config = {
   // Return debugCode only for explicit local demos and CI. Never log codes.
   logOtp: bool(process.env.LOG_OTP, false),
   inviteCodeLength: num(process.env.INVITE_CODE_LENGTH, 8),
+  // --- Live transcript summary API gateway ------------------------------
+  summaryGwUrl: parseSummaryGatewayUrl(process.env.SUMMARY_GW_URL),
+  summaryGwAuthHeader: parseHeaderName(process.env.SUMMARY_GW_AUTH_HEADER, 'authorization'),
 };
 
 // WebRTC codecs. VP8 is listed first so 3-layer webcam simulcast runs with

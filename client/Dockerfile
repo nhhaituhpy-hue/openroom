@@ -10,6 +10,8 @@ RUN npm run build
 
 FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html
+# Optional live captions: populate client/public/asr via scripts/fetch-tinyasr-assets.mjs
+# before building, or mount the fetched folder read-only at /usr/share/nginx/html/asr.
 # Vite copies public files with the checkout mode, including a private umask
 # (077 leaves them 0600 and the non-root nginx worker answers 403). Make every
 # built file readable whatever the builder's umask.

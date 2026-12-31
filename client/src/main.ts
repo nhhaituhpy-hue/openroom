@@ -19,6 +19,22 @@ import { signal, micHalo, watchMotion } from './attention';
 import { toast, updateToast, dismissToast, clearToasts } from './toast';
 import { fold, galleryPage, gridCapacity, gridRects, spotlightPlan, toneOf, type Rect } from './stage';
 import { cameraConstraints, cameraEncodings, planVideoConsumerUpdates, selectSpatialLayer, setTrackContentHint } from './video-stream';
+import {
+  ASR_LANGUAGES,
+  formatOffsetLabel,
+  formatTranscriptMarkdown,
+  mergeCaptionEvent,
+  sanitizeExportText,
+  type CaptionEntry,
+  type CaptionState,
+} from './tinyasr-catalog';
+import { LiveTinyAsr } from './live-asr';
+import {
+  clearLiveTranscript,
+  summarizeLiveRoom,
+  type GatewayKind,
+  type GatewayLanguage,
+} from './ai-gateway';
 import './style.css';
 import './session.css';
 import './guest-controls.css';
@@ -227,6 +243,39 @@ class App {
   private recStatus: 'idle' | 'recording' | 'saving' | 'saved' | 'failed' = 'idle';
   private recStatusTimer: number | null = null;
   private deviceCheck?: DeviceCheck;
+
+  private captionsAllowed = false;
+  private summaryGatewayReady = false;
+  private captionOverlayOn = true;
+  private captionState: CaptionState = { entries: [], partials: new Map() };
+  private asrEnabled = false;
+  private asrLang = 'vi';
+  private asrStatusText = '';
+  private asrSyncEpoch = 0;
+  private liveSummaryAbort: AbortController | null = null;
+  private liveSummaryText = '';
+  private readonly asr = new LiveTinyAsr({
+    onStatus: (code) => this.setAsrStatus(code),
+    onPartial: (text, spokenLang) => {
+      if (!this.socket?.connected || !this.captionsAllowed || this.protectedMedia || this.rest.paused) return;
+      this.socket.emit('caption:partial', { lang: spokenLang, text });
+    },
+    onCommit: (commit, spokenLang) => {
+      if (!this.socket?.connected || !this.captionsAllowed || this.protectedMedia || this.rest.paused) return;
+      this.socket.emit('caption:commit', {
+        lang: spokenLang,
+        text: commit.text,
+        startSec: commit.startSec,
+        endSec: commit.endSec,
+      });
+    },
+    onError: (msg) => {
+      this.asrEnabled = false;
+      const toggle = document.getElementById('asr-toggle') as HTMLInputElement | null;
+      if (toggle) toggle.checked = false;
+      this.setAsrStatus(msg === 'missing-assets' || msg === 'missing-pack' ? msg : `error:${msg}`);
+    },
+  });
 
   constructor() {
     initI18n();
@@ -460,6 +509,7 @@ class App {
       }
     });
 
+    $<HTMLButtonElement>('#toggle-captions').addEventListener('click', () => this.togglePanel('transcript-panel'));
     $<HTMLButtonElement>('#toggle-chat').addEventListener('click', () => this.togglePanel('chat-panel'));
     $<HTMLButtonElement>('#toggle-people').addEventListener('click', () => this.togglePanel('people-panel'));
     document.querySelectorAll('[data-close-panel]').forEach((b) => b.addEventListener('click', () => this.togglePanel(null)));
@@ -469,6 +519,35 @@ class App {
     chatInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') this.sendChat();
     });
+
+    const asrLangSel = $<HTMLSelectElement>('#asr-lang');
+    for (const item of ASR_LANGUAGES) {
+      const opt = document.createElement('option');
+      opt.value = item.code;
+      opt.textContent = item.label;
+      asrLangSel.append(opt);
+    }
+    this.asrLang = lang() === 'en' ? 'en' : 'vi';
+    asrLangSel.value = this.asrLang;
+    asrLangSel.addEventListener('change', () => {
+      this.asrLang = asrLangSel.value;
+      if (this.asrEnabled) void this.syncAsr();
+    });
+    const overlayToggle = $<HTMLInputElement>('#captions-overlay-toggle');
+    overlayToggle.addEventListener('change', () => {
+      this.captionOverlayOn = overlayToggle.checked;
+      this.renderCaptions();
+    });
+    const asrToggle = $<HTMLInputElement>('#asr-toggle');
+    asrToggle.addEventListener('change', () => {
+      this.asrEnabled = asrToggle.checked;
+      void this.syncAsr();
+    });
+    $<HTMLButtonElement>('#captions-copy').addEventListener('click', () => void this.copyTranscript());
+    $<HTMLButtonElement>('#captions-download').addEventListener('click', () => this.downloadTranscript());
+    $<HTMLButtonElement>('#captions-clear').addEventListener('click', () => void this.clearTranscript());
+    $<HTMLButtonElement>('#live-notes-btn').addEventListener('click', () => this.openLiveSummaryDialog());
+    this.bindLiveSummaryDialog();
   }
 
   /**
@@ -498,17 +577,20 @@ class App {
 
   // One side panel at a time; the stage reserves room for it so nothing is covered.
   private togglePanel(id: string | null, forceOpen = false): void {
-    for (const name of ['chat-panel', 'people-panel']) {
+    for (const name of ['transcript-panel', 'chat-panel', 'people-panel']) {
       const el = $<HTMLElement>(`#${name}`);
       if (name === id && forceOpen) el.classList.remove('hidden');
       else if (name===id) el.classList.toggle('hidden');
       else el.classList.add('hidden');
     }
+    const captionsOpen = !$<HTMLElement>('#transcript-panel').classList.contains('hidden');
     const chatOpen = !$<HTMLElement>('#chat-panel').classList.contains('hidden');
     const peopleOpen = !$<HTMLElement>('#people-panel').classList.contains('hidden');
-    $<HTMLElement>('#meeting-body').classList.toggle('has-panel', chatOpen || peopleOpen);
+    $<HTMLElement>('#meeting-body').classList.toggle('has-panel', captionsOpen || chatOpen || peopleOpen);
+    $<HTMLButtonElement>('#toggle-captions').setAttribute('aria-pressed', String(captionsOpen));
     $<HTMLButtonElement>('#toggle-chat').setAttribute('aria-pressed', String(chatOpen));
     $<HTMLButtonElement>('#toggle-people').setAttribute('aria-pressed', String(peopleOpen));
+    if (captionsOpen) this.renderCaptions();
     if (chatOpen) {
       this.chatUnread = 0;
       const log = $<HTMLDivElement>('#chat-log');
@@ -910,6 +992,11 @@ class App {
       this.showMeeting();
       if (challenged) $('#toggle-people').focus();
       $('#recording-notice').hidden = !ack.recording;
+      this.captionsAllowed = !!ack.captionsAllowed && !this.protectedMedia;
+      this.summaryGatewayReady = !!ack.summaryGatewayReady && !this.protectedMedia;
+      if (this.captionsAllowed && this.captionState && Array.isArray(ack.transcriptHistory)) {
+        mergeCaptionEvent(this.captionState, { type: 'history', data: ack.transcriptHistory as CaptionEntry[] });
+      }
       const label=$<HTMLElement>('#room-label');
       label.textContent = label.title = this.roomName;
       const host = this.selfRole==='host';
@@ -1405,6 +1492,20 @@ class App {
     this.socket.on('chat', (msg: { peerId: string; displayName: string; text: string; ts: number }) => {
       this.addChatMessage(msg);
     });
+    this.socket.on('caption:partial', (data: { peerId: string; displayName: string; lang: string; text: string; ts: number }) => {
+      if (!this.captionsAllowed || this.protectedMedia) return;
+      mergeCaptionEvent(this.captionState, { type: 'partial', data });
+      this.renderCaptions();
+    });
+    this.socket.on('caption:commit', (data: CaptionEntry) => {
+      if (!this.captionsAllowed || this.protectedMedia) return;
+      mergeCaptionEvent(this.captionState, { type: 'commit', data });
+      this.renderCaptions();
+    });
+    this.socket.on('caption:clear', () => {
+      mergeCaptionEvent(this.captionState, { type: 'clear' });
+      this.renderCaptions();
+    });
 
     this.socket.on('newConsumer', (data: any) => void this.onNewConsumer(data));
     this.socket.on('consumerClosed', (data: { consumerId: string }) => this.onConsumerClosed(data.consumerId));
@@ -1741,6 +1842,7 @@ class App {
         }, { once: true });
       }
       this.setLocalTrack(mic ? 'audio' : 'video', track);
+      if (mic) void this.syncAsr();
       dismissToast('media');
     } catch (err) {
       track.stop();
@@ -1762,6 +1864,8 @@ class App {
 
   private stopLocalMedia(): void {
     this.speakEpoch++;
+    this.asrSyncEpoch++;
+    void this.asr.stop(false);
     this.pendingTrack?.stop();
     this.pendingTrack = undefined;
     this.mediaBusy = false;
@@ -2849,7 +2953,11 @@ class App {
         if (epoch !== this.speakEpoch) return;
         this.socket.emit('resumeProducer', { producerId: this.micProducer.id });
         this.micMuted = false;
+        void this.syncAsr();
       } else {
+        this.asrSyncEpoch++;
+        if (this.asr.isRunning) await this.asr.stop(true);
+        if (epoch !== this.speakEpoch || !this.micProducer) return;
         await this.micProducer.pause();
         if (epoch !== this.speakEpoch) return;
         this.socket.emit('pauseProducer', { producerId: this.micProducer.id });
@@ -3413,6 +3521,20 @@ class App {
     $<HTMLDivElement>('#chat-log').replaceChildren();
     this.chatUnread = 0;
     this.lastChat = { peerId: '', ts: 0 };
+    this.asrSyncEpoch++;
+    this.asr.dispose();
+    this.asrEnabled = false;
+    this.asrStatusText = '';
+    this.captionsAllowed = false;
+    this.summaryGatewayReady = false;
+    this.captionState = { entries: [], partials: new Map() };
+    this.liveSummaryAbort?.abort();
+    this.liveSummaryAbort = null;
+    this.liveSummaryText = '';
+    const asrToggle = document.getElementById('asr-toggle') as HTMLInputElement | null;
+    if (asrToggle) asrToggle.checked = false;
+    $<HTMLDialogElement>('#live-notes-dialog').close();
+    this.renderCaptions();
     clearToasts();
     this.togglePanel(null);
     this.showJoinScreen();
@@ -3425,6 +3547,248 @@ class App {
     if (!this.socket.connected) return;
     this.socket.emit('chat', { text });
     input.value = '';
+  }
+
+  private setAsrStatus(code: string): void {
+    if (code === 'idle' || !code) this.asrStatusText = t('captions.status.idle');
+    else if (code === 'loading-engine') this.asrStatusText = t('captions.status.loadingEngine');
+    else if (code === 'listening') this.asrStatusText = t('captions.status.listening');
+    else if (code === 'missing-assets') this.asrStatusText = t('captions.status.missingAssets');
+    else if (code === 'missing-pack') this.asrStatusText = t('captions.status.missingPack');
+    else if (code.startsWith('downloading:')) this.asrStatusText = t('captions.status.downloading', { lang: code.slice(12) });
+    else if (code.startsWith('loading:')) this.asrStatusText = t('captions.status.loading', { lang: code.slice(8) });
+    else if (code.startsWith('error:')) this.asrStatusText = t('captions.status.error', { msg: code.slice(6) });
+    else this.asrStatusText = code;
+    const statusEl = document.getElementById('asr-status');
+    if (statusEl) statusEl.textContent = this.asrStatusText;
+  }
+
+  // Starts/stops TinyASR strictly from the existing live mic track. Never calls getUserMedia().
+  private async syncAsr(): Promise<void> {
+    const ticket = ++this.asrSyncEpoch;
+    const canRun = this.asrEnabled && this.captionsAllowed && !this.protectedMedia &&
+      !this.rest.paused && this.selfCanSpeak && !!this.micProducer && !this.micMuted;
+    const track = this.localStream?.getAudioTracks().find((tr) => tr.readyState === 'live');
+    if (!canRun || !track) {
+      await this.asr.stop(false);
+      return;
+    }
+    try {
+      await this.asr.start(track, this.asrLang, this.roomName);
+    } catch (err) {
+      if (ticket !== this.asrSyncEpoch) return;
+      this.asrEnabled = false;
+      const toggle = document.getElementById('asr-toggle') as HTMLInputElement | null;
+      if (toggle) toggle.checked = false;
+      const message = err instanceof Error ? err.message : String(err);
+      this.setAsrStatus(message === 'missing-assets' || message === 'missing-pack' ? message : `error:${message}`);
+    }
+  }
+
+  private renderCaptions(): void {
+    const allowed = this.captionsAllowed && !this.protectedMedia;
+    $<HTMLButtonElement>('#toggle-captions').classList.toggle('hidden', !allowed);
+    $<HTMLElement>('#asr-controls').classList.toggle('hidden', !allowed || !this.selfCanSpeak);
+    $<HTMLButtonElement>('#captions-clear').classList.toggle('hidden', !allowed || this.selfRole !== 'host');
+    $<HTMLButtonElement>('#live-notes-btn').classList.toggle('hidden', !allowed || this.selfRole !== 'host' || !this.summaryGatewayReady);
+    const statusEl = document.getElementById('asr-status');
+    if (statusEl && !this.asrStatusText) this.setAsrStatus('idle');
+
+    const log = $<HTMLDivElement>('#transcript-log');
+    const empty = $<HTMLElement>('#transcript-empty');
+    const partials = [...this.captionState.partials.values()];
+    const hasAny = this.captionState.entries.length > 0 || partials.length > 0;
+    empty.classList.toggle('hidden', hasAny);
+    const panelOpen = !$<HTMLElement>('#transcript-panel').classList.contains('hidden');
+    if (panelOpen) {
+      const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 40;
+      const frag = document.createDocumentFragment();
+      const baseTs = this.captionState.entries[0]?.ts ?? Date.now();
+      for (const entry of this.captionState.entries) {
+        const row = document.createElement('div');
+        row.className = 'transcript-item';
+        const meta = document.createElement('div');
+        meta.className = 'transcript-meta';
+        const who = document.createElement('strong');
+        who.textContent = entry.displayName;
+        const stamp = document.createElement('span');
+        stamp.textContent = formatOffsetLabel(entry.ts - baseTs);
+        const tag = document.createElement('span');
+        tag.className = 'transcript-lang';
+        tag.textContent = entry.lang;
+        meta.append(who, stamp, tag);
+        const body = document.createElement('div');
+        body.textContent = entry.text;
+        row.append(meta, body);
+        frag.append(row);
+      }
+      for (const p of partials) {
+        const row = document.createElement('div');
+        row.className = 'transcript-item is-partial';
+        const meta = document.createElement('div');
+        meta.className = 'transcript-meta';
+        const who = document.createElement('strong');
+        who.textContent = p.displayName;
+        const tag = document.createElement('span');
+        tag.className = 'transcript-lang';
+        tag.textContent = p.lang;
+        meta.append(who, tag);
+        const body = document.createElement('div');
+        body.textContent = p.text;
+        row.append(meta, body);
+        frag.append(row);
+      }
+      log.replaceChildren(frag);
+      if (stick) log.scrollTop = log.scrollHeight;
+    }
+
+    const overlay = $<HTMLElement>('#caption-overlay');
+    const showOverlay = allowed && this.captionOverlayOn && !this.rest.paused && hasAny;
+    if (!showOverlay) {
+      overlay.hidden = true;
+      overlay.replaceChildren();
+      return;
+    }
+    const overlayLines: Array<{ name: string; lang: string; text: string; partial: boolean }> = [];
+    for (const entry of this.captionState.entries.slice(-2)) {
+      overlayLines.push({ name: entry.displayName, lang: entry.lang, text: entry.text, partial: false });
+    }
+    for (const p of partials.slice(-2)) {
+      overlayLines.push({ name: p.displayName, lang: p.lang, text: p.text, partial: true });
+    }
+    const frag = document.createDocumentFragment();
+    for (const line of overlayLines.slice(-2)) {
+      const div = document.createElement('div');
+      div.className = `caption-overlay-line${line.partial ? ' is-partial' : ''}`;
+      const who = document.createElement('span');
+      who.className = 'caption-overlay-name';
+      who.textContent = line.name;
+      const tag = document.createElement('span');
+      tag.className = 'caption-overlay-lang';
+      tag.textContent = line.lang;
+      const txt = document.createElement('span');
+      txt.textContent = line.text;
+      div.append(who, tag, txt);
+      frag.append(div);
+    }
+    overlay.replaceChildren(frag);
+    overlay.hidden = false;
+  }
+
+  private async copyTranscript(): Promise<void> {
+    const md = formatTranscriptMarkdown(this.captionState.entries, this.roomName);
+    try {
+      await navigator.clipboard.writeText(md);
+      toast(t('captions.copied'), { key: 'captions', tone: 'ok' });
+    } catch {
+      toast(t('captions.copyError'), { key: 'captions', tone: 'warn' });
+    }
+  }
+
+  private downloadTranscript(): void {
+    const md = formatTranscriptMarkdown(this.captionState.entries, this.roomName);
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `transcript-${Date.now()}.md`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  private async clearTranscript(): Promise<void> {
+    if (this.selfRole !== 'host' || !this.hostRoomId) return;
+    try {
+      await clearLiveTranscript(this.hostRoomId);
+      this.captionState = { entries: [], partials: new Map() };
+      this.renderCaptions();
+    } catch {
+      toast(t('gw.unconfirmed'), { key: 'captions', tone: 'warn' });
+    }
+  }
+
+  private openLiveSummaryDialog(): void {
+    if (this.selfRole !== 'host' || !this.hostRoomId || !this.summaryGatewayReady || this.protectedMedia) return;
+    const dialog = $<HTMLDialogElement>('#live-notes-dialog');
+    $<HTMLInputElement>('#live-notes-consent').checked = false;
+    $<HTMLSelectElement>('#live-notes-language').value = lang() === 'en' ? 'en' : 'vi';
+    $('#live-notes-status').textContent = '';
+    const errEl = $('#live-notes-error');
+    errEl.hidden = true;
+    errEl.textContent = '';
+    const out = $('#live-notes-output');
+    out.hidden = !this.liveSummaryText;
+    out.textContent = this.liveSummaryText;
+    $('#live-notes-review').hidden = !this.liveSummaryText;
+    $('#live-notes-result-actions').hidden = !this.liveSummaryText;
+    if (!dialog.open) dialog.showModal();
+  }
+
+  private bindLiveSummaryDialog(): void {
+    const dialog = $<HTMLDialogElement>('#live-notes-dialog');
+    const close = () => {
+      this.liveSummaryAbort?.abort();
+      this.liveSummaryAbort = null;
+      dialog.close();
+    };
+    $<HTMLButtonElement>('#live-notes-close').addEventListener('click', close);
+    $<HTMLButtonElement>('#live-notes-cancel').addEventListener('click', close);
+    $<HTMLFormElement>('#live-notes-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (!this.hostRoomId || this.liveSummaryAbort) return;
+      const errEl = $('#live-notes-error');
+      const statusEl = $('#live-notes-status');
+      const submitBtn = $<HTMLButtonElement>('#live-notes-submit');
+      const consent = $<HTMLInputElement>('#live-notes-consent').checked;
+      if (!consent) {
+        errEl.textContent = t('gw.consent');
+        errEl.hidden = false;
+        return;
+      }
+      const kind = $<HTMLSelectElement>('#live-notes-kind').value as GatewayKind;
+      const language = $<HTMLSelectElement>('#live-notes-language').value as GatewayLanguage;
+      const controller = new AbortController();
+      this.liveSummaryAbort = controller;
+      submitBtn.disabled = true;
+      errEl.hidden = true;
+      statusEl.textContent = t('liveSummary.running');
+      try {
+        const result = await summarizeLiveRoom(this.hostRoomId, { kind, language, consent: true }, controller.signal);
+        if (this.liveSummaryAbort !== controller) return;
+        this.liveSummaryText = sanitizeExportText(result.text);
+        const out = $('#live-notes-output');
+        out.textContent = result.text;
+        out.hidden = false;
+        $('#live-notes-review').hidden = false;
+        $('#live-notes-result-actions').hidden = false;
+        statusEl.textContent = '';
+      } catch (err) {
+        if (this.liveSummaryAbort !== controller) return;
+        const code = err instanceof Error ? err.message : 'unconfirmed';
+        errEl.textContent = t(`gw.${code}`) === `gw.${code}` ? t('gw.unconfirmed') : t(`gw.${code}`);
+        errEl.hidden = false;
+        statusEl.textContent = '';
+      } finally {
+        if (this.liveSummaryAbort === controller) this.liveSummaryAbort = null;
+        submitBtn.disabled = false;
+      }
+    });
+    $<HTMLButtonElement>('#live-notes-copy').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText($('#live-notes-output').textContent || '');
+        toast(t('ai.copied'), { key: 'captions', tone: 'ok' });
+      } catch {
+        toast(t('ai.copyError'), { key: 'captions', tone: 'warn' });
+      }
+    });
+    $<HTMLButtonElement>('#live-notes-download').addEventListener('click', () => {
+      const md = this.liveSummaryText || sanitizeExportText($('#live-notes-output').textContent || '');
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `meeting-summary-${Date.now()}.md`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
   }
 
   private addChatMessage(msg: { peerId: string; displayName: string; text: string; ts: number }): void {
@@ -3463,6 +3827,7 @@ class App {
     this.renderControls();
     this.renderQuality(this.quality?.sample ?? { rttMs: null, lossPercent: null, state: 'normal' });
     this.renderPartStatus();
+    this.renderCaptions();
   }
 
   // What happened to each part this tab sent: sending, confirmed by the
