@@ -5,569 +5,180 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%23a54409'/%3E%3Cpath d='M10 29V11h15v18m-15-18 10 4v17l-10-3M28 20l4-3v8l-4-3' stroke='white' fill='none' stroke-width='2.4'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%232b45e3'/%3E%3Cpath d='M10 29V11h15v18m-15-18 10 4v17l-10-3M28 20l4-3v8l-4-3' stroke='white' fill='none' stroke-width='2.4'/%3E%3C/svg%3E"
     />
     <title>OpenRoom · Self-hosted classrooms</title>
     <meta
       name="description"
       content="Self-host classes and meetings with OpenRoom. Schedule sessions, manage recordings and turn recorded audio into lesson notes or meeting minutes with the optional OpenAI API integration."
     />
-    <link rel="stylesheet" href="fonts/type.css" />
-    <style>
-      :root {
-        --sans: "Be Vietnam Pro", system-ui, sans-serif;
-        --display: "Fraunces Variable", "Be Vietnam Pro", Georgia, serif;
-      }
-      * {
-        box-sizing: border-box;
-      }
-      html {
-        color-scheme: light;
-        scroll-padding-top: 1rem;
-      }
-      body {
-        margin: 0;
-        background: #f4ecd8 radial-gradient(circle, #c4b18d88 0.8px, transparent 1px) 0 0/16px 28px;
-        color: #2a2017;
-        font:
-          1rem/1.65 var(--sans);
-      }
-      a {
-        color: #803600;
-        text-underline-offset: 4px;
-      }
-      a:hover {
-        color: #ad4b0d;
-      }
-      a,
-      button {
-        touch-action: manipulation;
-      }
-      a:focus-visible,
-      button:focus-visible,
-      video:focus-visible {
-        outline: 3px solid #365929;
-        outline-offset: 4px;
-      }
-      header,
-      main,
-      footer {
-        max-width: 1160px;
-        margin: auto;
-        width: 90%;
-      }
-      header,
-      nav,
-      .actions,
-      footer,
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 1rem;
-        flex-wrap: wrap;
-      }
-      header,
-      footer {
-        justify-content: space-between;
-        border-bottom: 1px solid #c4b089;
-        padding: 1rem 0;
-      }
-      .brand,
-      h1,
-      h2 {
-        font-family: var(--display);
-        font-weight: 600;
-        letter-spacing: -0.02em;
-        font-size-adjust: from-font;
-      }
-      .brand {
-        gap: 0.55rem;
-        color: #2a2017;
-        font-size: 1.8rem;
-        text-decoration: none;
-      }
-      .brand svg {
-        width: 36px;
-        height: 36px;
-      }
-      nav a,
-      button,
-      .btn {
-        font:
-          600 0.93rem/1.4 var(--sans);
-        text-decoration: none;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 44px;
-        gap: 0.6rem;
-      }
-      button,
-      .btn {
-        border: 1px solid #9c855b;
-        padding: 0.75rem 1.2rem;
-        color: #422e19;
-        border-radius: 99px;
-        background: #fffaf0;
-        cursor: pointer;
-      }
-      button:hover,
-      .btn:hover {
-        background: #fae1c7;
-      }
-      .primary,
-      .primary:hover {
-        border-color: #9a410a;
-        color: white;
-        background: #a54409;
-      }
-      .primary:hover {
-        background: #853504;
-      }
-      .intro,
-      .guide {
-        display: grid;
-        align-items: center;
-        gap: clamp(1.5rem, 4vw, 4rem);
-        grid-template-columns: 1fr 1.15fr;
-        padding: clamp(2.7rem, 5vw, 5.5rem) 0;
-      }
-      h1,
-      h2,
-      p {
-        margin: 0;
-      }
-      h1 {
-        font-size: clamp(2.75rem, 2.2rem + 2.7vw, 4.8rem);
-        line-height: 1.16;
-        text-wrap: balance;
-      }
-      h1 em {
-        color: #a54409;
-        font-weight: 500;
-      }
-      h2 {
-        font-size: clamp(1.85rem, 1rem + 2.2vw, 2.7rem);
-        line-height: 1.24;
-        text-wrap: balance;
-      }
-      p {
-        color: #58442e;
-        max-width: 60ch;
-      }
-      @supports not (font-size-adjust: from-font) {
-        h1, h2 { line-height: 1.28; }
-      }
-      .eyebrow {
-        font:
-          700 0.77rem/1.5 var(--sans);
-        letter-spacing: 0.12em;
-        color: #87410f;
-        text-transform: uppercase;
-        margin-bottom: 1.1rem;
-      }
-      code, .copy, footer, h1, h2, h3 { overflow-wrap: anywhere; }
-      .intro > div, .last > div { min-width: 0; }
-      .copy { flex-wrap: wrap; }
-      .lead {
-        margin: 1.3rem 0 1.7rem;
-        max-width: 48ch;
-        font-size: 1.06rem;
-      }
-      .actions {
-        gap: 0.8rem;
-      }
-      .actions a {
-        min-height: 50px;
-      }
-      .notebook {
-        background: #fffaf0;
-        border: 1px solid #c4b089;
-        padding: 10px;
-        border-radius: 22px;
-        box-shadow:
-          0 10px 0 #eee0bf,
-          0 11px 0 #b79b6c,
-          0 20px 48px #4f2c1021;
-        transform: rotate(1deg);
-        margin: 4px;
-      }
-      .notebook img,
-      video {
-        width: 100%;
-        height: auto;
-        display: block;
-        border-radius: 14px;
-        object-fit: contain;
-      }
-      .notebook figcaption {
-        padding: 0.6rem 0.8rem 0.2rem;
-        font-size: 0.84rem;
-        color: #645135;
-      }
-      .guide {
-        border-top: 1px solid #c4b089;
-        border-bottom: 1px solid #c4b089;
-        align-items: start;
-        grid-template-columns: 1.15fr 1fr;
-      }
-      pre {
-        background: #30241b;
-        color: #fff4db;
-        padding: 1.2rem;
-        border-radius: 16px;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        margin: 1.3rem 0 1rem;
-        font:
-          0.9rem/1.85 ui-monospace,
-          monospace;
-      }
-      .note {
-        font-size: 0.9rem;
-      }
-      .guide > div {
-        min-width: 0;
-      }
-      .copy {
-        display: flex;
-        gap: 1rem;
-        align-items: center;
-        margin: 0 0 1.25rem;
-      }
-      .copy span {
-        font-size: 0.85rem;
-        color: #435b29;
-      }
-      video {
-        aspect-ratio: 16/10;
-        background: #30241b;
-        border: 1px solid #b49d77;
-      }
-      .media p {
-        margin-top: 1rem;
-      }
-      section.last {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 3.5rem;
-        padding: 3.2rem 0;
-      }
-      .last p {
-        margin: 1rem 0;
-      }
-      .last a {
-        font-weight: 600;
-      }
-      .roadmap {
-        border-top: 1px solid #c4b089;
-        padding-block: clamp(2rem, 4vw, 3.4rem);
-        display: grid;
-        grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
-        gap: clamp(2rem, 5vw, 4.5rem);
-      }
-      #guides { border-top: 0; align-items: start; }
-      #schedule { align-items: start; }
-      .topics { margin: 0; }
-      .topics > div { padding-block: .9rem; border-top: 1px solid #c4b089; }
-      .topics > div:first-child { padding-top: 0; border: 0; }
-      .topics dt a { display: inline-block; padding-block: .5rem; font-size: 1.06rem; }
-      .topics dd { margin: 0; color: #58442e; font-size: .96rem; text-wrap: pretty; }
-      #schedule code { color: #803600; font-weight: 600; }
-      .programme { margin: 0; background: #fffaf0; border: 1px solid #c4b089; border-radius: 16px; }
-      .programme figcaption { padding: 1rem 1.25rem; color: #624c32; font-size: .9rem; font-weight: 600; }
-      .sample-week {
-        display: grid;
-        grid-template-columns: repeat(7, minmax(0, 1fr));
-        padding: 0 .55rem .8rem;
-        text-align: center;
-        font-size: .8rem;
-        color: #624c32;
-      }
-      .sample-week span { padding-block: .25rem; }
-      .sample-week strong { display: block; font-size: .95rem; }
-      .sample-week .selected { background: #a54409; color: #fffaf0; border-radius: .8rem; }
-      .programme dl { margin: 0; }
-      .programme dl > div {
-        display: grid;
-        grid-template-columns: 7.5rem minmax(0, 1fr);
-        align-items: baseline;
-        gap: .25rem 1rem;
-        padding: 1rem 1.25rem;
-        border-top: 1px solid #d9cbad;
-      }
-      .programme dt { font-weight: 600; font-variant-numeric: tabular-nums; }
-      .programme dd { margin: 0; }
-      .programme small { display: block; font-size: .88rem; color: #624c32; }
-      .programme b { color: #305a37; font-weight: 600; }
-      .programme mark { padding: .15rem .5rem; border-radius: 1rem; color: #803600; background: #fae1c7; font-size: .8rem; white-space: nowrap; }
-      @media (max-width: 560px) {
-        .programme dl > div { grid-template-columns: minmax(0, 1fr); padding: .85rem 1rem; }
-        .programme figcaption { padding: .85rem 1rem; }
-      }
-      #agents { border-bottom: 1px solid #c4b089; }
-      #agents dl { display: grid; grid-template-columns: auto 1fr; gap: .8rem 1.2rem; }
-      #agents dt { color: #803600; font: 600 .94rem/1.65 ui-monospace, monospace; }
-      #agents dd { margin: 0; }
-      #agents code { overflow-wrap: anywhere; }
-      @media (max-width: 670px) {
-        #agents dl { grid-template-columns: 1fr; gap: .25rem; }
-        #agents dd { margin-bottom: .6rem; }
-      }
-      .credit { text-wrap: pretty; align-self: center; }
-      #ai-summaries { scroll-margin-top: 1rem; align-items: start; }
-      .ai-notes > div { padding: 1rem 1.25rem; border-top: 1px solid #dfcead; }
-      .ai-notes > div p { margin: 0; font-size: .97rem; }
-      #ai-summaries .first-task { margin-bottom: 0; }
-      .roadmap .eyebrow { margin-bottom: .7rem; }
-      .direction { margin-block: 1rem 1.4rem; text-wrap: pretty; }
-      .roadmap a { font-weight: 600; }
-      .first-task {
-        margin-top: 1.6rem;
-        padding: .2rem 0 .2rem 1rem;
-        border-inline-start: 3px solid #a54409;
-        font-size: .93rem;
-      }
-      .first-task strong { display: block; margin-bottom: .35rem; color: #2a2017; }
-      .roadmap ol { margin: 0; padding: 0; list-style: none; }
-      .roadmap li {
-        display: grid;
-        grid-template-columns: 7.5rem minmax(0, 1fr);
-        gap: 1.15rem;
-        padding-block: 1.25rem;
-        border-top: 1px solid #c4b089;
-      }
-      .roadmap li:first-child { padding-top: 0; border: 0; }
-      .roadmap li:last-child { padding-bottom: 0; }
-      .phase {
-        font-size: .85rem;
-        font-weight: 600;
-        color: #624c32;
-        line-height: 1.6;
-        padding-top: .24rem;
-      }
-      .phase::before {
-        content: "";
-        display: inline-block;
-        width: .53rem;
-        height: .53rem;
-        margin-right: .55rem;
-        border: 2px solid currentColor;
-        border-radius: 50%;
-        box-sizing: border-box;
-      }
-      .roadmap li:first-child .phase { color: #305a37; }
-      .roadmap li:first-child .phase::before { background: currentColor; }
-      .roadmap h3 { font: 600 1.13rem/1.45 var(--sans); margin: 0 0 .35rem; }
-      .roadmap li p { font-size: .96rem; text-wrap: pretty; }
-      .roadmap li a { display: inline-block; margin-top: .55rem; font-size: .94rem; }
-      .roadlinks { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1.3rem; }
-      .roadlinks a { display: inline-flex; align-items: center; min-height: 44px; font-size: .95rem; }
-      @media (max-width: 930px) {
-        .roadmap { grid-template-columns: minmax(0, 1fr); gap: 1.6rem; }
-        .direction { margin-bottom: .55rem; }
-      }
-      @media (max-width: 670px) {
-        .roadmap li { grid-template-columns: minmax(0, 1fr); gap: .35rem; padding-block: 1rem; }
-        .phase { padding-top: 0; }
-        .roadmap li a { min-height: 44px; display: inline-flex; align-items: center; margin: 0; }
-      }
-      footer {
-        border-bottom: 0;
-        border-top: 1px solid #c4b089;
-        font-size: 0.9rem;
-        padding: 1.6rem 0 2.2rem;
-      }
-      footer a {
-        min-height: 44px;
-        display: inline-flex;
-        align-items: center;
-      }
-      #language {
-        padding: 0.55rem 1rem;
-      }
-      html[lang="en"] [lang="vi"]:not(button),
-      html[lang="vi"] [lang="en"]:not(button) {
-        display: none;
-      }
-      html[lang="vi"] h1 {
-        font-size: clamp(2.6rem, 2rem + 2.5vw, 4.2rem);
-      }
-      @media (max-width: 930px) {
-        .intro,
-        .guide,
-        section.last {
-          grid-template-columns: 1fr;
-          gap: 2.1rem;
-        }
-        .intro {
-          padding-top: 2.4rem;
-        }
-        .notebook {
-          max-width: 680px;
-          transform: none;
-        }
-        .guide {
-          padding: 2.5rem 0;
-        }
-        .last {
-          padding: 2.4rem 0;
-        }
-        h1 {
-          max-width: 16ch;
-        }
-      }
-      @media (max-width: 760px) {
-        nav a[href*="github.com"] { display: none; }
-      }
-      @media (max-width: 670px) {
-        .brand {
-          font-size: 1.55rem;
-        }
-        .brand svg {
-          width: 29px;
-        }
-        nav {
-          gap: 0.75rem;
-        }
-        nav a:first-child {
-          display: none;
-        }
-        nav a,
-        button,
-        .btn {
-          font-size: 0.87rem;
-        }
-        #language {
-          padding: 0.5rem 0.75rem;
-        }
-        header {
-          gap: 0.4rem;
-        }
-        .actions {
-          gap: 0.6rem;
-        }
-        .btn {
-          padding: 0.7rem 1rem;
-        }
-        .notebook {
-          margin: 0;
-          padding: 5px;
-          border-radius: 15px;
-        }
-        .notebook figcaption {
-          padding: 0.6rem;
-        }
-        code, .copy, footer, h1, h2, h3 { overflow-wrap: anywhere; }
-      .intro > div, .last > div { min-width: 0; }
-      .copy { flex-wrap: wrap; }
-      .lead {
-          font-size: 1rem;
-        }
-        pre {
-          font-size: 0.8rem;
-        }
-        .intro {
-          padding-bottom: 2.7rem;
-        }
-        footer {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: .25rem .75rem;
-          padding-block: 1rem;
-        }
-        footer a:nth-child(even) { justify-self: end; }
-      }
-      @media (max-width: 500px) {
-        header {
-          width: 90%;
-          flex-wrap: wrap;
-        }
-        .brand {
-          font-size: 1.27rem;
-          gap: 0.35rem;
-          flex-wrap: nowrap;
-        }
-        #language {
-          font-size: 0.82rem;
-          white-space: nowrap;
-          padding: 0.5rem 0.65rem;
-        }
-      }
-      @media (max-width: 400px) {
-        nav { gap: .55rem; }
-        nav a[href="#roadmap"] { font-size: .8rem; }
-      }
-      @media (max-width: 374px) {
-        nav a[href="#roadmap"] { display: none; }
-      }
-      @media (max-width: 360px) {
-        .actions .btn {
-          font-size: 0.8rem;
-          padding: 0.5rem 0.82rem;
-        }
-      }
-    </style>
+    <link rel="preload" href="./fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./fonts/inter.css" />
+    <link rel="stylesheet" href="./fonts/type.css" />
+    <link rel="stylesheet" href="./site.css" />
   </head>
   <body>
     <header>
-      <a href="#top" class="brand"
-        ><svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
-          <rect width="40" height="40" rx="12" fill="#a54409" />
-          <path
-            d="M10 29V11h15v18m-15-18 10 4v17l-10-3M28 20l4-3v8l-4-3"
-            stroke="#fff4df"
-            stroke-width="2.4"
-            stroke-linejoin="round"
-          /></svg
-        >OpenRoom</a
-      >
-      <nav>
-        <a href="#try"><span lang="en">Quick start</span><span lang="vi">Cài đặt</span></a
-        ><a href="#roadmap"><span lang="en">Roadmap</span><span lang="vi">Lộ trình</span></a
-        ><a href="https://github.com/nhhaituhpy-hue/openroom">GitHub ↗</a
-        ><button id="language" type="button">Tiếng Việt</button>
-      </nav>
+      <div class="bar">
+        <a href="#top" class="brand">
+          <svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">
+            <rect width="40" height="40" rx="12" fill="currentColor" />
+            <path d="M10 29V11h15v18m-15-18 10 4v17l-10-3M28 20l4-3v8l-4-3"
+              fill="none" stroke="white" stroke-width="2.4" stroke-linejoin="round" />
+          </svg>
+          OpenRoom
+        </a>
+        <button id="menu" type="button" aria-controls="navigation" aria-expanded="false" hidden>
+          <span lang="en" class="sr">Menu</span><span lang="vi" class="sr">Trình đơn</span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 6h18M3 12h18M3 18h18" /><path d="m5 5 14 14M19 5 5 19" />
+          </svg>
+        </button>
+        <nav id="navigation">
+          <a href="#try"><span lang="en">Quick start</span><span lang="vi">Cài đặt</span></a>
+          <a href="#guides"><span lang="en">Features &amp; guides</span><span lang="vi">Tính năng và hướng dẫn</span></a>
+          <a href="#roadmap"><span lang="en">Roadmap</span><span lang="vi">Lộ trình</span></a>
+          <button id="language" type="button" hidden>Tiếng Việt</button>
+          <a class="repo" href="https://github.com/nhhaituhpy-hue/openroom">GitHub ↗</a>
+        </nav>
+      </div>
     </header>
     <main id="top">
-      <section class="intro">
-        <div>
-          <p class="eyebrow">OpenRoom &nbsp; / &nbsp; MIT · Beta · main</p>
-          <h1 lang="en">One link for <em>the whole course.</em></h1>
-          <h1 lang="vi">Một đường dẫn <em>cho cả khóa học.</em></h1>
-          <p class="lead" lang="en">
-            Run classes and meetings on your own server. Guests join by link or QR code without an account.
-            Admit them from the waiting room and pick up where you left off after a break.
-          </p>
-          <p class="lead" lang="vi">
-            Mở lớp hoặc tổ chức cuộc họp trên máy chủ của bạn. Khách mở liên kết hoặc quét mã QR, không cần tài khoản.
-            Bạn duyệt khách từ phòng chờ và dùng lại liên kết còn hạn sau giờ nghỉ.
-          </p>
-          <div class="actions">
-            <a href="#try" class="btn primary"
-              ><span lang="en">Try locally</span><span lang="vi">Dùng thử</span> ↓</a
-            ><a class="btn" href="#guides"
-              ><span lang="en">Features &amp; guides</span><span lang="vi">Tính năng và hướng dẫn</span> ↓</a
-            >
+      <div class="sky">
+        <svg aria-hidden="true" width="0" height="0" class="filters">
+          <defs>
+            <filter id="mist" color-interpolation-filters="sRGB">
+              <feTurbulence type="fractalNoise" baseFrequency=".006 .011" numOctaves="5" seed="17" result="wind" />
+              <feDisplacementMap in="SourceGraphic" in2="wind" scale="155" xChannelSelector="R" yChannelSelector="G" />
+              <feGaussianBlur stdDeviation="2" />
+            </filter>
+          </defs>
+        </svg>
+        <section class="intro">
+          <div>
+            <p class="eyebrow">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="6" cy="5" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="6" cy="19" r="2.5" />
+                <path d="M6 8v8m12-7c0 7-12 1-12 7" />
+              </svg>
+              OpenRoom &nbsp; / &nbsp; MIT · Beta · main
+            </p>
+            <h1 lang="en">One link for <em>the whole course.</em></h1>
+            <h1 lang="vi">Một đường dẫn <em>cho cả khóa học.</em></h1>
+            <p class="lead" lang="en">
+              Run classes and meetings on your own server. Guests join by link or QR code without an account.
+              Admit them from the waiting room and pick up where you left off after a break.
+            </p>
+            <p class="lead" lang="vi">
+              Mở lớp hoặc tổ chức cuộc họp trên máy chủ của bạn. Khách mở liên kết hoặc quét mã QR, không cần tài khoản.
+              Bạn duyệt khách từ phòng chờ và dùng lại liên kết còn hạn sau giờ nghỉ.
+            </p>
+            <div class="actions">
+              <a href="#try" class="btn primary"
+                ><span lang="en">Try locally</span><span lang="vi">Dùng thử</span> ↓</a
+              ><a class="btn" href="#guides"
+                ><span lang="en">Features &amp; guides</span><span lang="vi">Tính năng và hướng dẫn</span> ↓</a
+              >
+            </div>
+            <p lang="en" class="note">
+              <strong>Beta:</strong> no independent penetration test yet. Pilot use only — read the limits before deploying
+              for a real class.
+            </p>
+            <p lang="vi" class="note">
+              <strong>Bản beta:</strong> chưa kiểm thử xâm nhập độc lập. Chỉ nên dùng thử nghiệm — đọc kỹ giới hạn trước khi
+              mở lớp thật.
+            </p>
+            <div class="roadlinks">
+              <a href="#ai-summaries"><span lang="en">Summaries with the OpenAI API ↓</span><span lang="vi">Tóm tắt bằng OpenAI API ↓</span></a>
+              <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/install.md">Five-minute install ↗</a>
+              <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/install.vi.md">Cài trong 5 phút ↗</a>
+              <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md">Usage guide ↗</a>
+              <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md">Hướng dẫn sử dụng ↗</a>
+            </div>
           </div>
-          <div class="roadlinks">
-            <a href="#ai-summaries"><span lang="en">Summaries with the OpenAI API ↓</span><span lang="vi">Tóm tắt bằng OpenAI API ↓</span></a>
-            <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/install.md">Five-minute install ↗</a>
-            <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/install.vi.md">Cài trong 5 phút ↗</a>
-            <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md">Usage guide ↗</a>
-            <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md">Hướng dẫn sử dụng ↗</a>
-          </div>
-          <p lang="en" class="note">
-            Beta: no independent penetration test yet. Pilot use only — read the limits before deploying
-            for a real class.
-          </p>
-          <p lang="vi" class="note">
-            Bản beta: chưa kiểm thử xâm nhập độc lập. Chỉ nên dùng thử nghiệm — đọc kỹ giới hạn trước khi
-            mở lớp thật.
-          </p>
-        </div>
+          <figure class="journey">
+            <figcaption>
+              <svg class="atom" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+                <circle cx="22" cy="22" r="22" fill="currentColor" />
+                <g stroke="white" fill="none" stroke-width="1.3">
+                  <ellipse cx="22" cy="22" rx="15" ry="6" />
+                  <ellipse cx="22" cy="22" rx="15" ry="6" transform="rotate(60 22 22)" />
+                  <ellipse cx="22" cy="22" rx="15" ry="6" transform="rotate(-60 22 22)" />
+                </g>
+                <circle cx="22" cy="22" r="2.5" fill="white" />
+                <circle cx="36" cy="20" r="2.3" fill="#ffdc84" />
+              </svg>
+              <div>
+                <strong><span lang="en">Physics 10</span><span lang="vi">Vật lý 10</span></strong>
+                <span lang="en">Example · Waiting room on</span><span lang="vi">Ví dụ · Phòng chờ đang bật</span>
+              </div>
+              <time datetime="09:00">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+                09:00
+              </time>
+            </figcaption>
+            <ol role="list">
+              <li>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 21h18M5 21V4a1 1 0 0 1 1-1h11a2 2 0 0 1 2 2v16M6 3l8 3v15m-3-8v1" />
+                </svg>
+                <span lang="en">Open the invite</span><span lang="vi">Mở liên kết mời</span>
+              </li>
+              <li>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="10" cy="7" r="4" /><path d="M3 20v-1a5 5 0 0 1 5-5h3" />
+                  <circle cx="17" cy="17" r="4.5" /><path d="M17 15v2l1 1" />
+                </svg>
+                <span lang="en">Wait for admission</span><span lang="vi">Chờ chủ phòng duyệt</span>
+              </li>
+              <li>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 13V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-7a1.5 1.5 0 0 1 3 0v8-5a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7c-3.2 0-4.6-1-6.4-3.6l-3.2-5.2c-.9-1.8 1.4-3.1 2.7-1.8L8 13Z" />
+                </svg>
+                <span lang="en">Raise hand</span><span lang="vi">Xin phát biểu</span>
+              </li>
+              <li>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m3 3 18 18M9 5a3 3 0 0 1 6 0v5m-6-1v3a3 3 0 0 0 5.1 2.1M5 11v1a7 7 0 0 0 12 4.9M19 11v1l-.2 1.7M12 19v3m-3 0h6" />
+                </svg>
+                <span lang="en">Approved · Mic stays off</span><span lang="vi">Được duyệt · Mic vẫn tắt</span>
+                <svg class="icon check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12 2.5 2.5 5-5" /></svg>
+              </li>
+            </ol>
+            <!-- The invitation flies through the same open door as the wordmark. -->
+            <svg class="flight" viewBox="0 0 200 160" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="daylight" x2="0" y2="1">
+                  <stop stop-color="#9eb3ff" /><stop offset="1" stop-color="#f0f6ff" />
+                </linearGradient>
+                <linearGradient id="door" x1="0" x2="1" y2="1">
+                  <stop stop-color="#8499ff" /><stop offset="1" stop-color="#344ee8" />
+                </linearGradient>
+                <linearGradient id="shaft" x1="1" x2="0" y2=".15">
+                  <stop stop-color="#b4c5ff" /><stop offset="1" stop-color="#ebefff" stop-opacity="0" />
+                </linearGradient>
+              </defs>
+              <path fill="url(#shaft)" d="M116 117h49l-98 40H2z" />
+              <path fill="#f0f3ff" d="M82 116a15 15 0 0 1 18-14 24 24 0 0 1 46-6 19 19 0 0 1 35 7 12 12 0 0 1 13 13Z" />
+              <path stroke="#c3cffc" d="M65 117h130m-11 6h-19m-80 0H56" />
+              <path fill="url(#daylight)" stroke="#677ced" stroke-width="2" d="M115 117V37a3 3 0 0 1 3-3h44a3 3 0 0 1 3 3v80" />
+              <path fill="white" d="M116 95a14 14 0 0 1 11-8 20 20 0 0 1 26-22v52h-37z" />
+              <path fill="url(#door)" stroke="#425bec" stroke-linejoin="round" stroke-width="1.5" d="M164 35l-29 11v86l29-15z" />
+              <path d="M138 48v79" stroke="white" stroke-opacity=".5" />
+              <ellipse cx="143" cy="87" rx="2.5" ry="3" fill="#fff" />
+              <path d="M9 98C31 132 82 103 60 86C39 70 24 122 84 79" stroke="#7488ee" stroke-dasharray="3 4" stroke-linecap="round" stroke-width="1.6" />
+              <path d="M58 58l54-13-23 38-9-15z" fill="#91a8ff" />
+              <path d="M58 58l54-13-32 23z" fill="#4b63f4" />
+              <path d="M80 68l32-23-26 26-8 9z" fill="#243bbf" />
+              <path d="M64 27h11m-5.5-5.5v11m108 25h10m-5-5v10M106 8v8m-4-4h8" stroke="#8195fb" stroke-width="2" stroke-linecap="round" />
+              <circle cx="90" cy="37" r="2" fill="#afbcff" /><circle cx="184" cy="91" r="2" fill="#b8c8ff" />
+            </svg>
+          </figure>
+        </section>
         <figure class="notebook">
-          <img width="1152" height="648" src="class.png" alt="OpenRoom · sample lesson" />
+          <a href="./class.png">
+            <img width="1152" height="648" src="./class.png" alt="OpenRoom · sample lesson" />
+          </a>
           <figcaption lang="en">
             A student raises a hand. Approval unlocks the controls, not the camera.
           </figcaption>
@@ -575,34 +186,7 @@
             Học viên xin phát biểu. Khi giáo viên duyệt, camera vẫn tắt cho đến khi người học tự bật.
           </figcaption>
         </figure>
-      </section>
-      <section class="roadmap" id="ai-summaries">
-        <div>
-          <p class="eyebrow">OpenAI API · <span lang="en">Optional</span><span lang="vi">Tùy chọn</span></p>
-          <h2 lang="en">From a recording to notes you can check.</h2>
-          <h2 lang="vi">Ghi chú bài học và biên bản họp từ bản ghi.</h2>
-          <p class="direction" lang="en">Choose a recorded session in the admin library. Ask for a lesson recap or meeting minutes in English or Vietnamese. Review, copy or download the draft.</p>
-          <p class="direction" lang="vi">Chọn một phiên trong thư viện bản ghi. Tạo tóm tắt bài học hoặc biên bản họp bằng tiếng Việt hay tiếng Anh. Đọc lại, sao chép hoặc tải xuống bản nháp.</p>
-          <div class="roadlinks">
-            <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/ai-summary.md">Setup &amp; walkthrough ↗</a>
-            <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/ai-summary.vi.md">Cài đặt và sử dụng ↗</a>
-            <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/server/src/openaiSummary.ts"><span lang="en">Source code ↗</span><span lang="vi">Mã nguồn ↗</span></a>
-            <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/server/test/summary-api.mjs"><span lang="en">Integration test ↗</span><span lang="vi">Kiểm thử tích hợp ↗</span></a>
-          </div>
-        </div>
-        <div>
-          <figure class="programme ai-notes">
-            <figcaption lang="en">Illustrative examples · Not live API output</figcaption>
-            <figcaption lang="vi">Minh họa · Không phải kết quả gọi API thật</figcaption>
-            <div lang="en"><h3>Recorded lesson · Physics</h3><p>Doubling the voltage doubles the current at constant resistance. For Friday, plot the three measurements on one graph.</p></div>
-            <div lang="vi"><h3>Bản ghi buổi học · Vật lý</h3><p>Khi điện trở không đổi, tăng hiệu điện thế gấp đôi thì cường độ dòng điện cũng tăng gấp đôi. Bài tập thứ Sáu: vẽ đồ thị từ ba lần đo.</p></div>
-            <div lang="en"><h3>Staff meeting · Follow-up</h3><p>The team chose the library for the workshop. Linh will confirm the booking by Thursday. The start time is still open.</p></div>
-            <div lang="vi"><h3>Họp tổ chuyên môn · Việc cần làm</h3><p>Tổ đã chọn thư viện để tổ chức buổi thực hành. Linh xác nhận đặt chỗ trước thứ Năm. Giờ bắt đầu chưa chốt.</p></div>
-          </figure>
-          <p class="first-task" lang="en"><strong>Off by default. Your key, your decision.</strong>After consent and an administrator’s confirmation, the server sends audio to OpenAI for transcription, then text to the Responses API. No video is sent to OpenAI. Drafts are saved on your server for administrators. API charges apply. Check the draft against the recording.</p>
-          <p class="first-task" lang="vi"><strong>Mặc định tắt. Bạn quyết định khi nào dùng.</strong>Sau khi có sự đồng ý và quản trị viên xác nhận, máy chủ gửi âm thanh đến OpenAI để chuyển thành chữ, rồi gửi văn bản đến Responses API. Không gửi video cho OpenAI. Bản nháp lưu trên máy chủ của bạn, chỉ dành cho quản trị viên. API có tính phí. Hãy đối chiếu với bản ghi.</p>
-        </div>
-      </section>
+      </div>
       <section class="guide" id="try">
         <div>
           <p class="eyebrow">
@@ -615,7 +199,10 @@
 cd openroom
 docker compose up</code></pre>
           <div class="copy">
-            <button type="button" id="copy">
+            <button type="button" id="copy" hidden>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="8" y="8" width="13" height="13" rx="3" /><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2" />
+              </svg>
               <span lang="en">Copy commands</span><span lang="vi">Sao chép lệnh</span></button
             ><span role="status" id="status"></span>
           </div>
@@ -632,6 +219,7 @@ docker compose up</code></pre>
         </div>
         <div class="media">
           <video
+            width="1152" height="720"
             controls
             playsinline
             preload="none"
@@ -646,7 +234,7 @@ docker compose up</code></pre>
           <p class="note" lang="vi">Video không tiếng dùng phiên bản cũ và thiết bị mô phỏng. Khi cài đặt, hãy dùng lệnh trên trang này.</p>
         </div>
       </section>
-      <section class="roadmap" id="guides">
+      <section id="guides">
         <div>
           <p class="eyebrow"><span lang="en">Features &amp; guides</span><span lang="vi">Tính năng và hướng dẫn</span></p>
           <h2 lang="en">What would you like to do?</h2>
@@ -660,6 +248,95 @@ docker compose up</code></pre>
             <a href="#agents"><span lang="en">Schedule with an AI agent</span><span lang="vi">Lên lịch với AI Agent</span>&nbsp;· MCP ↓</a>
           </div>
         </div>
+        <dl class="tasks">
+          <div>
+            <dt>
+              <svg viewBox="0 0 300 160" fill="none" stroke-linecap="round" aria-hidden="true">
+                <rect x="46" y="14" width="208" height="138" rx="12" fill="white" stroke="#dce3f4" />
+                <rect x="56" y="24" width="188" height="86" rx="7" fill="#e4eaff" />
+                <path d="M56 100Q106 47 176 86T244 78v25a7 7 0 0 1-7 7H63a7 7 0 0 1-7-7Z" fill="#c3d2ff" />
+                <circle cx="150" cy="57" r="19" fill="#647af4" />
+                <path d="M111 110a39 29 0 0 1 78 0Z" fill="#647af4" />
+                <rect x="17" y="81" width="85" height="30" rx="9" fill="white" stroke="#dce3f4" />
+                <path d="M28 95v2m5-5v8m5-12v16m5-13v10m5-7v4m5-8v12m5-15v18m5-13v8m5-6v4m5-8v12m5-9v6m5-5v4m5-3v2" stroke="#319677" stroke-width="2.5" />
+                <path d="M66 129h49m-49 8h84" stroke="#dce3f4" stroke-width="5" />
+                <rect x="186" y="119" width="52" height="21" rx="6" fill="#485ef0" />
+                <path d="M206 129h12m-5-5 5 5-5 5" stroke="white" stroke-width="2" />
+              </svg>
+              <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#join">Join your first class ↗</a>
+              <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#join">Vào lớp lần đầu ↗</a>
+            </dt>
+            <dd lang="en">
+              Enter a name and wait for admission if required. Start as a listener, chat or raise a hand. You decide when to turn on your mic or camera.
+              <span class="detail">Test your speaker, microphone, camera and server connection before you join.</span>
+            </dd>
+            <dd lang="vi">
+              Nhập tên và chờ duyệt nếu có phòng chờ. Bạn có thể nghe, xem, trò chuyện hoặc giơ tay. Bạn tự quyết định lúc bật mic hoặc camera.
+              <span class="detail">Có thể thử loa, micro, camera và kết nối máy chủ trước khi vào phòng.</span>
+            </dd>
+          </div>
+          <div>
+            <dt>
+              <svg viewBox="0 0 300 160" fill="none" stroke-linecap="round" aria-hidden="true">
+                <path d="M150 53v18m-87 44V95q0-11 11-11h152q11 0 11 11v20m-87-33v33" stroke="#9eaded" stroke-width="1.5" stroke-dasharray="3 4" />
+                <rect x="43" y="22" width="214" height="50" rx="12" fill="white" stroke="#dce3f4" />
+                <rect x="54" y="31" width="32" height="32" rx="9" fill="#e9edff" />
+                <g fill="none" stroke="#3e55df" stroke-width="2">
+                  <path d="m71 50-2 2a4 4 0 1 1-6-6l3-3a4 4 0 0 1 5 0m-2 3 2-2a4 4 0 1 1 6 6l-3 3a4 4 0 0 1-5 0" />
+                  <rect x="222" y="43" width="12" height="12" rx="3" /><path d="M228 39h-8a2 2 0 0 0-2 2v8" />
+                </g>
+                <path d="M100 43h49m-49 9h96" stroke="#dce3f4" stroke-width="5" />
+                <g stroke="#fff" stroke-width="3">
+                  <circle cx="63" cy="126" r="23" fill="#d8e2ff" /><circle cx="150" cy="126" r="23" fill="#d0f5e8" /><circle cx="237" cy="126" r="23" fill="#ffe7ce" />
+                </g>
+                <path d="M49 140a14 11 0 0 1 28 0q-14 12-28 0M56 122a7 7 0 1 0 14 0 7 7 0 1 0-14 0" fill="#697df5" />
+                <path d="M136 140a14 11 0 0 1 28 0q-14 12-28 0M143 122a7 7 0 1 0 14 0 7 7 0 1 0-14 0" fill="#43b695" />
+                <path d="M223 140a14 11 0 0 1 28 0q-14 12-28 0M230 122a7 7 0 1 0 14 0 7 7 0 1 0-14 0" fill="#f19e56" />
+              </svg>
+              <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#invites">Invite a group ↗</a>
+              <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#invites">Mời cả nhóm ↗</a>
+            </dt>
+            <dd lang="en">
+              <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#rooms">Create or reopen a room</a>, then copy just the code, send the guest link or print a QR. Set an expiry, require approval or replace a leaked link. Revocation doesn’t disconnect guests already inside.
+              <span class="detail"><a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/protection.md">Guest protection</a>: Rate limits help keep guest entry available during bursts. Automatic verification uses local ALTCHA. Cloudflare Turnstile is optional. Review protection settings and totals in Admin, or verify every new guest from People.</span>
+            </dd>
+            <dd lang="vi">
+              <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#rooms">Tạo hoặc mở lại phòng</a>, rồi sao chép riêng mã mời, gửi liên kết khách hoặc in QR. Đặt hạn, yêu cầu duyệt hoặc đổi liên kết đã lộ. Thu hồi không ngắt người đã vào.
+              <span class="detail"><a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/protection.vi.md">Bảo vệ phòng</a>: Giới hạn lượt truy cập giúp giảm yêu cầu vào phòng dồn dập. Chế độ tự động dùng ALTCHA tự host. Có thể chọn Cloudflare Turnstile. Xem thống kê và cấu hình bảo vệ trong trang quản trị, hoặc yêu cầu xác minh mọi khách mới trong Mọi người.</span>
+            </dd>
+          </div>
+          <div>
+            <dt>
+              <svg viewBox="0 0 300 160" fill="none" stroke-linecap="round" aria-hidden="true">
+                <rect x="45" y="14" width="210" height="156" rx="14" stroke="#dce3f4" fill="white" />
+                <path d="M65 34h65" stroke="#a1afd7" stroke-width="6" />
+                <path d="M231 30h5m-5 4h5m-5 4h5" stroke="#abb7da" stroke-width="2.2" />
+                <rect x="56" y="50" width="188" height="44" rx="8" fill="#e9edff" />
+                <circle cx="77" cy="72" r="14" fill="#637afb" /><circle cx="77" cy="119" r="14" fill="#7acaac" />
+                <g fill="white"><circle cx="77" cy="69" r="5" /><circle cx="77" cy="116" r="5" />
+                  <path d="M68 81a9 6 0 0 1 18 0q-9 7-18 0m0 47a9 6 0 0 1 18 0q-9 7-18 0" /></g>
+                <path d="M103 67h60m-60 47h34" stroke="#aab6d8" stroke-width="5" />
+                <path d="M103 77h35m-35 47h54" stroke="#d5def6" stroke-width="5" />
+                <circle cx="222" cy="72" r="12" fill="#3650e6" />
+                <path d="m217 72 3.5 3.5 6-7" stroke="white" stroke-width="2.2" fill="none" />
+                <path d="M214 119h1m6 0h1m6 0h1" stroke="#a9b8dd" stroke-width="3" />
+                <g transform="translate(178 63) scale(.8)" fill="#ffdba6" stroke="#bd6a20" stroke-width="1.6">
+                  <path d="M8 13V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-7a1.5 1.5 0 0 1 3 0v8-5a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7c-3.2 0-4.6-1-6.4-3.6l-3.2-5.2c-.9-1.8 1.4-3.1 2.7-1.8L8 13Z" />
+                </g>
+              </svg>
+              <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#classroom">Run the room ↗</a>
+              <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#classroom">Điều phối buổi học ↗</a>
+            </dt>
+            <dd lang="en">
+              A bell flags arrivals. In People, Stop admitting guests clears the queue and silences entry alerts. Review the queue, page through guests, approve speaking and sharing separately, or remove a guest. Speakers can finish their turn and stay.
+              <span class="detail">Listen only stops camera video on your device but keeps audio and screen sharing, and Connection shows your own round-trip time, audio packet loss and a weak-link hint. Camera changes have a brief TV-style transition unless you prefer reduced motion. Leave a return time and message during <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#breaks">a break</a>.</span>
+            </dd>
+            <dd lang="vi">
+              Chuông báo có khách chờ. Trong Mọi người, bật Ngưng nhận thêm người vào để hủy hàng chờ và tắt thông báo xin vào. Xem khách theo trang, duyệt riêng quyền phát biểu và chia sẻ màn hình hoặc mời khách ra. Khách tự kết thúc lượt và ở lại nghe.
+              <span class="detail">Chế độ Chỉ nghe ngừng nhận hình camera trên máy bạn nhưng vẫn giữ tiếng và màn hình chia sẻ; nút Kết nối hiện độ trễ, mất gói âm thanh của chính bạn và cảnh báo khi mạng yếu. Khi bật hoặc tắt camera, bạn thấy hiệu ứng TV cổ trừ khi bật chế độ giảm chuyển động. Khi <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#breaks">tạm nghỉ</a>, có thể hẹn giờ và để lại lời nhắn.</span>
+            </dd>
+          </div>
+        </dl>
         <dl class="topics">
           <div id="departments">
             <dt>
@@ -668,30 +345,6 @@ docker compose up</code></pre>
             </dt>
             <dd lang="en">Create departments in Admin and give hosts individual accounts. Managers can run ordinary rooms across their own department. No mail server is required.</dd>
             <dd lang="vi">Trong trang quản trị, tạo bộ phận và cấp tài khoản riêng cho từng chủ phòng. Người phụ trách có thể quản lý các phòng thông thường trong bộ phận. Không cần máy chủ email.</dd>
-          </div>
-          <div>
-            <dt>
-              <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#join">Join your first class ↗</a>
-              <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#join">Vào lớp lần đầu ↗</a>
-            </dt>
-            <dd lang="en">Enter a name and wait for admission if required. Start as a listener, chat or raise a hand. You decide when to turn on your mic or camera. Test your speaker, microphone, camera and server connection before you join.</dd>
-            <dd lang="vi">Nhập tên và chờ duyệt nếu có phòng chờ. Bạn có thể nghe, xem, trò chuyện hoặc giơ tay. Bạn tự quyết định lúc bật mic hoặc camera. Có thể thử loa, micro, camera và kết nối máy chủ trước khi vào phòng.</dd>
-          </div>
-          <div>
-            <dt>
-              <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#invites">Invite a group ↗</a>
-              <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#invites">Mời cả nhóm ↗</a>
-            </dt>
-            <dd lang="en"><a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#rooms">Create or reopen a room</a>, then copy just the code, send the guest link or print a QR. Set an expiry, require approval or replace a leaked link. Revocation doesn’t disconnect guests already inside. <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/protection.md">Guest protection</a>: Rate limits help keep guest entry available during bursts. Automatic verification uses local ALTCHA. Cloudflare Turnstile is optional. Review protection settings and totals in Admin, or verify every new guest from People.</dd>
-            <dd lang="vi"><a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#rooms">Tạo hoặc mở lại phòng</a>, rồi sao chép riêng mã mời, gửi liên kết khách hoặc in QR. Đặt hạn, yêu cầu duyệt hoặc đổi liên kết đã lộ. Thu hồi không ngắt người đã vào. <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/protection.vi.md">Bảo vệ phòng</a>: Giới hạn lượt truy cập giúp giảm yêu cầu vào phòng dồn dập. Chế độ tự động dùng ALTCHA tự host. Có thể chọn Cloudflare Turnstile. Xem thống kê và cấu hình bảo vệ trong trang quản trị, hoặc yêu cầu xác minh mọi khách mới trong Mọi người.</dd>
-          </div>
-          <div>
-            <dt>
-              <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#classroom">Run the room ↗</a>
-              <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#classroom">Điều phối buổi học ↗</a>
-            </dt>
-            <dd lang="en">A bell flags arrivals. In People, Stop admitting guests clears the queue and silences entry alerts. Review the queue, page through guests, approve speaking and sharing separately, or remove a guest. Speakers can finish their turn and stay. Listen only stops camera video on your device but keeps audio and screen sharing, and Connection shows your own round-trip time, audio packet loss and a weak-link hint. Camera changes have a brief TV-style transition unless you prefer reduced motion. Leave a return time and message during <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.md#breaks">a break</a>.</dd>
-            <dd lang="vi">Chuông báo có khách chờ. Trong Mọi người, bật Ngưng nhận thêm người vào để hủy hàng chờ và tắt thông báo xin vào. Xem khách theo trang, duyệt riêng quyền phát biểu và chia sẻ màn hình hoặc mời khách ra. Khách tự kết thúc lượt và ở lại nghe. Chế độ Chỉ nghe ngừng nhận hình camera trên máy bạn nhưng vẫn giữ tiếng và màn hình chia sẻ; nút Kết nối hiện độ trễ, mất gói âm thanh của chính bạn và cảnh báo khi mạng yếu. Khi bật hoặc tắt camera, bạn thấy hiệu ứng TV cổ trừ khi bật chế độ giảm chuyển động. Khi <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/usage.vi.md#breaks">tạm nghỉ</a>, có thể hẹn giờ và để lại lời nhắn.</dd>
           </div>
           <div>
             <dt>
@@ -719,7 +372,7 @@ docker compose up</code></pre>
           </div>
         </dl>
       </section>
-      <section class="roadmap" id="schedule">
+      <section class="feature" id="schedule">
         <div>
           <p class="eyebrow"><span lang="en">Class and meeting schedules</span><span lang="vi">Lịch học và họp</span></p>
           <h2 lang="en">Plan the month. Share selected sessions.</h2>
@@ -769,7 +422,34 @@ docker compose up</code></pre>
           <p class="first-task" lang="vi"><strong>Mặc định riêng tư.</strong>Bảng chỉ hiện những buổi bạn chọn công khai. Ghi chú nội bộ, email, mã mời, liên kết mời và mã QR không xuất hiện trên bảng. Hãy gửi lời mời riêng cho khách.</p>
         </div>
       </section>
-      <section class="roadmap" id="agents">
+      <section class="feature" id="ai-summaries">
+        <div>
+          <p class="eyebrow">OpenAI API · <span lang="en">Optional</span><span lang="vi">Tùy chọn</span></p>
+          <h2 lang="en">From a recording to notes you can check.</h2>
+          <h2 lang="vi">Ghi chú bài học và biên bản họp từ bản ghi.</h2>
+          <p class="direction" lang="en">Choose a recorded session in the admin library. Ask for a lesson recap or meeting minutes in English or Vietnamese. Review, copy or download the draft.</p>
+          <p class="direction" lang="vi">Chọn một phiên trong thư viện bản ghi. Tạo tóm tắt bài học hoặc biên bản họp bằng tiếng Việt hay tiếng Anh. Đọc lại, sao chép hoặc tải xuống bản nháp.</p>
+          <div class="roadlinks">
+            <a lang="en" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/ai-summary.md">Setup &amp; walkthrough ↗</a>
+            <a lang="vi" href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/ai-summary.vi.md">Cài đặt và sử dụng ↗</a>
+            <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/server/src/openaiSummary.ts"><span lang="en">Source code ↗</span><span lang="vi">Mã nguồn ↗</span></a>
+            <a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/server/test/summary-api.mjs"><span lang="en">Integration test ↗</span><span lang="vi">Kiểm thử tích hợp ↗</span></a>
+          </div>
+        </div>
+        <div>
+          <figure class="programme ai-notes">
+            <figcaption lang="en">Illustrative examples · Not live API output</figcaption>
+            <figcaption lang="vi">Minh họa · Không phải kết quả gọi API thật</figcaption>
+            <div lang="en"><h3>Recorded lesson · Physics</h3><p>Doubling the voltage doubles the current at constant resistance. For Friday, plot the three measurements on one graph.</p></div>
+            <div lang="vi"><h3>Bản ghi buổi học · Vật lý</h3><p>Khi điện trở không đổi, tăng hiệu điện thế gấp đôi thì cường độ dòng điện cũng tăng gấp đôi. Bài tập thứ Sáu: vẽ đồ thị từ ba lần đo.</p></div>
+            <div lang="en"><h3>Staff meeting · Follow-up</h3><p>The team chose the library for the workshop. Linh will confirm the booking by Thursday. The start time is still open.</p></div>
+            <div lang="vi"><h3>Họp tổ chuyên môn · Việc cần làm</h3><p>Tổ đã chọn thư viện để tổ chức buổi thực hành. Linh xác nhận đặt chỗ trước thứ Năm. Giờ bắt đầu chưa chốt.</p></div>
+          </figure>
+          <p class="first-task" lang="en"><strong>Off by default. Your key, your decision.</strong>After consent and an administrator’s confirmation, the server sends audio to OpenAI for transcription, then text to the Responses API. No video is sent to OpenAI. Drafts are saved on your server for administrators. API charges apply. Check the draft against the recording.</p>
+          <p class="first-task" lang="vi"><strong>Mặc định tắt. Bạn quyết định khi nào dùng.</strong>Sau khi có sự đồng ý và quản trị viên xác nhận, máy chủ gửi âm thanh đến OpenAI để chuyển thành chữ, rồi gửi văn bản đến Responses API. Không gửi video cho OpenAI. Bản nháp lưu trên máy chủ của bạn, chỉ dành cho quản trị viên. API có tính phí. Hãy đối chiếu với bản ghi.</p>
+        </div>
+      </section>
+      <section class="feature" id="agents">
         <div>
           <p class="eyebrow">MCP · Streamable HTTP</p>
           <h2 lang="en">Let an AI agent plan the class.</h2>
@@ -898,16 +578,18 @@ docker compose up</code></pre>
           </li>
         </ol>
       </section>
-      <section class="roadmap" id="development">
+      <section class="feature" id="development">
         <div>
           <p class="eyebrow"><span lang="vi">Phía sau OpenRoom</span><span lang="en">Behind OpenRoom</span></p>
           <h2 lang="vi">GPT hỗ trợ viết mã. Bạn làm chủ lớp học.</h2>
           <h2 lang="en">Built with GPT assistance. Hosted by you.</h2>
         </div>
-        <p lang="vi" class="credit">OpenRoom là dự án mã nguồn mở độc lập. Chúng tôi dùng các mô hình GPT của OpenAI để viết mã, kiểm thử và soạn hướng dẫn song ngữ. Bạn có thể tự mở lớp mà không cần tài khoản hay khóa API của OpenAI.</p>
-        <p lang="en" class="credit">OpenRoom is an independent open-source project. We use OpenAI’s GPT models to help write code, test changes and prepare guides in English and Vietnamese. You can host a class without an OpenAI account or API key.</p>
-        <p lang="vi" class="credit">Không cần dịch vụ email để tạo phòng. Nếu muốn đăng nhập bằng OTP, hãy cấu hình SMTP riêng; Resend chỉ là lựa chọn dự phòng, không bắt buộc. Kèm mẫu chính sách riêng tư song ngữ để đơn vị vận hành tự điền và công bố.</p>
-        <p lang="en" class="credit">No mail service is needed to host a class. To offer email codes, configure your own SMTP server; Resend is only an optional fallback. A bilingual privacy policy template is included for operators to complete and publish.</p>
+        <div>
+          <p lang="vi" class="credit">OpenRoom là dự án mã nguồn mở độc lập. Chúng tôi dùng các mô hình GPT của OpenAI để viết mã, kiểm thử và soạn hướng dẫn song ngữ. Bạn có thể tự mở lớp mà không cần tài khoản hay khóa API của OpenAI.</p>
+          <p lang="en" class="credit">OpenRoom is an independent open-source project. We use OpenAI’s GPT models to help write code, test changes and prepare guides in English and Vietnamese. You can host a class without an OpenAI account or API key.</p>
+          <p lang="vi" class="credit">Không cần dịch vụ email để tạo phòng. Nếu muốn đăng nhập bằng OTP, hãy cấu hình SMTP riêng; Resend chỉ là lựa chọn dự phòng, không bắt buộc. Kèm mẫu chính sách riêng tư song ngữ để đơn vị vận hành tự điền và công bố.</p>
+          <p lang="en" class="credit">No mail service is needed to host a class. To offer email codes, configure your own SMTP server; Resend is only an optional fallback. A bilingual privacy policy template is included for operators to complete and publish.</p>
+        </div>
       </section>
     </main>
     <footer>
@@ -917,7 +599,6 @@ docker compose up</code></pre>
         ><span lang="en">Releases</span><span lang="vi">Bản phát hành</span></a
       ><a href="https://github.com/nhhaituhpy-hue/openroom/security/policy"
         ><span lang="en">Security</span><span lang="vi">Bảo mật</span></a
-      >
       ><a href="https://github.com/nhhaituhpy-hue/openroom/blob/main/docs/privacy-policy-template.md"
         ><span lang="en">Privacy template</span><span lang="vi">Mẫu chính sách riêng tư</span></a
       >
@@ -945,8 +626,55 @@ docker compose up</code></pre>
           ? "vi"
           : "en",
       );
+      const menu = document.getElementById("menu"),
+        nav = document.getElementById("navigation"),
+        header = document.querySelector("header"),
+        narrow = matchMedia("(max-width: 60rem)");
+      function setMenu(open) {
+        menu.setAttribute("aria-expanded", String(open));
+        nav.hidden = narrow.matches && !open;
+      }
+      function layoutNav() {
+        // Keep the language switch in the tab order outside the collapsed menu.
+        const focused = document.activeElement;
+        if (narrow.matches) menu.before(language);
+        else nav.querySelector(".repo").before(language);
+        menu.hidden = !narrow.matches;
+        setMenu(false);
+        if (focused === language || focused === menu) language.focus({ preventScroll: true });
+        else if (nav.hidden && nav.contains(focused)) menu.focus({ preventScroll: true });
+      }
+      menu.onclick = () => setMenu(nav.hidden);
+      header.addEventListener("keydown", event => {
+        if (event.key === "Escape" && narrow.matches && !nav.hidden) {
+          setMenu(false);
+          menu.focus();
+        }
+      });
+      document.addEventListener("click", event => {
+        if (!menu.contains(event.target)) setMenu(false);
+      });
+      header.addEventListener("focusout", event => {
+        if (event.relatedTarget && !header.contains(event.relatedTarget)) setMenu(false);
+      });
+      language.hidden = false;
+      document.getElementById("copy").hidden = false;
+      layoutNav();
+      narrow.addEventListener("change", layoutNav);
+      header.classList.add("sticky");
+      new ResizeObserver(() => {
+        root.style.setProperty("--header", `${header.offsetHeight}px`);
+      }).observe(header);
+      function shadeBar() {
+        header.classList.toggle("scrolled", scrollY > 8);
+      }
+      shadeBar();
+      addEventListener("scroll", shadeBar, { passive: true });
       language.onclick = () => {
+        const target = document.getElementById(location.hash.slice(1));
+        const top = target?.getBoundingClientRect().top;
         switchTo(root.lang === "en" ? "vi" : "en");
+        if (top >= 0 && top < innerHeight) target.scrollIntoView();
         try {
           history.replaceState(null, "", "?lang=" + root.lang + location.hash);
         } catch {}

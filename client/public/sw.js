@@ -2,7 +2,7 @@
 // responses, pages with query strings (invite and room links), rooms, or
 // anything private. Navigations always go to the network; when the network is
 // gone the offline page is shown, and it says meetings do not work offline.
-const VERSION = 'openroom-shell-v1';
+const VERSION = 'openroom-shell-v2';
 const SHELL = ['/offline.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 const STATIC = /^\/assets\/[^/]+$|^\/icon-\d+\.png$|^\/manifest\.webmanifest$/;
 

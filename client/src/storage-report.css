@@ -1,6 +1,10 @@
-/* RP-51: recording storage headroom in the admin dashboard. */
-#disk-space {margin-top:8px;}
-#disk-space-summary {margin:0 0 4px;}
-#disk-space-warning {margin:0;padding:6px 10px;border-left:3px solid var(--border);}
-#disk-space-warning[data-level="low"] {border-left-color:#b7791f;}
-#disk-space-warning[data-level="critical"] {border-left-color:#c5307d;}
+#disk-space-summary { font-variant-numeric: tabular-nums; font-weight: 550; }
+#disk-space-warning {
+  padding: 12px;
+  border-inline-start: 3px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  background: var(--surface-2);
+}
+#disk-space-warning[data-level="low"] { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
+#disk-space-warning[data-level="critical"] { border-color: var(--danger); background: var(--danger-soft); color: var(--danger-ink); }

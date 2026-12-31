@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <link rel="manifest" href="/manifest.webmanifest">
-    <meta name="theme-color" content="#b4500b">
+    <meta name="theme-color" content="#2b45e3">
     <link rel="icon" href="/icon-192.png" type="image/png">
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -19,37 +19,22 @@
       </div>
       <div class="join-shell">
         <section class="join-aside">
-          <div class="brand"><span class="brand-mark" data-icon="video"></span>OpenRoom</div>
+          <div class="brand"><span class="brand-mark" data-icon="door"></span>OpenRoom</div>
           <h1 class="join-headline" data-i18n="join.headline"></h1>
           <p class="tagline" data-i18n="tagline"></p>
-          <ul class="fact-list">
+          <ul class="fact-list" role="list">
             <li><span class="ico" data-icon="users"></span><span data-i18n="join.fact.1"></span></li>
             <li><span class="ico" data-icon="server"></span><span data-i18n="join.fact.2"></span></li>
             <li><span class="ico" data-icon="code"></span><span data-i18n="join.fact.3"></span></li>
           </ul>
-          <div class="preview" aria-hidden="true">
-            <div class="pv-grid">
-              <div class="pv-tile speaking"><span class="pv-avatar pv-a">H</span></div>
-              <div class="pv-tile"><span class="pv-avatar pv-b">M</span></div>
-              <div class="pv-tile"><span class="pv-avatar pv-c">T</span></div>
-              <div class="pv-tile"><span class="pv-avatar pv-d">L</span></div>
-            </div>
-            <div class="pv-dock">
-              <span data-icon="mic"></span>
-              <span data-icon="video"></span>
-              <span data-icon="monitor"></span>
-              <span data-icon="hand"></span>
-              <span class="pv-end" data-icon="phone-off"></span>
-            </div>
-          </div>
         </section>
 
         <div class="join-card">
           <h2 class="card-title" data-i18n="join.card.title"></h2>
 
           <div class="mode-tabs">
-            <button id="tab-guest" class="mode-tab active"><span class="ico" data-icon="log-in"></span><span data-i18n="tab.guest"></span></button>
-            <button id="tab-host" class="mode-tab"><span class="ico" data-icon="presentation"></span><span data-i18n="tab.host"></span></button>
+            <button id="tab-guest" type="button" aria-controls="guest-form" aria-pressed="true" class="mode-tab active"><span class="ico" data-icon="log-in"></span><span data-i18n="tab.guest"></span></button>
+            <button id="tab-host" type="button" aria-controls="host-form" aria-pressed="false" class="mode-tab"><span class="ico" data-icon="presentation"></span><span data-i18n="tab.host"></span></button>
           </div>
 
           <!-- Guest -->
@@ -62,8 +47,7 @@
               <span data-i18n="guest.name.label"></span>
               <input id="guest-name" type="text" data-i18n-placeholder="guest.name.ph" maxlength="60" autocomplete="name" />
             </label>
-            <button id="guest-join" class="primary block" data-i18n="guest.join"></button>
-            <a class="ghost block" href="/schedule" referrerpolicy="no-referrer"><span class="ico" data-icon="calendar"></span><span data-i18n="agenda.board"></span></a>
+            <button id="guest-join" class="primary block"><span data-i18n="guest.join"></span><span class="ico" data-icon="arrow-left" aria-hidden="true"></span></button>
             <section id="captcha-panel" hidden aria-labelledby="captcha-heading">
               <h3 id="captcha-heading" tabindex="-1" data-i18n="captcha.title" aria-describedby="captcha-hint captcha-time"></h3>
               <p id="captcha-hint"></p>
@@ -129,9 +113,12 @@
             </div>
           </div>
 
-          <button id="device-check-open" type="button" class="ghost block device-check-open">
-            <span class="ico" data-icon="settings" aria-hidden="true"></span><span data-i18n="deviceCheck.open"></span>
-          </button>
+          <div class="join-extras">
+            <a class="ghost block" href="/schedule" referrerpolicy="no-referrer"><span class="ico" data-icon="calendar"></span><span data-i18n="agenda.board"></span></a>
+            <button id="device-check-open" type="button" class="ghost block device-check-open">
+              <span class="ico" data-icon="settings" aria-hidden="true"></span><span data-i18n="deviceCheck.open"></span>
+            </button>
+          </div>
 
           <div id="waiting-status" class="hidden" role="status">
             <svg class="waiting-door" viewBox="0 0 152 94" width="152" height="94" aria-hidden="true"
@@ -221,7 +208,7 @@
     <!-- Meeting screen -->
     <div id="meeting-screen" class="meeting-screen hidden">
       <header class="topbar">
-        <div class="brand"><span class="brand-mark" data-icon="video"></span><span class="brand-name">OpenRoom</span><span id="room-label" class="room-label"></span></div>
+        <div class="brand"><span class="brand-mark" data-icon="door"></span><span class="brand-name">OpenRoom</span><span id="room-label" class="room-label"></span></div>
         <div id="invite-bar" class="invite-bar hidden">
           <span data-i18n="invite.code"></span> <b id="invite-code-display"></b>
           <button id="invite-qr" class="ghost compact icon-only" data-icon="qr" data-i18n-title="qr.title" aria-haspopup="dialog"></button>
@@ -232,9 +219,9 @@
         <span id="elapsed" data-i18n-title="break.duration"></span>
         <button id="conn-btn" class="ghost compact" data-i18n-title="conn.open"><span class="ico" data-icon="radio"></span><span class="btn-label" data-i18n="conn.open"></span></button>
         <button id="toggle-layout" class="ghost compact" aria-pressed="false" data-i18n-title="layout.spotlight"><span class="ico" data-icon="spotlight"></span><span class="btn-label" data-i18n="layout.spotlight"></span></button>
-        <button id="toggle-captions" class="ghost compact hidden" aria-pressed="false" data-i18n-title="asr.title"><span class="ico" data-icon="captions"></span><span class="btn-label" data-i18n="captions.short"></span></button>
-        <button id="toggle-chat" class="ghost compact" aria-pressed="false" data-i18n-title="toggle.chat"><span class="ico" data-icon="message-square"></span><span class="btn-label" data-i18n="toggle.chat"></span><span id="chat-unread" class="notify-badge" hidden></span></button>
-        <button id="toggle-people" class="ghost compact" aria-pressed="false" data-i18n-title="toggle.people"><span class="ico" data-icon="users"></span><span class="btn-label" data-i18n="toggle.people"></span><span id="people-count" class="count-badge"></span>
+        <button id="toggle-captions" aria-controls="transcript-panel" class="ghost compact hidden" aria-pressed="false" data-i18n-title="asr.title"><span class="ico" data-icon="captions"></span><span class="btn-label" data-i18n="captions.short"></span></button>
+        <button id="toggle-chat" aria-controls="chat-panel" class="ghost compact" aria-pressed="false" data-i18n-title="toggle.chat"><span class="ico" data-icon="message-square"></span><span class="btn-label" data-i18n="toggle.chat"></span><span id="chat-unread" class="notify-badge" hidden></span></button>
+        <button id="toggle-people" aria-controls="people-panel" class="ghost compact" aria-pressed="false" data-i18n-title="toggle.people"><span class="ico" data-icon="users"></span><span class="btn-label" data-i18n="toggle.people"></span><span id="people-count" class="count-badge"></span>
           <span id="waiting-badge" class="notify-badge" hidden><span class="cue-symbol" data-icon="bell"></span><span class="cue-count"></span></span>
           <span id="hands-badge" class="notify-badge" hidden><span class="cue-symbol" data-icon="hand"></span><span class="cue-count"></span></span>
           <span id="share-badge" class="notify-badge" hidden><span class="cue-symbol" data-icon="monitor"></span><span class="cue-count"></span></span>
@@ -266,13 +253,13 @@
       <section id="break-view" hidden aria-labelledby="break-title">
         <div class="intermission">
           <svg class="break-visual" aria-hidden="true" viewBox="0 0 320 180" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="182" cy="86" r="77" fill="#f7dfaa" stroke="none"/>
-            <path d="M75 94h173l31 43-164 14-40-39z" fill="#889560"/><path d="M76 95l41 39 155-13 7 16-164 14-39-39z" fill="#fff9e8"/><path d="M116 135v16m7-10 147-13" stroke-width="1.4"/>
-            <path d="M199 134v28l12-10 12 8v-28" fill="#c65c21"/>
-            <ellipse cx="164" cy="105" rx="57" ry="12" fill="#f5cf93"/><path d="M208 65c43-13 37 28-2 26" stroke-width="12"/><path d="M208 65c43-13 37 28-2 26" stroke="#fff8e5" stroke-width="6"/>
-            <path d="M119 58c3 38 13 48 44 48s43-14 46-48" fill="#fff8e5"/><ellipse cx="164" cy="58" rx="45" ry="10" fill="#fcf1d9"/><ellipse cx="164" cy="60" rx="35" ry="6" fill="#91441e"/>
-            <path d="M147 40c-9-9 9-13 0-22m19 19c-9-12 9-15 0-30m18 34c-9-9 9-13 0-22" stroke="#b4500b"/>
-            <path d="M53 67h16m-8-8v16m198-38h12m-6-6v12M85 38h7m-3-4v8" stroke="#b4500b"/>
+            <circle cx="182" cy="86" r="77" fill="var(--accent-soft)" stroke="none"/>
+            <path d="M75 94h173l31 43-164 14-40-39z" fill="#788cdb"/><path d="M76 95l41 39 155-13 7 16-164 14-39-39z" fill="#f1f4fd"/><path d="M116 135v16m7-10 147-13" stroke-width="1.4"/>
+            <path d="M199 134v28l12-10 12 8v-28" fill="#5063d5"/>
+            <ellipse cx="164" cy="105" rx="57" ry="12" fill="#c0cdf6"/><path d="M208 65c43-13 37 28-2 26" stroke-width="12"/><path d="M208 65c43-13 37 28-2 26" stroke="#f8f9ff" stroke-width="6"/>
+            <path d="M119 58c3 38 13 48 44 48s43-14 46-48" fill="#f8f9ff"/><ellipse cx="164" cy="58" rx="45" ry="10" fill="#e5ebff"/><ellipse cx="164" cy="60" rx="35" ry="6" fill="#60538c"/>
+            <path d="M147 40c-9-9 9-13 0-22m19 19c-9-12 9-15 0-30m18 34c-9-9 9-13 0-22" stroke="var(--accent)"/>
+            <path d="M53 67h16m-8-8v16m198-38h12m-6-6v12M85 38h7m-3-4v8" stroke="var(--accent)"/>
           </svg>
           <div class="break-info">
             <div class="break-kicker"><span data-icon="pause"></span><span data-i18n="break.waiting"></span></div>
@@ -373,81 +360,111 @@
         <button id="raise-hand-btn" class="ctrl raise hidden"><span class="cue-symbol" data-icon="hand"></span><span class="cue-label"></span></button>
         <button id="finish-speaking-btn" class="ctrl raise hidden" data-i18n="speak.finish"></button>
         <button id="mic-btn" class="ctrl" data-i18n-title="mic.title"><span class="mic-symbol"></span><span class="mic-halo" aria-hidden="true"></span></button>
-        <select id="mic-select" class="ctrl mic-select hidden" data-i18n-title="mic.device"></select>
         <button id="cam-btn" class="ctrl" data-i18n-title="cam.title"></button>
-        <select id="cam-select" class="ctrl cam-select hidden" data-i18n-title="cam.device"></select>
-        <select id="speaker-select" class="ctrl speaker-select hidden" data-i18n-title="speaker.title"></select>
-        <div id="reactions" class="reactions hidden"></div>
-        <div id="reaction-layer" class="reaction-layer" aria-live="polite"></div>
-        <section id="board-panel" class="board-panel hidden">
-          <div class="board-head">
-            <h3 id="board-title" class="poll-title"></h3>
-            <button id="board-clear" class="ghost compact hidden" type="button"></button>
-          </div>
-          <div class="board-tools">
-            <button id="board-image-btn" class="ghost compact hidden" type="button"></button>
-            <input id="board-image-input" class="hidden" type="file" accept="image/jpeg">
-            <button id="board-pdf" class="ghost compact hidden" type="button"></button>
-          </div>
-          <canvas id="board-canvas" class="board-canvas" width="300" height="180"></canvas>
-          <p id="board-hint" class="board-hint"></p>
-        </section>
-        <section id="links-panel" class="poll-panel links-panel hidden">
-          <h3 id="links-title" class="poll-title"></h3>
-          <form id="links-form" class="poll-form hidden">
-            <input id="links-url" class="poll-input" maxlength="500" autocomplete="off" inputmode="url">
-            <input id="links-label" class="poll-input" maxlength="120" autocomplete="off">
-            <button id="links-add" class="poll-open" type="submit"></button>
-          </form>
-          <ul id="links-list" class="agenda-list links-list"></ul>
-        </section>
-        <section id="agenda-panel" class="poll-panel agenda-panel hidden">
-          <h3 id="agenda-title" class="poll-title"></h3>
-          <form id="agenda-form" class="poll-form hidden">
-            <input id="agenda-item-title" class="poll-input" maxlength="120" autocomplete="off">
-            <input id="agenda-presenter" class="poll-input" maxlength="80" autocomplete="off">
-            <input id="agenda-minutes" class="poll-input" type="number" min="1" max="600" step="1" value="10" inputmode="numeric">
-            <button id="agenda-add" class="poll-open" type="submit"></button>
-          </form>
-          <ol id="agenda-list" class="agenda-list"></ol>
-          <button id="agenda-clear" class="ghost compact hidden" type="button"></button>
-        </section>
-        <section id="poll-panel" class="poll-panel hidden">
-          <h3 id="poll-title" class="poll-title"></h3>
-          <form id="poll-form" class="poll-form hidden">
-            <input id="poll-question" class="poll-input" maxlength="80" autocomplete="off">
-            <input id="poll-opt-1" class="poll-input" maxlength="80" autocomplete="off">
-            <input id="poll-opt-2" class="poll-input" maxlength="80" autocomplete="off">
-            <input id="poll-opt-3" class="poll-input" maxlength="80" autocomplete="off">
-            <input id="poll-opt-4" class="poll-input" maxlength="80" autocomplete="off">
-            <button id="poll-open" class="poll-open" type="submit"></button>
-          </form>
-          <div id="poll-body" class="poll-body"></div>
-        </section>
-        <section id="qa-panel" class="qa-panel hidden">
-          <h3 id="qa-title" class="qa-title"></h3>
-          <form id="qa-form" class="qa-form">
-            <input id="qa-input" class="qa-input" maxlength="300" autocomplete="off">
-            <button id="qa-send" class="qa-send" type="submit"></button>
-          </form>
-          <ul id="qa-list" class="qa-list"></ul>
-        </section>
-        <details id="audio-options" class="audio-options hidden">
-          <summary data-i18n="audio.title">Audio processing</summary>
-          <label><input type="checkbox" id="opt-echo"> <span data-i18n="audio.echo">Echo cancellation</span></label>
-          <label><input type="checkbox" id="opt-noise"> <span data-i18n="audio.noise">Noise suppression</span></label>
-          <label><input type="checkbox" id="opt-gain"> <span data-i18n="audio.gain">Automatic gain</span></label>
-        </details>
         <button id="share-btn" class="ctrl"><span class="cue-symbol" data-icon="monitor"></span><span class="cue-label" hidden></span></button>
-        <button id="captions-btn" class="ctrl" aria-pressed="false"><span class="cue-symbol" data-icon="message-square"></span><span class="cue-label" hidden></span></button>
+        <button id="captions-btn" class="ctrl" aria-controls="captions-panel" aria-haspopup="dialog" data-i18n-title="captions.title" aria-pressed="false"><span class="cue-symbol" data-icon="message-square"></span><span class="cue-label" hidden></span></button>
         <button id="receive-btn" class="ctrl" aria-pressed="false" data-i18n-title="receive.title"><span class="ico" data-icon="video"></span><span class="btn-label" data-i18n="receive.label"></span></button>
+        <button type="button" id="toggle-tools" class="ctrl" aria-controls="tools-panel" aria-pressed="false" data-i18n-title="tools.title">
+          <span class="ico" data-icon="tools"></span><span class="btn-label" data-i18n="tools.title"></span>
+          <span id="poll-active" class="poll-active" hidden><span class="sr-only" data-i18n="tools.poll"></span></span>
+        </button>
         <button id="record-btn" class="ctrl record hidden" aria-describedby="record-guard-label"></button>
         <button id="break-open" class="ctrl hidden" data-i18n-title="break.open"><span class="ico" data-icon="pause"></span><span class="btn-label" data-i18n="break.open"></span></button>
         <button id="leave-btn" class="ctrl danger" data-icon="phone-off" data-i18n-title="leave.title"></button>
       </footer>
 
-      <aside id="transcript-panel" class="side-panel hidden">
-        <div class="panel-header"><span data-i18n="asr.title"></span><button class="ghost icon-only" data-close-panel data-icon="x" data-i18n-title="panel.close"></button></div>
+      <div id="reaction-layer" class="reaction-layer" aria-live="polite"></div>
+      <aside id="tools-panel" class="side-panel hidden" aria-labelledby="tools-heading">
+        <div class="panel-header"><span id="tools-heading" data-i18n="tools.title"></span><button type="button" class="ghost icon-only" data-close-panel data-icon="x" data-i18n-title="panel.close"></button></div>
+        <div class="tool-list">
+          <h3 class="tool-label" data-i18n="tools.reactions"></h3>
+          <div id="reactions" class="reactions hidden"></div>
+          <details class="tool-group" id="tool-qa">
+            <summary><span class="ico" data-icon="message-square"></span><span id="qa-title" data-i18n="qa.title"></span></summary>
+            <section id="qa-panel" class="qa-panel hidden">
+              <form id="qa-form" class="qa-form">
+                <input id="qa-input" data-i18n-title="qa.placeholder" data-i18n-placeholder="qa.placeholder" class="qa-input" maxlength="300" autocomplete="off">
+                <button id="qa-send" data-i18n="qa.send" class="qa-send" type="submit"></button>
+              </form>
+              <ul id="qa-list" class="qa-list"></ul>
+            </section>
+          </details>
+          <details class="tool-group" id="tool-poll">
+            <summary><span class="ico" data-icon="layout-grid"></span><span id="poll-title" data-i18n="poll.title"></span></summary>
+            <section id="poll-panel" class="poll-panel hidden">
+              <form id="poll-form" class="poll-form hidden">
+                <input id="poll-question" data-i18n-title="poll.question" data-i18n-placeholder="poll.question" class="poll-input" maxlength="80" autocomplete="off">
+                <input id="poll-opt-1" data-i18n-title="poll.option" data-i18n-placeholder="poll.option" class="poll-input" maxlength="80" autocomplete="off">
+                <input id="poll-opt-2" data-i18n-title="poll.option" data-i18n-placeholder="poll.option" class="poll-input" maxlength="80" autocomplete="off">
+                <input id="poll-opt-3" data-i18n-title="poll.option" data-i18n-placeholder="poll.option" class="poll-input" maxlength="80" autocomplete="off">
+                <input id="poll-opt-4" data-i18n-title="poll.option" data-i18n-placeholder="poll.option" class="poll-input" maxlength="80" autocomplete="off">
+                <button id="poll-open" data-i18n="poll.open" class="poll-open" type="submit"></button>
+              </form>
+              <div id="poll-body" class="poll-body"></div>
+            </section>
+          </details>
+          <details class="tool-group" id="tool-board">
+            <summary><span class="ico" data-icon="presentation"></span><span id="board-title" data-i18n="board.title"></span></summary>
+            <section id="board-panel" class="board-panel hidden">
+              <div class="board-head">
+                <button id="board-clear" data-i18n="board.clear" class="ghost compact hidden" type="button"></button>
+              </div>
+              <div class="board-tools">
+                <button id="board-image-btn" data-i18n="board.image" class="ghost compact hidden" type="button"></button>
+                <input id="board-image-input" class="hidden" type="file" accept="image/jpeg">
+                <button id="board-pdf" data-i18n="board.pdf" class="ghost compact hidden" type="button"></button>
+              </div>
+              <canvas id="board-canvas" class="board-canvas" width="300" height="180"></canvas>
+              <p id="board-hint" class="board-hint"></p>
+            </section>
+          </details>
+          <details class="tool-group" id="tool-agenda">
+            <summary><span class="ico" data-icon="clock"></span><span id="agenda-title" data-i18n="agenda.title"></span></summary>
+            <section id="agenda-panel" class="poll-panel agenda-panel hidden">
+              <form id="agenda-form" class="poll-form hidden">
+                <input id="agenda-item-title" data-i18n-title="agenda.item" data-i18n-placeholder="agenda.item" class="poll-input" maxlength="120" autocomplete="off">
+                <input id="agenda-presenter" data-i18n-title="agenda.presenter" data-i18n-placeholder="agenda.presenter" class="poll-input" maxlength="80" autocomplete="off">
+                <input id="agenda-minutes" data-i18n-title="agenda.minutes" class="poll-input" type="number" min="1" max="600" step="1" value="10" inputmode="numeric">
+                <button id="agenda-add" data-i18n="agenda.add" class="poll-open" type="submit"></button>
+              </form>
+              <ol id="agenda-list" class="agenda-list"></ol>
+              <button id="agenda-clear" data-i18n="agenda.clear" class="ghost compact hidden" type="button"></button>
+            </section>
+          </details>
+          <details class="tool-group" id="tool-links">
+            <summary><span class="ico" data-icon="link"></span><span id="links-title" data-i18n="links.title"></span></summary>
+            <section id="links-panel" class="poll-panel links-panel hidden">
+              <form id="links-form" class="poll-form hidden">
+                <input id="links-url" data-i18n-title="links.url" data-i18n-placeholder="links.url" class="poll-input" maxlength="500" autocomplete="off" inputmode="url">
+                <input id="links-label" data-i18n-title="links.label" data-i18n-placeholder="links.label" class="poll-input" maxlength="120" autocomplete="off">
+                <button id="links-add" data-i18n="links.add" class="poll-open" type="submit"></button>
+              </form>
+              <ul id="links-list" class="agenda-list links-list"></ul>
+            </section>
+          </details>
+          <div class="tool-devices">
+            <h3 class="tool-label" data-i18n="tools.devices"></h3>
+            <label class="tool-device"><span data-i18n="tools.mic"></span>
+              <select id="mic-select" class="ctrl mic-select hidden" data-i18n-title="tools.mic"></select>
+            </label>
+            <label class="tool-device"><span data-i18n="tools.camera"></span>
+              <select id="cam-select" class="ctrl cam-select hidden" data-i18n-title="tools.camera"></select>
+            </label>
+            <label class="tool-device"><span data-i18n="speaker.title"></span>
+              <select id="speaker-select" class="ctrl speaker-select hidden" data-i18n-title="speaker.title"></select>
+            </label>
+            <details id="audio-options" class="audio-options hidden">
+              <summary data-i18n="audio.title">Audio processing</summary>
+              <label><input type="checkbox" id="opt-echo"> <span data-i18n="audio.echo">Echo cancellation</span></label>
+              <label><input type="checkbox" id="opt-noise"> <span data-i18n="audio.noise">Noise suppression</span></label>
+              <label><input type="checkbox" id="opt-gain"> <span data-i18n="audio.gain">Automatic gain</span></label>
+            </details>
+          </div>
+        </div>
+      </aside>
+
+      <aside id="transcript-panel" class="side-panel hidden" aria-labelledby="transcript-heading">
+        <div class="panel-header"><span id="transcript-heading" data-i18n="asr.title"></span><button class="ghost icon-only" data-close-panel data-icon="x" data-i18n-title="panel.close"></button></div>
         <div class="captions-controls">
           <label class="captions-check">
             <input id="captions-overlay-toggle" type="checkbox" checked />
@@ -484,18 +501,18 @@
         </div>
       </aside>
 
-      <aside id="chat-panel" class="side-panel hidden">
-        <div class="panel-header"><span data-i18n="panel.chat"></span><button class="ghost icon-only" data-close-panel data-icon="x" data-i18n-title="panel.close"></button></div>
+      <aside id="chat-panel" class="side-panel hidden" aria-labelledby="chat-heading">
+        <div class="panel-header"><span id="chat-heading" data-i18n="panel.chat"></span><button class="ghost icon-only" data-close-panel data-icon="x" data-i18n-title="panel.close"></button></div>
         <p id="chat-empty" class="panel-empty" data-i18n="chat.empty"></p>
         <div id="chat-log" class="chat-log"></div>
         <div class="chat-input">
-          <input id="chat-input" type="text" data-i18n-placeholder="chat.ph" maxlength="1000" />
+          <input id="chat-input" type="text" data-i18n-title="chat.ph" data-i18n-placeholder="chat.ph" maxlength="1000" />
           <button id="chat-send" data-i18n="chat.send"></button>
         </div>
       </aside>
 
-      <aside id="people-panel" class="side-panel hidden">
-        <div class="panel-header"><span data-i18n="panel.people"></span><button class="ghost icon-only" data-close-panel data-icon="x" data-i18n-title="panel.close"></button></div>
+      <aside id="people-panel" class="side-panel hidden" aria-labelledby="people-heading">
+        <div class="panel-header"><span id="people-heading" data-i18n="panel.people"></span><button class="ghost icon-only" data-close-panel data-icon="x" data-i18n-title="panel.close"></button></div>
         <div id="entry-control" hidden>
           <button type="button" id="pause-entry" aria-pressed="false" aria-describedby="entry-help">
             <span class="ico" data-icon="lock" aria-hidden="true"></span>
@@ -518,22 +535,22 @@
         </section>
         <label class="roster-search">
           <span class="ico" data-icon="search"></span>
-          <input id="people-search" type="search" data-i18n-placeholder="people.search.ph" autocomplete="off" spellcheck="false" />
+          <input id="people-search" type="search" data-i18n-title="people.search.ph" data-i18n-placeholder="people.search.ph" autocomplete="off" spellcheck="false" />
         </label>
         <div id="people-list" class="people-list"></div>
-        <section id="groups-section" class="groups-section hidden">
+        <details id="groups-section" class="groups-section hidden">
+          <summary><span class="ico" data-icon="users"></span><span id="groups-title" data-i18n="group.title"></span></summary>
           <div class="groups-head">
-            <h3 id="groups-title" class="poll-title"></h3>
-            <button id="group-create" class="ghost compact" type="button"></button>
-            <button id="group-end" class="ghost compact hidden" type="button"></button>
+            <button id="group-create" data-i18n="group.create" class="ghost compact" type="button"></button>
+            <button id="group-end" data-i18n="group.end" class="ghost compact hidden" type="button"></button>
           </div>
           <div class="group-auto">
-            <label id="group-count-label" for="group-count"></label>
+            <label id="group-count-label" data-i18n="group.count" for="group-count"></label>
             <select id="group-count"></select>
-            <button id="group-auto" class="ghost compact" type="button"></button>
+            <button id="group-auto" data-i18n="group.auto" class="ghost compact" type="button"></button>
           </div>
           <div class="group-auto">
-            <label id="group-timer-label" for="group-timer"></label>
+            <label id="group-timer-label" data-i18n="group.timer" for="group-timer"></label>
             <select id="group-timer">
               <option value="60">1′</option>
               <option value="120">2′</option>
@@ -544,12 +561,29 @@
           </div>
           <div id="group-preview" class="group-preview hidden"></div>
           <div id="groups-list" class="groups-list"></div>
-        </section>
+        </details>
       </aside>
+      <div id="captions-bar" class="group-bar captions-bar hidden" role="status">
+        <span id="captions-bar-text"></span>
+        <button id="captions-off" class="ghost compact" type="button"></button>
+      </div>
+      <div id="caption-layer" class="caption-layer hidden" aria-live="polite"></div>
+      <div id="group-bar" class="group-bar hidden" role="status">
+        <span id="group-bar-text"></span>
+        <span id="group-timer-left" class="group-timer-left"></span>
+        <button id="group-leave" class="ghost compact" type="button"></button>
+      </div>
+      <div id="group-invite" class="group-invite hidden" role="dialog" aria-labelledby="group-invite-text">
+        <p id="group-invite-text"></p>
+        <div class="group-invite-actions">
+          <button id="group-accept" class="primary compact" type="button"></button>
+          <button id="group-decline" class="ghost compact" type="button"></button>
+        </div>
+      </div>
       </div>
     </div>
 
-    <div id="captions-panel" class="captions-panel hidden" role="dialog" aria-modal="true" aria-labelledby="captions-title">
+    <div id="captions-panel" class="captions-panel hidden" role="dialog" aria-labelledby="captions-title">
       <h2 id="captions-title"></h2>
       <p id="captions-notice"></p>
       <p id="captions-language" class="muted"></p>
@@ -561,23 +595,6 @@
       <div class="captions-actions">
         <button id="captions-on" class="primary compact" type="button"></button>
         <button id="captions-close" class="ghost compact" type="button"></button>
-      </div>
-    </div>
-    <div id="captions-bar" class="group-bar captions-bar hidden" role="status">
-      <span id="captions-bar-text"></span>
-      <button id="captions-off" class="ghost compact" type="button"></button>
-    </div>
-    <div id="caption-layer" class="caption-layer hidden" aria-live="polite"></div>
-    <div id="group-bar" class="group-bar hidden" role="status">
-      <span id="group-bar-text"></span>
-      <span id="group-timer-left" class="group-timer-left"></span>
-      <button id="group-leave" class="ghost compact" type="button"></button>
-    </div>
-    <div id="group-invite" class="group-invite hidden" role="dialog" aria-labelledby="group-invite-text">
-      <p id="group-invite-text"></p>
-      <div class="group-invite-actions">
-        <button id="group-accept" class="primary compact" type="button"></button>
-        <button id="group-decline" class="ghost compact" type="button"></button>
       </div>
     </div>
     <div id="rec-parts" class="rec-parts hidden" role="status" aria-live="polite"></div>

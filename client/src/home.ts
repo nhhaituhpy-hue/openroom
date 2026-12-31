@@ -35,6 +35,7 @@ interface Room extends ScheduleRoom, RoomOwnership {
 }
 
 type Status = 'paused' | 'live' | 'upcoming' | 'past';
+const statusIcon: Record<Status, string> = { live: 'radio', paused: 'pause', upcoming: 'calendar', past: 'clock' };
 
 let email = '';
 let admin = false;
@@ -132,20 +133,20 @@ function agendaItem(r: Room, status: Status): string {
         ${owner ? `<div class="host-owner" data-owner="${ownership}">${esc(owner)}</div>` : ''}
         <div class="room-meta">
           <span class="ico">${icon(r.scheduledAt ? 'clock' : 'video', 14)}${esc(when)}</span>
-          <span class="code-chip" title="${t('home.code')}">${active ? esc(r.inviteCode) : t('access.closed')}</span>
+          <span class="${active ? 'code-chip' : 'inactive-invite'}" title="${t('home.code')}">${active ? esc(r.inviteCode) : t('access.closed')}</span>
           ${active ? `<span>${expiration}</span>` : ''}
           ${r.waitingRoom ? `<span>${t('waiting.title')}</span>` : ''}
         </div>
         ${r.description ? `<p class="room-desc">${esc(r.description)}</p>` : ''}
       </div>
       <div class="room-actions">
-        <button class="${joinClass} compact" data-join="${esc(r.roomId)}">${icon(joinIcon, 16)}<span>${joinLabel}</span></button>
+        <button class="${joinClass} compact" data-join="${esc(r.roomId)}" aria-label="${joinLabel}: ${name}">${icon(joinIcon, 16)}<span>${joinLabel}</span></button>
         ${canReschedule(account, r) ? `<button class="ghost icon-only" data-reschedule="${esc(r.roomId)}" aria-haspopup="dialog" title="${hostText('reschedule')}" aria-label="${hostText('reschedule')}: ${name}">${icon('edit', 18)}</button>` : ''}
         ${admin && r.scheduledAt ? `<button class="ghost icon-only" data-edit="${esc(r.roomId)}" aria-haspopup="dialog" title="${scheduleText('edit')}" aria-label="${scheduleText('edit')}: ${name}">${icon('edit', 18)}</button>` : ''}
         <button class="ghost icon-only" ${active ? '' : 'disabled'} data-qr="${esc(r.roomId)}" title="${t('qr.title')}" aria-label="${t('qr.title')}: ${name}" aria-haspopup="dialog">${icon('qr', 19)}</button>
-        <button class="ghost icon-only" data-access="${esc(r.roomId)}" title="${t('access.title')}" aria-label="${t('access.title')}: ${name}">${icon('settings', 18)}</button>
+        <button class="ghost icon-only" data-access="${esc(r.roomId)}" aria-haspopup="dialog" title="${t('access.title')}" aria-label="${t('access.title')}: ${name}">${icon('settings', 18)}</button>
         <button class="ghost icon-only" ${active ? '' : 'disabled'} data-copy="${esc(r.inviteCode)}" title="${t('home.copy')}" aria-label="${t('home.copy')}: ${name}">${icon('copy', 18)}</button>
-        <button class="ghost icon-only quiet-danger" data-del="${esc(r.roomId)}" title="${t('home.delete')}" aria-label="${t('home.delete')}: ${name}">${icon('trash-2', 18)}</button>
+        <button class="ghost icon-only quiet-danger" data-del="${esc(r.roomId)}" aria-haspopup="dialog" title="${t('home.delete')}" aria-label="${t('home.delete')}: ${name}">${icon('trash-2', 18)}</button>
       </div>
     </article>`;
 }
@@ -207,8 +208,14 @@ function render(): void {
 
   const section = (title: string, items: Room[], status: Status): string =>
     items.length
-      ? `<div class="section-head-row"><h2 class="section-title">${title}</h2><span class="section-count">${items.length}</span></div>
-         <div class="agenda">${items.map((r) => agendaItem(r, status)).join('')}</div>`
+      ? `<section class="room-group" data-status="${status}" aria-labelledby="rooms-${status}">
+           <div class="section-head-row">
+             ${icon(statusIcon[status], 19)}
+             <h2 id="rooms-${status}" class="section-title">${title}</h2>
+             <span class="section-count">${items.length}</span>
+           </div>
+           <div class="agenda">${items.map((r) => agendaItem(r, status)).join('')}</div>
+         </section>`
       : '';
 
   let html =
@@ -296,12 +303,13 @@ function render(): void {
     $<HTMLInputElement>('#search').value = '';
     query = '';
     render();
+    $('#search').focus();
   });
 }
 
 async function loadRooms(): Promise<void> {
   const container = $('#rooms-container');
-  container.innerHTML = `<div class="loading"><span class="spinner"></span>${t('home.loading')}</div>`;
+  container.innerHTML = `<div class="loading" role="status"><span class="spinner" aria-hidden="true"></span>${t('home.loading')}</div>`;
   try {
     const r = await api<{ rooms?: Room[]; error?: string }>('/api/rooms');
     if (activating) return;
@@ -327,7 +335,7 @@ async function loadRooms(): Promise<void> {
     }
   } catch {
     container.innerHTML = `
-      <div class="error-widget">
+      <div class="error-widget" role="alert">
         <div class="empty-icon">${icon('alert-triangle', 28)}</div>
         <p>${t('home.load.error')}</p>
         <button id="retry" class="primary">${icon('refresh-cw', 18)}<span>${t('home.retry')}</span></button>

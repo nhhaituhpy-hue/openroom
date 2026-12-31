@@ -6,6 +6,8 @@ OpenRoom là phần mềm họp và dạy học trực tuyến mã nguồn mở 
 
 **Bản beta trên nhánh `main`** · Dành cho thử nghiệm, chưa kiểm thử xâm nhập độc lập. [Triển khai trên máy chủ](docs/deployment.md#trien-khai) · [Kết quả kiểm thử](docs/distributed-qa.md) · [Góp ý bản thử](https://github.com/nhhaituhpy-hue/openroom/issues/3)
 
+[![OpenRoom: khách xin phát biểu trong phòng minh họa](site/class.png)](https://nhhaituhpy-hue.github.io/openroom/?lang=vi)
+
 ## Tóm tắt buổi học và cuộc họp bằng OpenAI API
 
 Tại **Quản trị → Thư viện bản ghi**, chọn một phiên ghi để tạo bản nháp bằng tiếng Việt hoặc tiếng Anh. Bản tóm tắt bài học nêu kiến thức, ví dụ và bài tập. Biên bản họp phân biệt đề xuất với quyết định và nêu người thực hiện, thời hạn nếu có trong lời nói. Quản trị viên có thể xem lại, sao chép, tải về, tạo lại hoặc xóa riêng bản tóm tắt.

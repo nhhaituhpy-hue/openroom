@@ -82,7 +82,7 @@
 .protection-check :is(small, .field-error) { grid-column: 2; margin-top: 0; }
 #protection-turnstile { margin-top: 1rem; padding: 0.875rem; background: var(--surface-2); border-radius: var(--r-md); }
 #protection-settings #protection-key-status { margin-top: 0.5rem; font-weight: 500; }
-#protection-settings [aria-invalid="true"] { border-color: var(--accent); }
+#protection-settings [aria-invalid="true"] { border-color: var(--danger); }
 #protection-settings :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (max-width: 900px) {
   #protection-counters { grid-template-columns: repeat(3, minmax(0, 1fr)); }

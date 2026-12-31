@@ -9,6 +9,12 @@ export type Lang = 'en' | 'vi';
 
 const MESSAGES: Record<Lang, Record<string, string>> = {
   en: {
+    'tools.title': 'Room tools',
+    'tools.reactions': 'Reactions',
+    'tools.mic': 'Microphone',
+    'tools.camera': 'Camera',
+    'tools.devices': 'Audio and video',
+    'tools.poll': 'Poll in progress',
     'page.back': 'Back',
     'owner.name': 'Your name',
     'example.name': 'Example: Alex Nguyen',
@@ -603,7 +609,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'admin.session.joins': 'Joins',
     'admin.session.min': '{n} min',
     'brand.accent': 'Accent colour',
-    'brand.accentExample': 'Example: #2f6b3c — a colour dark enough to read on the paper. One that fails contrast is refused, not adjusted.',
+    'brand.accentExample': 'Example: #2f6b3c — a colour dark enough to read on a light background. One that fails contrast is refused, not adjusted.',
     'brand.saveAccent': 'Save colour',
     'brand.resetAccent': 'Default colour',
     'brand.savedAccent': 'Colour saved.',
@@ -1215,6 +1221,12 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
   },
 
   vi: {
+    'tools.title': 'Công cụ',
+    'tools.reactions': 'Cảm xúc',
+    'tools.mic': 'Micro',
+    'tools.camera': 'Camera',
+    'tools.devices': 'Âm thanh và hình ảnh',
+    'tools.poll': 'Đang bình chọn',
     'page.back': 'Quay lại',
     'owner.name': 'Tên của bạn',
     'example.name': 'Ví dụ: Nguyễn Minh Anh',
@@ -1850,7 +1862,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     'admin.session.joins': 'Lượt tham gia',
     'admin.session.min': '{n} phút',
     'brand.accent': 'Màu nhấn',
-    'brand.accentExample': 'Ví dụ: #2f6b3c — màu đủ đậm để đọc trên nền giấy. Màu không đạt tương phản sẽ bị từ chối, không tự chỉnh.',
+    'brand.accentExample': 'Ví dụ: #2f6b3c — màu đủ đậm để đọc trên nền sáng. Màu không đạt tương phản sẽ bị từ chối, không tự chỉnh.',
     'brand.saveAccent': 'Lưu màu',
     'brand.resetAccent': 'Màu mặc định',
     'brand.savedAccent': 'Đã lưu màu.',
@@ -2435,6 +2447,8 @@ export function lang(): Lang {
 
 function applyStatic(): void {
   document.querySelectorAll('[data-icon]').forEach((el) => {
+    // These controls own dynamic SVG/halo children or an organisation logo.
+    if (el.matches('#mic-btn, .reaction-btn') || el.querySelector(':scope > .brand-logo')) return;
     el.innerHTML = icon(el.getAttribute('data-icon')!);
   });
   document.querySelectorAll('[data-i18n]').forEach((el) => {

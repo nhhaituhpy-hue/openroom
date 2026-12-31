@@ -3,6 +3,9 @@
 // a color-emoji font (emoji would render as blank boxes).
 
 const PATHS: Record<string, string> = {
+  eraser: '<path d="m3 13 10-10a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L11 21H8l-5-5a2 2 0 0 1 0-3ZM8 8l8 8m-6 5h11"/>',
+  door: '<path d="M3 19V4h13v15M3 4l9 3v15l-9-3M19 11l3-2v7l-3-2"/>',
+  tools: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M14 17.5h7M17.5 14v7"/>',
   'arrow-left': '<path d="M20 12H4m7-7-7 7 7 7"/>',
   qr: '<path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM14 14h3v3h4m-7 4v-3m4 3h3m0-8v.5M6 6h.01M18 6h.01M6 18h.01"/>',
   'graduation-cap':

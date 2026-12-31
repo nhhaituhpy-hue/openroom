@@ -286,6 +286,10 @@ class App {
     watchMotion();
     // Re-render dynamic labels (people list, controls) when the language changes.
     document.addEventListener('openroom:lang', () => {
+      for (const item of document.querySelectorAll<HTMLButtonElement>('.reaction-btn')) {
+        item.title = t(`react.${item.dataset.icon}`);
+        item.setAttribute('aria-label', item.title);
+      }
       this.resetRoster();
       this.renderWaiting();
       this.requestNotice('hand');
@@ -516,7 +520,20 @@ class App {
     $<HTMLButtonElement>('#toggle-captions').addEventListener('click', () => this.togglePanel('transcript-panel'));
     $<HTMLButtonElement>('#toggle-chat').addEventListener('click', () => this.togglePanel('chat-panel'));
     $<HTMLButtonElement>('#toggle-people').addEventListener('click', () => this.togglePanel('people-panel'));
-    document.querySelectorAll('[data-close-panel]').forEach((b) => b.addEventListener('click', () => this.togglePanel(null)));
+    $('#toggle-tools').addEventListener('click', () => this.togglePanel('tools-panel'));
+    const closePanel = (panel: HTMLElement) => {
+      this.togglePanel(null);
+      document.querySelector<HTMLButtonElement>(`button[aria-controls="${panel.id}"]`)?.focus();
+    };
+    document.querySelectorAll<HTMLElement>('.side-panel').forEach(panel => {
+      panel.querySelector('[data-close-panel]')?.addEventListener('click', () => closePanel(panel));
+      panel.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+          event.stopPropagation();
+          closePanel(panel);
+        }
+      });
+    });
 
     const chatInput = $<HTMLInputElement>('#chat-input');
     $<HTMLButtonElement>('#chat-send').addEventListener('click', () => this.sendChat());
@@ -602,16 +619,19 @@ class App {
 
   // One side panel at a time; the stage reserves room for it so nothing is covered.
   private togglePanel(id: string | null, forceOpen = false): void {
-    for (const name of ['transcript-panel', 'chat-panel', 'people-panel']) {
+    $('#captions-panel').classList.add('hidden');
+    for (const name of ['tools-panel', 'transcript-panel', 'chat-panel', 'people-panel']) {
       const el = $<HTMLElement>(`#${name}`);
       if (name === id && forceOpen) el.classList.remove('hidden');
       else if (name===id) el.classList.toggle('hidden');
       else el.classList.add('hidden');
     }
+    const toolsOpen = !$('#tools-panel').classList.contains('hidden');
     const captionsOpen = !$<HTMLElement>('#transcript-panel').classList.contains('hidden');
     const chatOpen = !$<HTMLElement>('#chat-panel').classList.contains('hidden');
     const peopleOpen = !$<HTMLElement>('#people-panel').classList.contains('hidden');
-    $<HTMLElement>('#meeting-body').classList.toggle('has-panel', captionsOpen || chatOpen || peopleOpen);
+    $<HTMLElement>('#meeting-body').classList.toggle('has-panel', toolsOpen || captionsOpen || chatOpen || peopleOpen);
+    $('#toggle-tools').setAttribute('aria-pressed', String(toolsOpen));
     $<HTMLButtonElement>('#toggle-captions').setAttribute('aria-pressed', String(captionsOpen));
     $<HTMLButtonElement>('#toggle-chat').setAttribute('aria-pressed', String(chatOpen));
     $<HTMLButtonElement>('#toggle-people').setAttribute('aria-pressed', String(peopleOpen));
@@ -623,6 +643,12 @@ class App {
       $<HTMLInputElement>('#chat-input').focus();
     }
     if (peopleOpen) this.renderPeople();
+    if (!forceOpen && id && !chatOpen) {
+      const panel = document.getElementById(id);
+      if (panel && !panel.classList.contains('hidden')) {
+        panel.querySelector<HTMLButtonElement>('[data-close-panel]')?.focus({ preventScroll: true });
+      }
+    }
     this.renderBadges();
   }
 
@@ -643,6 +669,8 @@ class App {
   private showTab(mode: 'guest' | 'host'): void {
     this.deviceCheck?.close();
     if (mode === 'host' && this.signInDeferred) this.loadSignInOptions();
+    $('#tab-guest').setAttribute('aria-pressed', String(mode === 'guest'));
+    $('#tab-host').setAttribute('aria-pressed', String(mode === 'host'));
     $<HTMLButtonElement>('#tab-guest').classList.toggle('active', mode === 'guest');
     $<HTMLButtonElement>('#tab-host').classList.toggle('active', mode === 'host');
     $<HTMLElement>('#guest-form').classList.toggle('hidden', mode !== 'guest');
@@ -2216,13 +2244,18 @@ class App {
         b.type = 'button';
         b.className = 'ghost compact';
         b.dataset.act = act;
-        b.textContent = label;
+        b.dataset.i18nTitle = `annot.${act}`;
+        b.setAttribute('aria-label', label);
+        b.title = label;
+        b.innerHTML = icon(act === 'pen' ? 'edit' : act === 'eraser' ? 'eraser' : 'trash-2', 17);
         return b;
       };
       const pen = make(t('annot.pen'), 'pen');
       const eraser = make(t('annot.eraser'), 'eraser');
       const clear = make(t('annot.clear'), 'clear');
       const syncTools = () => {
+        pen.setAttribute('aria-pressed', String(!this.annotErase));
+        eraser.setAttribute('aria-pressed', String(this.annotErase));
         pen.classList.toggle('on', !this.annotErase);
         eraser.classList.toggle('on', this.annotErase);
       };
@@ -2571,7 +2604,13 @@ class App {
     const close = $('#captions-close');
     if (close) {
       close.textContent = t('captions.close');
-      close.addEventListener('click', () => $('#captions-panel')?.classList.add('hidden'));
+      close.addEventListener('click', () => {
+        $('#captions-panel').classList.add('hidden');
+        $('#captions-btn').focus();
+      });
+      $('#captions-panel').addEventListener('keydown', event => {
+        if (event.key === 'Escape') close.click();
+      });
     }
     const off = $('#captions-off');
     if (off) {
@@ -2599,7 +2638,9 @@ class App {
       toggle.setAttribute('title', t('captions.title'));
       toggle.addEventListener('click', () => {
         if (this.captionOn) { this.stopCaptions(); return; }
-        $('#captions-panel')?.classList.remove('hidden');
+        this.togglePanel(null);
+        $('#captions-panel').classList.remove('hidden');
+        $('#captions-close').focus();
       });
     }
   }
@@ -2930,6 +2971,13 @@ class App {
     const form = $('#poll-form');
     if (!body) return;
     if (form) form.classList.toggle('hidden', !(this.selfRole === 'host' && !poll?.open));
+    const indicator = document.getElementById('poll-active');
+    if (indicator) {
+      if (indicator.hidden && poll?.open) $<HTMLDetailsElement>('#tool-poll').open = true;
+      indicator.hidden = !poll?.open;
+      if (poll?.open) $('#toggle-tools').setAttribute('aria-describedby', 'poll-active');
+      else $('#toggle-tools').removeAttribute('aria-describedby');
+    }
     if (!poll) { body.textContent = t('poll.none'); return; }
     const list = document.createElement('ul');
     list.className = 'poll-options';
