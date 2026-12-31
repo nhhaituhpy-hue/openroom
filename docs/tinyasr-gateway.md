@@ -48,11 +48,20 @@ Then sign in to `/admin`, open **Meeting summary API gateway (live captions)**, 
 - **Ephemeral retention**: committed lines live only in server RAM (bounded to 2,000 entries / 300,000 characters per room) and are cleared when the room closes or when the host clicks **Clear transcript** (`DELETE /api/rooms/:roomId/transcript`).
 - **Prompt-injection & key-leak guards**: `summarizeTranscript` treats all transcript text as untrusted data, disables redirects (`redirect: 'error'`), caps responses at 1 MiB / 16,000 chars, rejects responses echoing the API key, never retries paid calls automatically, and batches long transcripts chronologically at 48,000 characters.
 
-## 4. Verification
+## 4. Browser-local multilingual caption translation (0 tokens)
+
+Every participant (hosts and listen-only guests) can translate incoming live captions into their preferred reading language directly in the browser via the W3C / Chrome Built-in AI **`Translator` API** (`client/src/browser-translator.ts`):
+
+- **Zero API tokens & zero server CPU**: translation runs strictly on-device (`self.Translator`), with zero network calls to OpenRoom or external LLM providers. Tokens are only consumed when a host explicitly requests a final meeting summary via the Summary API Gateway.
+- **Browser support & graceful fallback**: works on Chrome 138+, Edge 148+, and Chrome Android 161+. On unsupported browsers (e.g. Firefox or Safari), the selector disables cleanly with an informational note while original live captions continue to work unchanged.
+- **Non-destructive display**: committed lines (`caption:commit`) are translated sequentially on the main thread and rendered **below** the original spoken caption in both the stage overlay and `#transcript-panel`. Original captions are never overwritten or lost on failure, and the Summary API Gateway continues to summarize the original room transcript.
+- **User-gesture pack download**: if a speaker switches to a language whose translation pack is `'downloadable'` when no user gesture is active, an inline **Download pack (`source → target`)** button appears so the participant can grant download activation with one click.
+
+## 5. Verification
 
 ```sh
 (cd server && npm ci && npm run build && node --test test/summary-gateway.mjs test/live-captions.mjs)
-(cd client && npm ci && ./node_modules/.bin/tsc --noEmit && npm run build && node --test test/tinyasr.mjs)
+(cd client && npm ci && ./node_modules/.bin/tsc --noEmit && npm run build && node --test test/tinyasr.mjs test/browser-translator.mjs)
 ```
 
 For a local end-to-end check, start a loopback OpenAI-compatible mock server on `http://127.0.0.1:<port>/v1/chat/completions`, set `SUMMARY_GW_URL=http://127.0.0.1:<port>/v1`, run `node scripts/fetch-tinyasr-assets.mjs --packs vi,en`, and configure the gateway in `/admin`.

@@ -453,6 +453,14 @@
             <input id="captions-overlay-toggle" type="checkbox" checked />
             <span data-i18n="captions.overlay"></span>
           </label>
+          <div id="asr-translate-box" class="asr-translate-box">
+            <div class="asr-lang-row">
+              <label for="asr-translate-lang" data-i18n="asr.translateLabel"></label>
+              <select id="asr-translate-lang"></select>
+            </div>
+            <p id="asr-translate-status" class="asr-status" role="status"></p>
+            <button type="button" id="asr-translate-download" class="tonal compact hidden"></button>
+          </div>
           <div id="asr-controls" class="asr-controls hidden">
             <label class="captions-check">
               <input id="asr-toggle" type="checkbox" />
