@@ -489,3 +489,24 @@ test('real mediasoup worker accepts video keyFrameRequestDelay, maxIncomingBitra
   await consumer.pause();
   assert.equal(consumer.paused, true);
 });
+
+test('producer stats select inbound RTP, not codec or remote reports, keeping the debug schema', async () => {
+  const room = new Room('stats');
+  const peer = new Peer('source', 'Source');
+  room.addPeer(peer);
+  const producer = fakeProducer('mic', 'mic');
+  peer.producers.set(producer.id, producer);
+  try {
+    producer.getStats = async () => [
+      { type: 'codec' },
+      { type: 'remote-outbound-rtp', bytesSent: 999 },
+      { type: 'inbound-rtp', bytesReceived: 123, packetsReceived: 7, recvBitrate: 456 },
+    ];
+    const received = async () => (await room.dump()).peers[0].producers[0].stats;
+    assert.deepEqual(await received(), { type: 'inbound-rtp', byteCount: 123, packetCount: 7, bitrate: 456 });
+    producer.getStats = async () => [{ type: 'codec' }];
+    assert.equal(await received(), null);
+  } finally {
+    room.close();
+  }
+});

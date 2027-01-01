@@ -85,10 +85,15 @@ export class SfuManager {
         try {
           const stats = await transport.getStats();
           for (const entry of stats) {
-            if (typeof entry.bytesSent === 'number') sentBytes += entry.bytesSent;
-            if (typeof entry.bytesReceived === 'number') receivedBytes += entry.bytesReceived;
-            // mediasoup reports roundTripTime in milliseconds already (rttMs in the worker).
-            if (typeof entry.roundTripTime === 'number' && entry.roundTripTime > 0) { rttSum += entry.roundTripTime; rttCount += 1; }
+            // Tuple, certificate and SCTP rows are not independent traffic totals.
+            if (entry.type !== 'transport') continue;
+            sentBytes += entry.bytesSent;
+            receivedBytes += entry.bytesReceived;
+            // mediasoup 3.40 reports RTCP roundTripTime in seconds.
+            if (entry.roundTripTime !== undefined && entry.roundTripTime > 0) {
+              rttSum += entry.roundTripTime * 1000;
+              rttCount++;
+            }
           }
         } catch { /* a closing transport simply has no numbers */ }
       }

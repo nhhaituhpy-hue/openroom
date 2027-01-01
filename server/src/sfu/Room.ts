@@ -163,8 +163,8 @@ export class Room extends EventEmitter {
     const epoch = peer.mediaEpoch;
     const transport = await this.router.createWebRtcTransport({
       listenInfos: [
-        { protocol: 'udp', ip: '0.0.0.0', announcedIp: config.announcedIp },
-        { protocol: 'tcp', ip: '0.0.0.0', announcedIp: config.announcedIp },
+        { protocol: 'udp', ip: '0.0.0.0', announcedAddress: config.announcedIp },
+        { protocol: 'tcp', ip: '0.0.0.0', announcedAddress: config.announcedIp },
       ],
       enableUdp: true,
       enableTcp: true,
@@ -797,9 +797,9 @@ export class Room extends EventEmitter {
         let stats: unknown = null;
         try {
           const s = await prod.getStats();
-          const rtp = s[0];
+          const rtp = s.find(entry => entry.type === 'inbound-rtp');
           stats = rtp
-            ? { type: rtp.type, byteCount: rtp.byteCount, packetCount: rtp.packetCount, bitrate: rtp.bitrate }
+            ? { type: rtp.type, byteCount: rtp.bytesReceived, packetCount: rtp.packetsReceived, bitrate: rtp.recvBitrate }
             : null;
         } catch {
           /* noop */
