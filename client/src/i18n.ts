@@ -196,7 +196,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
 
     // Home (host dashboard)
     'home.search.ph': 'Search rooms',
-    'join.headline': 'Video rooms on your own server.',
+    'join.headline': 'Online meetings and classes on your own server.',
     'join.card.title': 'Join a room',
     'join.fact.1': 'Guests join without an account',
     'join.fact.2': 'Runs on your own server or VPS',
@@ -1409,7 +1409,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
 
     // Home (host dashboard)
     'home.search.ph': 'Tìm phòng',
-    'join.headline': 'Phòng trực tuyến trên máy chủ của bạn.',
+    'join.headline': 'Phòng họp trực tuyến, lớp học online trên máy chủ của bạn.',
     'join.card.title': 'Vào phòng',
     'join.fact.1': 'Khách tham gia không cần tài khoản',
     'join.fact.2': 'Chạy trên máy chủ hoặc VPS của bạn',
