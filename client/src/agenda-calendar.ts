@@ -2,6 +2,7 @@ import { api } from './api';
 import { initI18n } from './i18n';
 import { nextBoundary, scheduledRooms, type CalendarRoom } from './agenda-model';
 import { heading, results, selection, type State } from './agenda-view';
+import { initOccurrences } from './occurrence-view';
 
 initI18n();
 let rooms: CalendarRoom[] = [];
@@ -43,6 +44,7 @@ async function load() {
 }
 
 document.addEventListener('openroom:lang', render);
+initOccurrences(() => void load());
 document.querySelector('#retry')!.addEventListener('click', load);
 document.addEventListener('visibilitychange', load);
 window.addEventListener('pagehide', () => {

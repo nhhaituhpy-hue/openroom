@@ -13,11 +13,13 @@
 .ai-panel p:empty { display: none; }
 .ai-panel :is([role=alert], [role=status]) { font-weight: 600; color: var(--accent-ink); }
 .ai-panel [role=alert] { color: var(--danger); }
-.ai-note { padding: 12px 16px; background: var(--paper); border-inline-start: 3px solid var(--accent); border-radius: var(--r-sm); }
+.ai-note { padding: 12px 16px; background: var(--surface-2); border-inline-start: 3px solid var(--accent); border-radius: var(--r-sm); }
 .ai-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-#ai-settings { scroll-margin-top: 144px; }
-#ai-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
-#ai-reload, #summary-refresh, #summary-settings, #summary-cancel { margin-top: 12px; }
+#ai-editor, #gw-editor { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--line); }
+#ai-edit[aria-expanded=true], #gw-edit[aria-expanded=true] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
+#ai-fields .ai-actions, #gw-fields .ai-actions { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+#ai-fields, #gw-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+#ai-reload, #gw-reload, #summary-refresh, #summary-settings, #summary-cancel { margin-top: 12px; }
 .ai-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 0 18px; }
 .ai-field { margin-top: 16px; min-width: 0; }
 .ai-field :is(label,strong) { display: block; margin: 0 0 6px; color: var(--ink); font-size: 14px; font-weight: 600; }
@@ -26,7 +28,7 @@
   min-width: 0;
   width: 100%;
   min-height: 44px;
-  background: #fffdf7;
+  background: var(--surface);
   border: 1px solid var(--field-line);
   border-radius: var(--r-md);
   color: var(--ink);
@@ -62,7 +64,7 @@
   margin-top: 16px;
   padding: 16px;
   line-height: 1.75;
-  background: #fffdf7;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
 }
@@ -71,3 +73,30 @@
   #summary-dialog .section-head { gap: 6px; }
   #summary-text { padding: 10px; }
 }
+
+/* RP-43: minutes with source timestamps. */
+.summary-minutes {margin-top:12px;}
+.summary-minutes h3 {margin:0 0 4px;font-size:14px;}
+.summary-minutes-list {margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;}
+.summary-minutes-list li {display:flex;gap:8px;align-items:baseline;}
+.summary-minutes-list button {flex:none;font-variant-numeric:tabular-nums;}
+
+/* RP-44: action items from the draft, confirmed by a person. */
+.summary-actions-list {margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:10px;}
+.action-row {display:flex;flex-direction:column;gap:4px;}
+.action-text {margin:0;font-weight:600;}
+.action-fields {display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;}
+.action-fields label {display:flex;min-width:0;max-width:100%;flex-direction:column;gap:2px;font-size:12px;}
+.action-fields input {padding:4px 6px;min-width:120px;}
+.action-missing {margin:0;font-size:12px;}
+.action-confirmed {margin:0;font-size:13px;font-weight:600;}
+
+/* RP-45: review questions drafted from a lesson, approved by a person. */
+.summary-review .action-answer {margin:0;white-space:pre-wrap;}
+.summary-review textarea {min-width:min(100%,220px);max-width:100%;font:inherit;padding:4px 6px;}
+
+/* RP-46: ask this recording; the answer quotes a passage of the same session. */
+.summary-qa .qa-ask {display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+.summary-qa input {flex:1;min-width:180px;padding:4px 6px;}
+.qa-quote {margin:4px 0 6px;padding:6px 10px;border-left:3px solid var(--border);white-space:pre-wrap;}
+.sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;}

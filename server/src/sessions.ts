@@ -1,5 +1,6 @@
 import type { Session } from './auth.js';
 import { store } from './store.js';
+import { notifyMeetingEnded } from './webhook.js';
 
 // One persistent room, multiple active intervals. Old rows keep their original events.
 function clock(id: string) {
@@ -71,11 +72,16 @@ export function pause(id: string, until: number | null, reason: unknown = ''): v
   const now = Date.now();
   if (clock(id).since === null || (until !== null && (!Number.isSafeInteger(until) || until <= now))) throw new Error('Invalid break');
   commit(id, c => { settle(c, now); c.pause = { at: now, until, ...(note && { reason: note }) }; });
+  const breaks = (store.data.meetings[id].breaks ??= []);
+  breaks.push({ from: now });
+  if (breaks.length > 200) breaks.shift();
 }
 
 export function resume(id: string): void {
   if (!clock(id).pause) throw new Error('Not paused');
   commit(id, c => { c.pause = null; c.since = Date.now(); c.round++; });
+  const last = store.data.meetings[id].breaks?.at(-1);
+  if (last && last.to === undefined) last.to = Date.now();
 }
 
 // Move the running anchor forward, never count time after the last known checkpoint.
@@ -224,5 +230,7 @@ export function closeMeeting(roomId: string): void {
     m.events.push({ ts: Date.now(), type: 'closed', displayName: '' });
     if (m.events.length > 200) m.events.splice(0, m.events.length - 200);
     store.save();
+    // RP-58: one webhook event per closed meeting, only if the admin enabled it.
+    try { notifyMeetingEnded(m); } catch { /* the webhook never blocks closing */ }
   }
 }

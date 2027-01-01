@@ -6,6 +6,8 @@ OpenRoom is an open-source (MIT) WebRTC classroom and meeting app you host on yo
 
 **Beta on `main`** · For pilot use. No independent penetration test yet. [Deploy on a server](docs/deployment.md) · [Test results](docs/distributed-qa.md) · [Join the beta test](https://github.com/nhhaituhpy-hue/openroom/issues/3)
 
+[![OpenRoom: a guest requests to speak in a sample room](site/class.png)](https://nhhaituhpy-hue.github.io/openroom/?lang=en)
+
 ## Lesson recaps and meeting minutes with the OpenAI API
 
 In **Admin → Recording library**, select one recording session and request a draft in English or Vietnamese. A lesson recap covers concepts, examples and assignments. Meeting minutes separate proposals from decisions and include owners and deadlines when mentioned. Administrators can review, copy, download, regenerate or delete notes independently.
@@ -55,12 +57,16 @@ Press `Ctrl+C` to stop; keep `./data` for your next sign-in. [Five-minute guide 
 
 | Task | Controls and limits |
 | --- | --- |
-| [Join a class](docs/usage.md#join) | Enter a code, follow a guest link or scan a QR. Wait for admission if required. You start as a listener. |
+| [Join a class](docs/usage.md#join) | Enter a code, follow a guest link or scan a QR. Wait for admission if required. You start as a listener. Test the speaker, microphone, camera and server connection before joining. |
 | [Manage invitations](docs/usage.md#invites) | Find rooms on `/home`, copy a code or a full link, print a QR, require admission, replace an expiring link or revoke it. Revocation doesn’t disconnect admitted guests. |
-| [Moderate](docs/usage.md#classroom) | Chat, pin a tile, switch to Spotlight or page through admitted guests. Approve speaking and screen sharing separately. Guests can finish a turn; hosts can remove a guest without banning them. [Breaks](docs/usage.md#breaks) support a return time and a private one-line message. |
+| [Moderate](docs/usage.md#classroom) | Chat, pin a tile, switch to Spotlight or page through admitted guests. Approve speaking and screen sharing separately. Guests can finish a turn; hosts can remove a guest without banning them. **Listen only** stops camera video on your device but keeps audio and screen sharing, and **Connection** shows your own round-trip time, audio packet loss and a weak-link hint that suggests **Listen only**. [Breaks](docs/usage.md#breaks) support a return time and a private one-line message. |
 | [Record with consent](docs/usage.md#record) | The host browser saves numbered WebM parts. Watch for two-hour, last-guest and sign-in warnings. Recording never restarts automatically. |
 | [Manage recordings](docs/usage.md#library) | Administrators can filter sessions, play parts in order, download from either source, retry uploads and free server space. [Storage options](docs/usage.md#drive): server, both, Drive only or Drive with a temporary server copy. Removing an entry doesn’t delete a Google file. |
 | [Administer access](docs/usage.md#accounts) | Password login, optional SMTP or Resend, host domains and optional organization sign-in (OIDC). Review activity, session history and media requests. [History retention](docs/usage.md#privacy) does not delete recordings. |
+| [Tools in the room](docs/usage.md#room-tools) | Quick reactions, questions with upvotes, a quick poll, a host assistant, an agenda, a whiteboard with PDF export, a presenter pointer and notes over a shared screen, breakout groups with a return timer, live captions with optional English translation, and device pickers. |
+| [Attendance, documents and templates](docs/usage.md#reports) | Attendance by account or connection with an `.xlsx` export, private documents with time-limited links, room templates, and opt-in e-mail reminders. |
+| [Calendar tools](docs/usage.md#calendar-tools) | Download one scheduled room as an `.ics` file; move or cancel a single occurrence of a series. |
+| [Administrator tools](docs/usage.md#admin-tools) | Recording storage headroom, server load, approved usage statistics, configuration backup and restore, name/logo/accent colour, install as an app, and an optional n8n webhook. |
 
 ## Class and meeting schedules
 

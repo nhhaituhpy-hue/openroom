@@ -10,7 +10,9 @@ Ask for consent first. In a browser that supports MediaRecorder with WebM, a hos
 
 The host browser composites available video and mixes its microphone with the remote audio tracks it receives. This is not a separate capture of every participant. The recorder prefers VP8 and Opus. It makes independently playable, numbered WebM parts at roughly two minutes or 12 MiB, whichever comes first. Browser scheduling can change the exact boundaries.
 
-The server stores parts under `data/recordings/` by default. Only admins can list, download or delete saved parts via the API. Uploads and downloads use the [browser session](auth.md); stop and save before signing out. Low disk space, a slow upload, or a closed browser can interrupt a run. If the page offers a local file, download it before leaving. An unconfirmed response does not prove the server failed to store that part. Check before retrying. See [long sessions](long-sessions.md).
+The server stores parts under `data/recordings/` by default. Only admins can list, download or delete saved parts via the API. Uploads and downloads use the [browser session](auth.md); stop and save before signing out. Low disk space, a slow upload, or a closed browser can interrupt a run. If the page offers a local file, download it before leaving. An unconfirmed response does not prove the server failed to store that part. Check before retrying. The recorder lists each part as sending, saved on server, no answer yet or refused by the server; that list covers server storage only, not Drive export.
+
+A retried part keeps its identity: recorder account, room, recording session and part number. Sending the same bytes again returns the part already stored, with its original id, and creates no second file, library row or Drive job. Sending different bytes for the same identity is refused with a conflict (`409`) and leaves the stored part untouched. Rows written before part identities existed are never merged, and two hosts recording in the same room keep separate parts. A part that was not confirmed stays in the tab with **Send again**; resending repeats the same request, so an already stored part comes back as a duplicate rather than a copy, and nothing is resent automatically. See [long sessions](long-sessions.md).
 
 ## Consent, history and downloads
 
@@ -104,6 +106,8 @@ The temporary period begins at first verification. Saving a new policy cancels t
 Thời gian lưu tạm tính từ lần xác minh thành công đầu tiên. Khi lưu chính sách mới, lịch dọn của chính sách trước sẽ bị hủy. Máy chủ rà soát khi khởi động và mỗi 30 giây, tăng dần thời gian chờ thử lại từ một phút đến sáu giờ. Nếu đổi đích, hệ thống có thể chặn việc thử lại để tránh gửi nhầm.
 
 ## Recording library / Thư viện bản ghi
+
+A session whose numbered parts have a gap between the first and the last part present is marked **Missing part N in this session**; the mark disappears once the part arrives. The last part is never assumed and parts are never grouped by room name.
 
 Only administrators can browse saved files in **Admin → Recordings**. Each new press of Record starts a separate recording session, even if the room is reused or another host records at the same time. Older parts without an identifier are shown separately. Times and durations come from the recording browser; they do not establish attendance. Search by room or file and filter by local date or status. A matching part shows its whole group.
 

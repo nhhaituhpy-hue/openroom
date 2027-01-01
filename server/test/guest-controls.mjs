@@ -203,3 +203,132 @@ test('failed worker publication consumes approval without affecting the next req
   assert.equal((await publish(guest, 'screen', shareId)).error, 'not-authorized');
   assert.ok((await publish(guest, 'screen', approveShare(f))).ok);
 });
+
+// The socket already belongs to the room. Recovery must not be another admission.
+test('ICE recovery rotates only the current peer transport and keeps the existing grant', async t => {
+  const { guest, host, peer, room } = await fixture(t);
+  const restart = (socket, transportId) => send(socket, 'restartIce', { transportId });
+  assert.equal(guest.listenerCount('restartIce'), 1, 'server must handle transport-local ICE recovery');
+  let calls = 0;
+  const iceParameters = { usernameFragment: 'fresh', iceLite: true };
+  peer.sendTransport.id = 'guest-send';
+  peer.sendTransport.restartIce = async () => { calls++; return iceParameters; };
+  assert.equal((await restart(guest, 'guest-send')).error, 'not-authorized');
+  host.emit('approve-speak', target);
+  assert.equal((await restart(host, 'guest-send')).error, 'transport-not-found');
+  assert.equal((await restart(guest, 'stale')).error, 'transport-not-found');
+  assert.equal(calls, 0);
+  assert.deepEqual(await restart(guest, 'guest-send'), { ok: true, iceParameters });
+  assert.equal((await restart(guest, 'guest-send')).error, 'rate-limited');
+  assert.equal(calls, 1);
+  assert.equal(room.getPeer('guest'), peer);
+  assert.ok(peer.canSpeak);
+  assert.ok((await send(host, 'meeting:pause', {})).ok);
+  assert.equal((await restart(guest, 'guest-send')).error, 'on-break');
+  assert.ok((await send(host, 'meeting:resume', {})).ok);
+  assert.equal((await restart(guest, 'guest-send')).error, 'transport-not-found');
+});
+
+test('restart cannot race a break, a permission change or the end of membership', async t => {
+  const { guest, host, peer } = await fixture(t);
+  const request = () => send(guest, 'restartIce', { transportId: 'send' });
+  host.emit('approve-speak', target);
+  const ice = Promise.withResolvers();
+  peer.sendTransport.restartIce = () => ice.promise;
+  const first = request();
+  assert.equal((await request()).error, 'rate-limited');
+  host.emit('revoke-speak', target);
+  host.emit('approve-speak', target);
+  ice.resolve({ usernameFragment: 'stale' });
+  assert.deepEqual(await first, { error: 'transport-not-found' });
+  const receiving = Promise.withResolvers();
+  peer.recvTransport = { id: 'recv', restartIce: () => receiving.promise, close() {} };
+  const late = send(guest, 'restartIce', { transportId: 'recv' });
+  assert.ok((await send(host, 'meeting:pause', {})).ok);
+  receiving.resolve({ usernameFragment: 'stale' });
+  assert.deepEqual(await late, { error: 'transport-not-found' });
+  guest.emit('leave');
+  assert.deepEqual(await request(), { error: 'not-joined' });
+});
+
+test('exhausted recovery replaces only the named direction on the same peer', async t => {
+  const { guest, host, peer, room } = await fixture(t);
+  assert.equal(guest.listenerCount('resetMedia'), 1, 'must support transport replacement');
+  host.emit('approve-speak', target);
+  const tx = peer.sendTransport;
+  const recv = peer.recvTransport = { id: 'recv', close() { this.closed = true; } };
+  const req = (transportId, direction) => send(guest, 'resetMedia', { transportId, direction });
+  assert.equal((await req('send', 'recv')).error, 'transport-not-found');
+  assert.equal((await req('other', 'send')).error, 'transport-not-found');
+  assert.equal((await req('send', 'send')).ok, true);
+  assert.equal(tx.closed, true);
+  assert.equal(peer.sendTransport, null);
+  assert.equal(peer.recvTransport, recv);
+  assert.equal(room.getPeer('guest'), peer);
+  assert.ok(peer.canSpeak);
+  assert.equal((await req('send', 'send')).error, 'transport-not-found');
+  peer.sendTransport = transport();
+  assert.equal((await req('recv', 'recv')).ok, true);
+  assert.equal(recv.closed, true);
+  assert.equal(peer.recvTransport, null);
+  assert.ok(peer.sendTransport && !peer.sendTransport.closed);
+});
+
+
+test('owned receiver restart works for a listener; worker errors are not disclosed', async t => {
+  const { guest, peer } = await fixture(t);
+  peer.recvTransport = { id: 'recv', restartIce: async () => ({ iceLite: true }), close() {} };
+  assert.deepEqual(await send(guest, 'restartIce', { transportId: 'recv' }), { ok: true, iceParameters: { iceLite: true } });
+  peer.recvTransport = { id: 'next', restartIce: async () => { throw Error('private worker output'); }, close() {} };
+  assert.deepEqual(await send(guest, 'restartIce', { transportId: 'next' }), { error: 'ice-restart-failed' });
+  assert.equal(peer.canSpeak, false);
+  assert.equal((await publish(guest, 'mic')).error, 'not-authorized');
+});
+
+test('a lost create acknowledgement is retried with the same allocation, not a second port', async t => {
+  const { guest, peer, room } = await fixture(t);
+  const created = [];
+  room.router.createWebRtcTransport = async () => {
+    const tx = Object.assign(new EventEmitter(), { id: 'one', close() { this.closed = true; } });
+    created.push(tx);
+    return tx;
+  };
+  const data = { direction: 'recv', requestId: 'fixture-123' };
+  const first = await send(guest, 'createTransport', data);
+  assert.ok(first.ok);
+  const second = await send(guest, 'createTransport', data);
+  assert.equal(second.ok, true);
+  assert.equal(first.id, second.id);
+  assert.equal(created.length, 1);
+  assert.equal(peer.recvTransport, created[0]);
+  assert.ok((await send(guest, 'createTransport', { ...data, requestId: 'different' })).error);
+  assert.equal(created.length, 1);
+});
+
+test('a replay cannot smuggle changed capabilities, cross a break or allocate twice', async t => {
+  const { host, guest, room, peer } = await fixture(t);
+  const first = Promise.withResolvers();
+  let count = 0;
+  room.router.createWebRtcTransport = async () => {
+    const id = String(++count);
+    if (count === 1) await first.promise;
+    return Object.assign(new EventEmitter(), { id, close() { this.closed = true; this.emit('@close'); } });
+  };
+  const data = { direction: 'recv', requestId: 'same', rtpCapabilities: { codecs: [] } };
+  const a = send(guest, 'createTransport', data);
+  const b = send(guest, 'createTransport', data);
+  first.resolve();
+  const [x, y] = await Promise.all([a, b]);
+  assert.equal(x.ok, true);
+  assert.equal(x.id, y.id);
+  assert.equal(count, 1);
+  const conflict = await send(guest, 'createTransport', { ...data, rtpCapabilities: { codecs: [{}] } });
+  assert.equal(conflict.error, 'invalid-request');
+  assert.deepEqual(peer.rtpCapabilities, { codecs: [] });
+  assert.ok((await send(host, 'meeting:pause', {})).ok);
+  assert.equal((await send(guest, 'createTransport', data)).error, 'on-break');
+  assert.ok((await send(host, 'meeting:resume', {})).ok);
+  const fresh = await send(guest, 'createTransport', data);
+  assert.ok(fresh.ok && fresh.id !== x.id);
+  assert.equal(count, 2);
+});

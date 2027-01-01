@@ -1,0 +1,39 @@
+/* Separate the collection policy from the read-only usage report. */
+#usage-policy-form, .usage-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px 20px;
+  padding-block: 16px;
+  border-bottom: 1px solid var(--line);
+}
+#usage-policy-form { margin-top: 0; border-top: none; }
+#usage-policy-form .ai-field { margin-top: 0; }
+#usage-policy-form :is(.ai-check label, .ai-check input) { margin: 0; }
+#usage-policy-form .ai-check input { min-height: 0; padding: 0; width: 21px; height: 21px; }
+#usage-policy-form .ai-check label { display: flex; }
+#usage-policy-note, #usage-coverage, #usage table { font-size: 13px; }
+#usage-policy-note { align-self: center; }
+#usage-save, #usage-show { justify-self: start; min-height: 44px; }
+.usage-controls label { display: block; margin-bottom: 6px; font-weight: 550; }
+.usage-controls :is(input, select) {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 16px;
+  background: var(--surface);
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-md);
+  color: var(--ink);
+}
+#usage-totals { margin: 16px 0 4px; font-weight: 550; font-variant-numeric: tabular-nums; }
+#usage table { width: 100%; min-width: 38rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#usage :is(th, td) { text-align: end; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+#usage :is(th, td):first-child { text-align: start; }
+#usage th { color: var(--ink-2); background: var(--surface-2); font-weight: 550; }
+@media (min-width: 48rem) {
+  #usage-policy-form { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .usage-controls { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+  #usage-show { margin-top: 28px; }
+}

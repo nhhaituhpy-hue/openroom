@@ -1,0 +1,19 @@
+/* RP-26: edit one occurrence without obscuring the scope of the change. */
+dialog.occ {
+  width: min(34rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  padding: clamp(1rem, 4vw, 1.5rem);
+  overflow-wrap: anywhere;
+}
+.occ h2 { margin-bottom: .5rem; }
+.occ .ai-field { margin-block: 1.25rem; }
+.occ label { margin-bottom: .375rem; color: var(--ink); font-size: .875rem; font-weight: 550; }
+#occ-time { font-size: 1rem; font-variant-numeric: tabular-nums; min-height: 48px; }
+#occ-time:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+#occ-time-example { display: block; margin-top: .375rem; color: var(--ink-2); font-size: .8125rem; }
+#occ-status:not(:empty) { margin-bottom: 1rem; padding: .75rem; background: var(--surface-2); border-radius: var(--r-md); }
+.occ .row-actions { display: flex; gap: .5rem; flex-wrap: wrap; padding-top: 1rem; border-top: 1px solid var(--line); }
+.occ .row-actions button { flex: 1 1 auto; min-height: 44px; white-space: normal; }
+@media (max-width: 32rem) {
+  .occ .row-actions button { flex-basis: 100%; }
+}

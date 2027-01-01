@@ -3,7 +3,7 @@ import { t, lang as getLang } from './i18n';
 import { icon } from './icons';
 import { copy, type Message } from './recording-library-copy';
 import {
-  changeRecording, createPlayer, groupRecordings, libraryPage, local, readPart, removal,
+  changeRecording, createPlayer, groupRecordings, libraryPage, local, missingParts, readPart, removal,
   start, status, statuses, storage, validDriveId, validLibrary, type Group, type Playback, type Recording, type Removal,
 } from './recording-library-model';
 import './recording-library.css';
@@ -41,7 +41,8 @@ function driveLink(id: string, folder = false) {
 
 export function initRecordingLibrary(size: (bytes: number) => string, date: (ts: number) => string,
   saveRows: (rows: Recording[]) => void, refreshAudit: () => Promise<void>,
-  summaries?: { button(group: Group): HTMLButtonElement; clear(): void }) {
+  summaries?: { button(group: Group): HTMLButtonElement; clear(): void;
+    setSeek?(fn: (group: Group, index: number, offsetMs: number) => void): void }) {
   const root = document.getElementById('dash-recordings')!;
   const dash = document.getElementById('dash-view')!;
   const dialog = el('dialog') as HTMLDialogElement;
@@ -54,6 +55,19 @@ export function initRecordingLibrary(size: (bytes: number) => string, date: (ts:
   let download: AbortController | undefined;
   let poll: number | undefined;
   const player = createPlayer(video, renderPlayer, read);
+
+  // RP-43: open a recording at the exact part and offset a minutes entry names.
+  summaries?.setSeek?.((group, index, offsetMs) => {
+    dialog.close();
+    void player.play(group, index).then(() => {
+      const apply = () => {
+        try { video.currentTime = Math.max(0, offsetMs / 1000); } catch { /* seek is best effort */ }
+      };
+      if (video.readyState >= 1) apply();
+      else video.addEventListener('loadedmetadata', apply, { once: true });
+      video.focus({ preventScroll: true });
+    });
+  });
 
   function feedback(info?: Message, failure?: Message) {
     notice = info;
@@ -161,6 +175,8 @@ export function initRecordingLibrary(size: (bytes: number) => string, date: (ts:
     if (parts.every(p => p.durationMs != null)) info.push(duration(parts.reduce((n, p) => n + p.durationMs!, 0)));
     heading.append(node('strong', first.roomName), node('span', info.join(' · ')));
     summary.append(heading);
+    const missing = missingParts(parts);
+    if (missing.length) summary.append(node('span', t('lib.missing', { n: missing.join(', ') }), 'library-missing'));
     const tools = node('div', '', 'library-tools');
     if (parts.length > 1 && playable(first)) {
       const all = action('playAll', () => play(group, 0, all), 'play', 'primary');

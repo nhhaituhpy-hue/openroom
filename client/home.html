@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#2b45e3">
+    <link rel="icon" href="/icon-192.png" type="image/png">
+    <link rel="apple-touch-icon" href="/icon-192.png">
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="OpenRoom — self-hosted video rooms." />
@@ -11,7 +15,7 @@
       <header class="home-topbar">
         <div class="bar-inner">
           <button type="button" class="ghost" data-i18n-title="page.back" data-page-back><span class="ico" data-icon="arrow-left"></span><span data-i18n="page.back"></span></button>
-          <a class="brand" href="/home" aria-label="OpenRoom"><span class="brand-mark" data-icon="video"></span><span class="brand-name">OpenRoom</span></a>
+          <a class="brand" href="/home" aria-label="OpenRoom"><span class="brand-mark" data-icon="door"></span><span class="brand-name">OpenRoom</span></a>
           <div class="host-search">
             <label class="search-box">
               <span class="ico" data-icon="search"></span>
@@ -30,7 +34,7 @@
 
       <main class="home-main">
         <section class="home-intro">
-          <p class="eyebrow" id="today-line"></p>
+          <p class="host-date"><span class="ico" data-icon="calendar" aria-hidden="true"></span><span id="today-line"></span></p>
           <h1 id="greeting"></h1>
           <p class="summary" id="summary-line"></p>
           <div id="host-account" hidden>
@@ -45,7 +49,8 @@
 
         <section class="quick">
           <button id="new-meeting" class="primary big"><span class="ico" data-icon="video"></span><span data-i18n="home.new"></span></button>
-          <button id="schedule" class="ghost big"><span class="ico" data-icon="calendar"></span><span data-i18n="home.schedule"></span></button>
+          <button id="schedule" class="ghost big" aria-haspopup="dialog"><span class="ico" data-icon="clock"></span><span data-i18n="home.schedule"></span></button>
+          <button id="series" class="ghost big" aria-haspopup="dialog"><span class="ico" data-icon="refresh-cw"></span><span data-i18n="series.open"></span></button>
           <a id="calendar-link" href="/calendar" class="ghost big hidden"><span class="ico" data-icon="calendar"></span><span data-sched="calendar"></span></a>
           <div class="host-join">
             <div class="join-by-code">
@@ -154,6 +159,58 @@
         </form>
       </dialog>
 
+      <dialog id="series-dialog" aria-labelledby="series-title">
+        <form id="series-form" method="dialog" novalidate autocomplete="off">
+          <div class="dialog-head">
+            <h2 id="series-title" data-i18n="series.title"></h2>
+            <button type="button" id="series-cancel" class="ghost icon-only" data-icon="x" data-i18n-title="home.cancel"></button>
+          </div>
+          <div class="sched-content">
+            <div class="sched-field">
+              <label for="series-name" data-i18n="series.name"></label>
+              <input id="series-name" type="text" maxlength="100" autofocus required />
+            </div>
+            <div class="sched-when">
+              <div class="sched-field">
+                <label for="series-weekday" data-i18n="series.weekday"></label>
+                <select id="series-weekday"></select>
+              </div>
+              <div class="sched-field">
+                <label for="series-start" data-i18n="series.start"></label>
+                <input id="series-start" type="date" required />
+              </div>
+              <div class="sched-field">
+                <label for="series-time" data-i18n="series.time"></label>
+                <input id="series-time" type="time" value="09:00" required />
+              </div>
+              <div class="sched-field">
+                <label for="series-repeat" data-i18n="series.repeat"></label>
+                <select id="series-repeat">
+                  <option value="weekly" data-i18n="series.repeat.weekly"></option>
+                  <option value="daily" data-i18n="series.repeat.daily"></option>
+                  <option value="monthly" data-i18n="series.repeat.monthly"></option>
+                </select>
+              </div>
+              <div class="sched-field" id="series-dom-field" hidden>
+                <label for="series-dom" data-i18n="series.dom"></label>
+                <input id="series-dom" type="number" min="1" max="31" step="1" value="1" />
+              </div>
+              <div class="sched-field">
+                <label for="series-count" data-i18n="series.count"></label>
+                <input id="series-count" type="number" min="1" max="52" step="1" value="4" required />
+              </div>
+            </div>
+            <p id="series-hint" data-i18n="series.hint"></p>
+            <ul id="series-days" class="series-days" aria-describedby="series-hint"></ul>
+          </div>
+          <div class="dialog-actions">
+            <p id="series-status" role="status"></p>
+            <button type="button" id="series-close" class="ghost" data-i18n="home.cancel"></button>
+            <button type="submit" id="series-save" class="primary" data-i18n="series.save"></button>
+          </div>
+        </form>
+      </dialog>
+
       <dialog id="host-time-dialog" class="host-dialog" aria-labelledby="host-time-title host-time-name" aria-describedby="host-time-note">
         <form id="host-time-form" method="post" novalidate autocomplete="off">
           <div class="dialog-head">
@@ -204,14 +261,14 @@
         <small id="access-wait-hint" data-host="waitHint"></small>
         <div id="access-status" class="error" role="alert"></div>
         <div class="dialog-actions">
-          <button id="access-revoke" class="ghost" data-i18n="access.revoke"></button>
+          <button id="access-revoke" class="ghost danger" data-i18n="access.revoke"></button>
           <button id="access-rotate" class="primary" data-i18n="access.replace"></button>
         </div>
       </dialog>
 
-      <dialog id="confirm-dialog" class="confirm">
+      <dialog id="confirm-dialog" class="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-body">
         <h2 id="confirm-title"></h2>
-        <p class="muted" data-i18n="home.del.body"></p>
+        <p id="confirm-body" class="muted" data-i18n="home.del.body"></p>
         <div class="dialog-actions">
           <span id="confirm-status" class="muted note" role="status"></span>
           <button id="confirm-cancel" class="ghost" data-i18n="home.cancel" autofocus></button>
@@ -223,7 +280,7 @@
     <dialog id="host-password-dialog" class="host-dialog" aria-labelledby="host-password-title" aria-describedby="host-password-note">
       <form id="host-password-form" method="post" novalidate>
         <div class="dialog-head">
-          <span class="brand"><span class="brand-mark" data-icon="video"></span>OpenRoom</span>
+          <span class="brand"><span class="brand-mark" data-icon="door"></span>OpenRoom</span>
           <button type="button" class="lang-toggle" data-lang-toggle></button>
         </div>
         <h2 id="host-password-title"></h2>

@@ -6,6 +6,8 @@ OpenRoom là phần mềm họp và dạy học trực tuyến mã nguồn mở 
 
 **Bản beta trên nhánh `main`** · Dành cho thử nghiệm, chưa kiểm thử xâm nhập độc lập. [Triển khai trên máy chủ](docs/deployment.md#trien-khai) · [Kết quả kiểm thử](docs/distributed-qa.md) · [Góp ý bản thử](https://github.com/nhhaituhpy-hue/openroom/issues/3)
 
+[![OpenRoom: khách xin phát biểu trong phòng minh họa](site/class.png)](https://nhhaituhpy-hue.github.io/openroom/?lang=vi)
+
 ## Tóm tắt buổi học và cuộc họp bằng OpenAI API
 
 Tại **Quản trị → Thư viện bản ghi**, chọn một phiên ghi để tạo bản nháp bằng tiếng Việt hoặc tiếng Anh. Bản tóm tắt bài học nêu kiến thức, ví dụ và bài tập. Biên bản họp phân biệt đề xuất với quyết định và nêu người thực hiện, thời hạn nếu có trong lời nói. Quản trị viên có thể xem lại, sao chép, tải về, tạo lại hoặc xóa riêng bản tóm tắt.
@@ -55,12 +57,16 @@ Mở [hướng dẫn sử dụng](docs/usage.vi.md) hoặc chọn một việc d
 
 | Việc cần làm | Thao tác và giới hạn |
 | --- | --- |
-| [Vào lớp](docs/usage.vi.md#join) | Nhập mã, mở liên kết khách hoặc quét QR. Chờ chủ phòng duyệt nếu có phòng chờ. Ban đầu bạn chỉ nghe, xem và trò chuyện. |
+| [Vào lớp](docs/usage.vi.md#join) | Nhập mã, mở liên kết khách hoặc quét QR. Chờ chủ phòng duyệt nếu có phòng chờ. Ban đầu bạn chỉ nghe, xem và trò chuyện. Có thể thử loa, micro, camera và kết nối máy chủ trước khi vào. |
 | [Quản lý lời mời](docs/usage.vi.md#invites) | Tìm phòng tại `/home`, sao chép mã hoặc cả liên kết, in QR, bật duyệt khách, thay liên kết sắp hết hạn hoặc thu hồi. Thu hồi không ngắt người đã vào. |
-| [Điều phối](docs/usage.vi.md#classroom) | Trò chuyện, ghim một ô, chọn Tiêu điểm hoặc xem khách theo trang. Duyệt phát biểu và chia sẻ màn hình riêng. Học viên tự kết thúc lượt; chủ phòng có thể mời khách ra mà không cấm vào lại. Khi [tạm nghỉ](docs/usage.vi.md#breaks), có thể hẹn giờ và nhắn một dòng cho người trong phòng. |
+| [Điều phối](docs/usage.vi.md#classroom) | Trò chuyện, ghim một ô, chọn Tiêu điểm hoặc xem khách theo trang. Duyệt phát biểu và chia sẻ màn hình riêng. Học viên tự kết thúc lượt; chủ phòng có thể mời khách ra mà không cấm vào lại. Chế độ **Chỉ nghe** ngừng nhận hình camera trên máy bạn nhưng vẫn giữ tiếng và màn hình chia sẻ; nút **Kết nối** hiện độ trễ, mất gói âm thanh của chính bạn và cảnh báo khi mạng yếu kèm gợi ý **Chỉ nghe**. Khi [tạm nghỉ](docs/usage.vi.md#breaks), có thể hẹn giờ và nhắn một dòng cho người trong phòng. |
 | [Ghi hình sau khi xin phép](docs/usage.vi.md#record) | Trình duyệt chủ phòng lưu từng phần WebM có đánh số. Chú ý cảnh báo hai giờ, khách cuối rời đi và sắp hết phiên đăng nhập. Không tự ghi lại sau gián đoạn. |
 | [Quản lý bản ghi](docs/usage.vi.md#library) | Quản trị viên lọc phiên, phát liên tục, tải từ từng nguồn, gửi lại và giải phóng dung lượng. [Nơi lưu](docs/usage.vi.md#drive): máy chủ, cả hai, chỉ Drive hoặc Drive và lưu tạm trên máy chủ. Gỡ mục khỏi thư viện không xóa tệp Google. |
 | [Quản trị truy cập](docs/usage.vi.md#accounts) | Đăng nhập bằng mật khẩu, chọn tên miền chủ phòng, tùy chọn SMTP, Resend hoặc đăng nhập qua tổ chức (OIDC). Xem thống kê, lịch sử và yêu cầu xem, tải. [Thời hạn lưu lịch sử](docs/usage.vi.md#privacy) không áp dụng cho tệp ghi hình. |
+| [Công cụ trong phòng](docs/usage.vi.md#room-tools) | Phản hồi nhanh, hỏi đáp có ủng hộ, bình chọn nhanh, trợ lý của chủ phòng, chương trình buổi, bảng trắng có xuất PDF, con trỏ và ghi chú khi trình chiếu, nhóm thảo luận có hẹn giờ trở về, phụ đề trực tiếp kèm bản dịch tiếng Anh tùy chọn, và hộp chọn thiết bị. |
+| [Điểm danh, tài liệu và mẫu phòng](docs/usage.vi.md#reports) | Điểm danh theo tài khoản hoặc kết nối kèm xuất `.xlsx`, tài liệu riêng tư có liên kết giới hạn thời gian, mẫu phòng, và nhắc lịch qua email. |
+| [Công cụ lịch](docs/usage.vi.md#calendar-tools) | Tải một phòng đã hẹn giờ thành tệp `.ics`; đổi giờ hoặc huỷ riêng một buổi trong chuỗi. |
+| [Công cụ quản trị](docs/usage.vi.md#admin-tools) | Dung lượng bản ghi, tải máy chủ, thống kê sử dụng sau khi duyệt chính sách, sao lưu và khôi phục cấu hình, tên/logo/màu nhấn, cài như ứng dụng, và webhook n8n tùy chọn. |
 
 ## Lịch học và họp
 

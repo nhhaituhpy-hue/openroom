@@ -8,21 +8,43 @@
   </head>
   <body class="agenda-page">
     <header class="agenda-bar">
-      <button type="button" class="ghost" data-page-back><span class="ico" data-icon="arrow-left"></span><span data-i18n="page.back"></span></button>
-      <a class="brand" href="/admin"><span class="brand-mark" data-icon="video"></span>OpenRoom</a>
-      <button type="button" class="lang-toggle" data-lang-toggle></button>
+      <div class="bar-inner">
+        <button type="button" class="ghost" data-i18n-title="page.back" data-page-back><span class="ico" data-icon="arrow-left"></span><span data-i18n="page.back"></span></button>
+        <a class="brand" href="/admin"><span class="brand-mark" data-icon="door"></span>OpenRoom</a>
+        <button type="button" class="lang-toggle" data-lang-toggle></button>
+      </div>
     </header>
     <main>
-      <div class="agenda-heading"><h1></h1><div id="tools"></div></div>
-      <p id="zone"></p>
+      <div class="agenda-heading">
+        <div>
+          <h1></h1>
+          <div class="agenda-zone"><span class="ico" data-icon="clock" aria-hidden="true"></span><p id="zone"></p></div>
+        </div>
+        <div id="tools"></div>
+      </div>
       <section aria-labelledby="period">
-        <div class="agenda-nav"><h2 id="period"></h2><nav></nav></div>
+        <div class="agenda-nav"><h2 id="period"></h2><nav aria-labelledby="period"></nav></div>
         <div id="dates"></div>
         <p id="notice" role="status"></p>
         <button class="ghost" type="button" id="retry" hidden></button>
         <ol id="sessions"></ol>
       </section>
     </main>
+    <dialog id="occurrence-dialog" class="occ" aria-labelledby="occ-title" aria-describedby="occ-note">
+      <h2 id="occ-title"></h2>
+      <p id="occ-note" class="muted" data-i18n="occ.note"></p>
+      <div class="ai-field">
+        <label for="occ-time" data-i18n="occ.time"></label>
+        <input id="occ-time" type="time" step="300" autocomplete="off" aria-describedby="occ-time-example">
+        <small id="occ-time-example" class="field-example" data-i18n="occ.timeExample"></small>
+      </div>
+      <p id="occ-status" class="muted" role="status"></p>
+      <div class="row-actions">
+        <button id="occ-move" class="primary compact" type="button" data-i18n="occ.move"></button>
+        <button id="occ-cancel" class="ghost danger compact" type="button" data-i18n="occ.cancel"></button>
+        <button id="occ-close" class="ghost compact" type="button" data-i18n="occ.close"></button>
+      </div>
+    </dialog>
     <script type="module" src="/src/agenda-calendar.ts"></script>
   </body>
 </html>

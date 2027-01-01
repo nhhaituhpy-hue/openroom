@@ -13,15 +13,54 @@
 .controls #share-btn.guest-share {
   width: auto;
   padding: 0 14px;
-  border-radius: var(--r-pill);
+  border-radius: 12px;
 }
 .controls #share-btn.pending {
   background: var(--accent-soft);
   color: var(--accent-ink);
 }
-@media (max-width: 540px) {
-  .controls #finish-speaking-btn, .controls #share-btn.guest-share {
-    padding: 0 10px;
+/* Preserve the dock's DOM order. The text column can wrap, but the device
+   buttons keep their touch targets. Full-screen drawers still hide the dock. */
+:where(.meeting-body:not(.resting)) > .controls.compact-speaker {
+  display: grid;
+  width: min(370px, calc(100% - 8px));
+  grid-template-columns: minmax(0, 1fr) 44px 44px 48px;
+  align-items: stretch;
+}
+.controls.compact-speaker .ctrl {
+  width: 44px;
+  height: auto;
+  min-height: 44px;
+}
+.controls.compact-speaker #finish-speaking-btn,
+.controls.compact-speaker #share-btn.guest-share {
+  width: 100%;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 13px;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.controls.compact-speaker #receive-btn { width: 44px; padding: 0; }
+.controls.compact-speaker :is(#leave-btn, #toggle-tools) {
+  width: 48px;
+  margin-left: 0;
+  padding: 0;
+}
+.controls.compact-speaker .btn-label { display: none; }
+@media (max-width: 380px) {
+  .meeting-body:not(.resting, .has-panel) > .controls:has(#raise-hand-btn:not(.hidden)) {
+    display: grid;
+    width: calc(100% - 8px);
+    grid-template-columns: minmax(0, 1fr) repeat(3, 44px) 50px;
+  }
+  .controls #raise-hand-btn {
+    min-width: 0;
+    padding: 3px 5px;
+    height: auto;
     font-size: 13px;
+    line-height: 1.25;
+    gap: 4px;
+    text-wrap: balance;
   }
 }

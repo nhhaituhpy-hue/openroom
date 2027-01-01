@@ -4,12 +4,28 @@ import { admissionStats, refreshAdmission } from './verifyGuest.js';
 import { createSummaryJobs } from './summaryJobs.js';
 import { extractAudio } from './summaryAudio.js';
 import { processSummary } from './openaiSummary.js';
+import { storageReport } from './storageReport.js';
+import { HostResources, resourceReport } from './resourceMonitor.js';
+import { readPolicy, savePolicy, usageReport } from './usageStats.js';
+import { exportConfigBackup } from './configBackup.js';
+import { readWebhook, saveWebhook, sendEvent } from './webhook.js';
+import { MAX_LOGO_BYTES, readBranding, readLogo, removeBrandLogo, resetBranding, saveBrandAccent, saveBrandLogo, saveBrandName } from './branding.js';
+import { applyRestore, previewRestore, undoAvailable, undoRestore } from './configRestore.js';
 import { aiSettings, readAI, saveAI } from './aiSettings.js';
+import { roomTranscripts } from './roomTranscript.js';
+import {
+  isSummaryGatewayReady,
+  readSummaryGateway,
+  saveSummaryGateway,
+  summarizeTranscript,
+  summaryGatewaySettings,
+} from './summaryGateway.js';
 import { driveAccessToken, recordingStatus, recordingIntent, listRecordings, saveRecording, retryRecording, sweepRecordings } from './recordingStorage.js';
 import { changeRoot, FolderError, listFolders, recordingDay } from './driveFolders.js';
 import { releaseLocal } from './localRelease.js';
 import { auditMedia, serveDriveMedia } from './recordingMedia.js';
 import { recordingMeta } from './recordingMeta.js';
+import { compareContent, partIdentity, partKey, storedPart, withPartLock } from './recordingDedupe.js';
 import { handleKeys } from './apiKeys.js';
 import { handleMcp } from './mcp.js';
 import { setupOpen, passwordWork, hashPassword, verifyPassword } from './owner.js';
@@ -30,6 +46,18 @@ import { allowInvite } from './joinLimit.js';
 import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './invites.js';
 import { LegacyDriveLocked, disconnectDrive, effectiveDrive, applyDriveSettings, saveRefreshToken } from './driveVault.js';
 import { store, validPolicy, type StoragePolicy } from './store.js';
+import { createSeries, editSeriesOccurrence } from './agentRooms.js';
+import { attendanceRows } from './attendance.js';
+import { attendanceSheet } from './attendance-export.js';
+import { buildIcs, icsFileName } from './calendarIcs.js';
+import { runRoomTool } from './agentRooms.js';
+import { deleteTemplate, listTemplates, saveTemplate } from './templates.js';
+import { normalizeReminder } from './reminders.js';
+import { DOC_MAX_BYTES, DOC_MAX_COUNT, checkUpload } from './documents.js';
+import { newDocId, readDocBytes, saveDocBytes } from './docStore.js';
+import { findGrant, grantActive, hashToken, newGrantToken, normalizeGrant } from './docGrants.js';
+import { boardPdf } from './boardPdf.js';
+import { boardStoreFor } from './boardRegistry.js';
 import { canHost, currentRoom, transferRoom } from './roomAccess.js';
 import { activeAccount } from './departmentAccounts.js';
 import { editSchedule, publicSchedule, ScheduleError, scheduleFields } from './schedule.js';
@@ -46,6 +74,8 @@ import {
   validateSession,
   verifyOtp,
 } from './auth.js';
+
+const hostResources = new HostResources();
 
 function sendJson(res: http.ServerResponse, status: number, obj: unknown): true {
   res.writeHead(status, {
@@ -90,6 +120,27 @@ function readBody(req: http.IncomingMessage): Promise<any> {
       }
     });
     req.on('error', reject);
+  });
+}
+
+// Raw upload reader with its own cap; the JSON reader stays at 1 MB. An
+// oversized body is read to the end and discarded so the client still receives
+// the 413 instead of a reset connection; beyond three times the cap it is cut.
+function readRaw(req: http.IncomingMessage, max: number): Promise<Buffer | null> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let over = false;
+    let done = false;
+    req.on('data', (c: Buffer) => {
+      if (done) return;
+      size += c.length;
+      if (size > max * 3) { done = true; resolve(null); req.destroy(); return; }
+      if (size > max) { over = true; chunks.length = 0; return; }
+      chunks.push(c);
+    });
+    req.on('end', () => { if (!done) { done = true; resolve(over ? null : Buffer.concat(chunks)); } });
+    req.on('error', () => { if (!done) { done = true; resolve(null); } });
   });
 }
 
@@ -409,6 +460,68 @@ export async function handleApi(
   }
 
   // --- Rooms (auth required) -------------------------------------------
+  // RP-25: book a weekly series. Admin sessions only for now, because a series
+  // is created on the server's admin account like the agent room tools.
+  if (method === 'POST' && path === '/api/series') {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    if (s.role !== 'admin') return sendJson(res, 403, { error: 'forbidden' });
+    const b = await body(req);
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return sendJson(res, 400, { error: 'invalid-input' });
+    try {
+      return sendJson(res, 200, { ok: true, ...createSeries(b as Record<string, unknown>, sfu, true) });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return sendJson(res, message === 'invalid-input' ? 400 : 409, { error: message });
+    }
+  }
+  // RP-26: move or cancel one occurrence of a series (admin sessions, same
+  // account that booked it). Only that room is touched; a running room is
+  // refused by the shared guards.
+  if (method === 'POST' && path === '/api/series/edit') {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    if (s.role !== 'admin') return sendJson(res, 403, { error: 'forbidden' });
+    const b = await body(req);
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return sendJson(res, 400, { error: 'invalid-input' });
+    try {
+      return sendJson(res, 200, { ok: true, ...editSeriesOccurrence(b as Record<string, unknown>, sfu, true) });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      const status = message === 'invalid-input' ? 400 : message === 'not-found' ? 404 : message === 'forbidden' ? 403 : 409;
+      return sendJson(res, status, { error: message });
+    }
+  }
+  // RP-30: room templates (admin sessions). A template keeps only ordinary
+  // settings; creating a room from it never copies guests, secrets, invite
+  // codes, the public flag or recordings.
+  if (path === '/api/templates' || path === '/api/templates/apply' || path.startsWith('/api/templates/')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    if (s.role !== 'admin') return sendJson(res, 403, { error: 'forbidden' });
+    if (method === 'GET' && path === '/api/templates') return sendJson(res, 200, { templates: listTemplates() });
+    // RP-30: remove one template. The room it was saved from is untouched.
+    if (method === 'DELETE' && path.startsWith('/api/templates/')) {
+      const id = decodeURIComponent(path.slice('/api/templates/'.length));
+      return deleteTemplate(id) ? sendJson(res, 200, { ok: true }) : sendJson(res, 404, { error: 'not-found' });
+    }
+    const b = await body(req);
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return sendJson(res, 400, { error: 'invalid-input' });
+    try {
+      if (method === 'POST' && path === '/api/templates') {
+        const room = Object.values(store.data.rooms).find((r) => r.roomId === String((b as any).roomId ?? ''));
+        if (!room) return sendJson(res, 404, { error: 'not-found' });
+        return sendJson(res, 200, { ok: true, template: saveTemplate(room, typeof (b as any).name === 'string' ? (b as any).name : undefined) });
+      }
+      if (method === 'POST' && path === '/api/templates/apply') {
+        const made = runRoomTool('templates_create', b as Record<string, unknown>, sfu, true);
+        return sendJson(res, 200, { ok: true, room: made });
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return sendJson(res, message === 'not-found' ? 404 : 400, { error: message });
+    }
+  }
   if (method === 'POST' && path === '/api/rooms') {
     const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
@@ -591,6 +704,258 @@ export async function handleApi(
     return sendJson(res, 200, { ok: true, ...next });
   }
 
+  // RP-29: the same attendance report as an .xlsx download. Host only, and
+  // only the rows of this room are written to the file.
+  if (method === 'GET' && path.startsWith('/api/rooms/') && path.endsWith('/attendance.xlsx')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/attendance.xlsx'.length);
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!room) return sendJson(res, 404, { error: 'not-found' });
+    if (!canHost(s, room)) return sendJson(res, 403, { error: 'forbidden' });
+    const meeting = store.data.meetings[roomId];
+    const { fileName, buffer } = attendanceSheet(room.name, meeting?.attendance ?? [], meeting?.breaks ?? [], Date.now());
+    res.writeHead(200, {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Length': buffer.length,
+      'Content-Disposition': `attachment; filename="${fileName}"`,
+      'Cache-Control': 'no-store',
+    });
+    res.end(buffer);
+    return true;
+  }
+  // RP-24: one scheduled room as an .ics file, for its host or an
+  // administrator. UTC times, the room name and planned length only — no
+  // invite code and no guest link in the file.
+  if (method === 'GET' && path.startsWith('/api/rooms/') && path.endsWith('/calendar.ics')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/calendar.ics'.length);
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!room) return sendJson(res, 404, { error: 'not-found' });
+    if (s.role !== 'admin' && !canHost(s, room)) return sendJson(res, 403, { error: 'forbidden' });
+    if (typeof room.scheduledAt !== 'number' || !Number.isFinite(room.scheduledAt) || !room.durationMinutes) {
+      return sendJson(res, 409, { error: 'not-scheduled' });
+    }
+    const file = buildIcs({ roomId: room.roomId, name: room.name, scheduledAt: room.scheduledAt, durationMinutes: room.durationMinutes });
+    const buffer = Buffer.from(file, 'utf8');
+    res.writeHead(200, {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      'Content-Length': buffer.length,
+      'Content-Disposition': `attachment; filename="${icsFileName(room.roomId, room.scheduledAt)}"`,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(buffer);
+    return true;
+  }
+  // RP-28: attendance of one room, host only. Rows are keyed by account or
+  // connection, never by display name, and break time is excluded.
+  if (method === 'GET' && path.startsWith('/api/rooms/') && path.endsWith('/attendance')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/attendance'.length);
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!room) return sendJson(res, 404, { error: 'not-found' });
+    if (!canHost(s, room)) return sendJson(res, 403, { error: 'forbidden' });
+    const meeting = store.data.meetings[roomId];
+    const rows = attendanceRows(meeting?.attendance ?? [], meeting?.breaks ?? [], Date.now());
+    return sendJson(res, 200, { roomId, rows, verified: { account: rows.filter((r) => r.verified === 'account').length, connection: rows.filter((r) => r.verified === 'connection').length } });
+  }
+  // RP-32: e-mail reminder for a scheduled room. Opt-in, host only; a lead
+  // time is required and the reminder is sent at most once per start time.
+  if (method === 'POST' && path.startsWith('/api/rooms/') && path.endsWith('/reminder')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/reminder'.length);
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!room) return sendJson(res, 404, { error: 'not-found' });
+    if (!canHost(s, room)) return sendJson(res, 403, { error: 'forbidden' });
+    const b = await body(req);
+    const reminder = normalizeReminder(b);
+    if (!reminder) return sendJson(res, 400, { error: 'invalid-input' });
+    if (reminder.enabled && typeof room.scheduledAt !== 'number') return sendJson(res, 409, { error: 'not-scheduled' });
+    room.reminder = reminder;
+    store.save();
+    return sendJson(res, 200, { ok: true, reminder, scheduledAt: room.scheduledAt ?? null });
+  }
+  // RP-34/35: private documents of one meeting. Upload is host-only and limited
+  // by type (allowlist + magic bytes) and size; every download checks the
+  // session and the host again — or a time-limited grant — and is always sent
+  // as an attachment with nosniff, never rendered in the page. A room invite
+  // code is never accepted as a document credential.
+  if (path.startsWith('/api/rooms/') && path.includes('/documents')) {
+    const rest = path.slice('/api/rooms/'.length);
+    const [roomId, tail, docId, sub, grantId] = rest.split('/');
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    const meeting = room ? store.data.meetings[roomId] : undefined;
+    const doc = docId ? meeting?.documents?.find((d) => d.id === docId) : undefined;
+    const sendDoc = (meta: { id: string; name: string }): true | null => {
+      const bytes = readDocBytes(roomId, meta.id);
+      if (!bytes) return null;
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': bytes.length,
+        'Content-Disposition': `attachment; filename="${meta.name.replace(/[^\x20-\x7e]/g, '_')}"`,
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "sandbox; default-src 'none'",
+        'Cache-Control': 'no-store',
+      });
+      res.end(bytes);
+      return true;
+    };
+    // A grant token is the only way in without a session; it is looked up by
+    // hash and must still be unexpired and unrevoked at this very moment.
+    const grantToken = new URL(req.url ?? '/', 'http://x').searchParams.get('grant') ?? '';
+    if (method === 'GET' && tail === 'documents' && docId && !sub && grantToken) {
+      if (!doc) return sendJson(res, 404, { error: 'not-found' });
+      const found = findGrant(doc.grants, grantToken, Date.now());
+      if (!found.ok) return sendJson(res, found.reason === 'expired' ? 410 : found.reason === 'revoked' ? 403 : 404, { error: found.reason });
+      const sent = sendDoc(doc);
+      return sent ?? sendJson(res, 404, { error: 'not-found' });
+    }
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    if (!room) return sendJson(res, 404, { error: 'not-found' });
+    if (!canHost(s, room)) return sendJson(res, 403, { error: 'forbidden' });
+    if (!meeting) return sendJson(res, 404, { error: 'not-found' });
+    if (method === 'POST' && tail === 'documents' && !docId) {
+      const name = new URL(req.url ?? '/', 'http://x').searchParams.get('name') ?? '';
+      const raw = await readRaw(req, DOC_MAX_BYTES);
+      if (!raw) return sendJson(res, 413, { error: 'too-large' });
+      const checked = checkUpload(name, raw);
+      if (!checked.ok) return sendJson(res, 400, { error: checked.error });
+      const docs = (meeting.documents ??= []);
+      if (docs.length >= DOC_MAX_COUNT) return sendJson(res, 409, { error: 'too-many' });
+      const id = newDocId();
+      saveDocBytes(roomId, id, raw);
+      const meta = { id, name: checked.name, type: checked.type, size: raw.length, uploadedAt: Date.now() };
+      docs.push(meta);
+      store.save();
+      return sendJson(res, 200, { ok: true, document: meta });
+    }
+    // RP-34/35: the list the admin dialog reads. Metadata only — never a token
+    // hash; a grant is shown with its state and can be revoked from here.
+    if (method === 'GET' && tail === 'documents' && !docId) {
+      const now = Date.now();
+      const documents = (meeting.documents ?? []).map((d) => ({
+        id: d.id, name: d.name, type: d.type, size: d.size, uploadedAt: d.uploadedAt,
+        grants: (d.grants ?? []).map((g) => ({
+          id: g.id, to: g.to, expiresAt: g.expiresAt, createdAt: g.createdAt,
+          revokedAt: g.revokedAt ?? null, active: grantActive(g, now),
+        })),
+      }));
+      return sendJson(res, 200, { roomId, documents, limits: { maxBytes: DOC_MAX_BYTES, maxCount: DOC_MAX_COUNT } });
+    }
+    if (method === 'GET' && tail === 'documents' && docId && !sub) {
+      if (!doc) return sendJson(res, 404, { error: 'not-found' });
+      const sent = sendDoc(doc);
+      return sent ?? sendJson(res, 404, { error: 'not-found' });
+    }
+    if (method === 'POST' && tail === 'documents' && docId && sub === 'grants' && !grantId) {
+      if (!doc) return sendJson(res, 404, { error: 'not-found' });
+      const input = normalizeGrant(await body(req), Date.now());
+      if (!input) return sendJson(res, 400, { error: 'invalid-input' });
+      const token = newGrantToken();
+      const grant = { id: newDocId(), to: input.to, tokenHash: hashToken(token), expiresAt: input.expiresAt, createdAt: Date.now() };
+      (doc.grants ??= []).push(grant);
+      store.save();
+      return sendJson(res, 200, { ok: true, grant: { id: grant.id, to: grant.to, expiresAt: grant.expiresAt }, token });
+    }
+    if (method === 'DELETE' && tail === 'documents' && docId && sub === 'grants' && grantId) {
+      const grant = doc?.grants?.find((g) => g.id === grantId);
+      if (!grant) return sendJson(res, 404, { error: 'not-found' });
+      grant.revokedAt = Date.now();
+      store.save();
+      return sendJson(res, 200, { ok: true, grant: { id: grant.id, revokedAt: grant.revokedAt } });
+    }
+    return sendJson(res, 405, { error: 'method-not-allowed' });
+  }
+
+  // RP-37: export the board that is on screen to a PDF. Host only; built here
+  // from the in-memory board (strokes as vectors, images as JPEG), nothing is
+  // fetched from outside.
+  if (method === 'GET' && path.startsWith('/api/rooms/') && path.endsWith('/board.pdf')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/board.pdf'.length);
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!room) return sendJson(res, 404, { error: 'not-found' });
+    if (!canHost(s, room)) return sendJson(res, 403, { error: 'forbidden' });
+    const pdf = boardPdf(boardStoreFor(roomId).view());
+    res.writeHead(200, {
+      'Content-Type': 'application/pdf',
+      'Content-Length': pdf.length,
+      'Content-Disposition': `attachment; filename="board-${roomId.slice(0, 8)}.pdf"`,
+      'Cache-Control': 'no-store',
+    });
+    res.end(pdf);
+    return true;
+  }
+
+  if (method === 'POST' && path.startsWith('/api/rooms/') && path.endsWith('/summary')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/summary'.length);
+    const rec = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!rec) return sendJson(res, 404, { error: 'not-found' });
+    if (!canHost(s, rec)) return sendJson(res, 403, { error: 'forbidden' });
+    if (rec.e2ee) return sendJson(res, 409, { error: 'disabled' });
+    const b = await body(req);
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return sendJson(res, 400, { error: 'invalid' });
+    if (b.consent !== true) return sendJson(res, 400, { error: 'consent' });
+    if ((b.kind !== 'meeting' && b.kind !== 'lesson') || (b.language !== 'vi' && b.language !== 'en')) {
+      return sendJson(res, 400, { error: 'invalid' });
+    }
+    if (!isSummaryGatewayReady()) return sendJson(res, 409, { error: 'disabled' });
+    const lines = roomTranscripts.list(roomId);
+    if (!lines.length) return sendJson(res, 400, { error: 'empty' });
+    const release = roomTranscripts.acquireSummary(roomId);
+    if (!release) return sendJson(res, 409, { error: 'busy' });
+    const controller = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) controller.abort();
+    };
+    res.on('close', onClose);
+    try {
+      const settings = readSummaryGateway();
+      const text = await summarizeTranscript(lines, b.kind, b.language, controller.signal, settings);
+      if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+      return sendJson(res, 200, {
+        text,
+        kind: b.kind,
+        language: b.language,
+        linesUsed: lines.length,
+        createdAt: Date.now(),
+      });
+    } catch (err) {
+      const code = err instanceof Error ? err.message : 'provider';
+      const status = code === 'empty' || code === 'consent' || code === 'invalid' ? 400
+        : code === 'disabled' || code === 'busy' ? 409
+        : code === 'quota' ? 429
+        : code === 'timeout' ? 504
+        : code === 'interrupted' ? 499
+        : 502;
+      if (!res.writableEnded && !res.destroyed) return sendJson(res, status, { error: code });
+      return true;
+    } finally {
+      res.off('close', onClose);
+      release();
+    }
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/rooms/') && path.endsWith('/transcript')) {
+    const s = validateSession(sessionCookie(req));
+    if (!s) return sendJson(res, 401, { error: 'unauthorized' });
+    const roomId = path.slice('/api/rooms/'.length, -'/transcript'.length);
+    const rec = Object.values(store.data.rooms).find((r) => r.roomId === roomId);
+    if (!rec) return sendJson(res, 404, { error: 'not-found' });
+    if (!canHost(s, rec)) return sendJson(res, 403, { error: 'forbidden' });
+    roomTranscripts.clear(roomId);
+    return sendJson(res, 200, { ok: true });
+  }
+
   if (method === 'DELETE' && path.startsWith('/api/rooms/')) {
     const s = validateSession(sessionCookie(req));
     if (!s) return sendJson(res, 401, { error: 'unauthorized' });
@@ -600,6 +965,7 @@ export async function handleApi(
     if (!canHost(s, rec)) return sendJson(res, 403, { error: 'forbidden' });
     delete store.data.rooms[rec.inviteCode];
     store.save();
+    roomTranscripts.clear(roomId);
     inviteEvents.emit('changed', roomId);
     sfu.getRoom(roomId)?.close();
     closeMeeting(roomId);
@@ -670,6 +1036,189 @@ export async function handleApi(
     }
   }
 
+  // RP-56a: the organisation's name and logo. Reading them is public (every
+  // page needs them); changing them is admin-only. The logo type comes from
+  // its bytes and its size is capped.
+  if (path === '/api/branding' && method === 'GET') {
+    const branding = readBranding();
+    return sendJson(res, 200, { name: branding.name, hasLogo: !!branding.logo, logoVersion: branding.logo?.version ?? null, accent: branding.accent });
+  }
+  if (path === '/api/branding/logo' && method === 'GET') {
+    const logo = readLogo();
+    if (!logo) return sendJson(res, 404, { error: 'not-found' });
+    const etag = `"${logo.version}"`;
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { etag, 'cache-control': 'no-cache' });
+      res.end();
+      return true;
+    }
+    res.writeHead(200, { 'content-type': logo.mime, 'content-length': String(logo.bytes.length), etag, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+    res.end(logo.bytes);
+    return true;
+  }
+  if (path === '/api/admin/branding' || path === '/api/admin/branding' || path === '/api/admin/branding/logo') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    const brandingReply = () => {
+      const branding = readBranding();
+      return { name: branding.name, hasLogo: !!branding.logo, logoVersion: branding.logo?.version ?? null, accent: branding.accent, revision: branding.revision };
+    };
+    if (path === '/api/admin/branding' && method === 'GET') return sendJson(res, 200, brandingReply());
+    try {
+      if (path === '/api/admin/branding' && method === 'PUT') {
+        const input = await body(req);
+        if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+        if (input?.reset === true) {
+          if (input.revision !== readBranding().revision) return sendJson(res, 409, { error: 'stale' });
+          resetBranding();
+        } else if (input && typeof input === 'object' && 'accent' in input) {
+          saveBrandAccent(input);
+        } else {
+          saveBrandName(input);
+        }
+        return sendJson(res, 200, { ok: true, ...brandingReply() });
+      }
+      if (path === '/api/admin/branding/logo' && method === 'POST') {
+        const revision = url.searchParams.get('revision');
+        const raw = await readRaw(req, MAX_LOGO_BYTES);
+        if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+        if (!raw) return sendJson(res, 413, { error: 'too-big' });
+        saveBrandLogo(raw, revision);
+        return sendJson(res, 200, { ok: true, ...brandingReply() });
+      }
+      if (path === '/api/admin/branding/logo' && method === 'DELETE') {
+        removeBrandLogo();
+        return sendJson(res, 200, { ok: true, ...brandingReply() });
+      }
+      return sendJson(res, 405, { error: 'invalid' });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      const status = message === 'stale' ? 409 : message === 'too-big' ? 413 : 400;
+      const code = ['stale', 'too-big', 'invalid-image', 'contrast'].includes(message) ? message : 'invalid';
+      return sendJson(res, status, { error: code });
+    }
+  }
+
+  // RP-58: the n8n webhook. One event (meeting.ended), a destination the
+  // administrator sets and can test, an event id per delivery, and an off switch.
+  if (path === '/api/admin/webhook' || path === '/api/admin/webhook/test') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    if (path === '/api/admin/webhook' && method === 'GET') return sendJson(res, 200, readWebhook());
+    if (path === '/api/admin/webhook' && method === 'PUT') {
+      const input = await body(req);
+      if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+      const result = saveWebhook(input);
+      if (!result.ok) return sendJson(res, result.error === 'stale' ? 409 : result.error === 'invalid-url' || result.error === 'blocked-host' ? 400 : 400, { error: result.error });
+      return sendJson(res, 200, { ok: true, ...result.settings });
+    }
+    if (path === '/api/admin/webhook/test' && method === 'POST') {
+      if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+      if (!readWebhook().url) return sendJson(res, 409, { error: 'no-url' });
+      const result = await sendEvent({ meetingId: 'test', startedAt: new Date().toISOString(), endedAt: new Date().toISOString(),
+        durationSeconds: 0, peakParticipants: 0, joins: 0 }, { test: true, force: true });
+      return sendJson(res, 200, result);
+    }
+    return sendJson(res, 405, { error: 'invalid' });
+  }
+
+  // RP-55: preview and apply a configuration restore, and undo the last one.
+  // A package that is not understood changes nothing; the state before a
+  // restore is kept on disk for the undo.
+  if (path === '/api/admin/config-restore') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    if (method === 'GET') return sendJson(res, 200, undoAvailable());
+    if (method !== 'POST') return sendJson(res, 405, { error: 'invalid' });
+    const input = await body(req);
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    if (input?.apply === true) {
+      const result = applyRestore(input.package);
+      return sendJson(res, result.ok ? 200 : result.error === 'storage' ? 503 : 400, result);
+    }
+    const preview = previewRestore(input?.package);
+    return sendJson(res, preview.ok ? 200 : 400, preview);
+  }
+
+  if (path === '/api/admin/config-restore/undo' && method === 'POST') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    const result = undoRestore();
+    return sendJson(res, result.ok ? 200 : result.error === 'none' ? 409 : 400, result);
+  }
+
+  // RP-54: configuration backup as a download with a manifest of what is and
+  // is not included. Secrets and personal data are projected out.
+  if (path === '/api/admin/config-backup' && method === 'GET') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    const backup = exportConfigBackup();
+    res.writeHead(200, {
+      'content-type': 'application/json; charset=utf-8',
+      'content-disposition': `attachment; filename="openroom-config-${backup.exportedAt.slice(0, 10)}.json"`,
+      'cache-control': 'no-store',
+    });
+    res.end(JSON.stringify(backup, null, 2));
+    return true;
+  }
+
+  // RP-53: statistics policy and the aggregate usage report. Statistics are
+  // recorded only after the administrator approves the policy; the report is
+  // aggregate only (no person, room or recording is identifiable in it).
+  if (path === '/api/admin/usage-policy') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    try {
+      if (method === 'GET') return sendJson(res, 200, readPolicy());
+      if (method !== 'PUT') return sendJson(res, 405, { error: 'invalid' });
+      const input = await body(req);
+      if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+      return sendJson(res, 200, savePolicy(input));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      return sendJson(res, message === 'stale' ? 409 : 400, { error: message === 'stale' ? 'stale' : 'invalid' });
+    }
+  }
+
+  if (path === '/api/admin/usage' && method === 'GET') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    try {
+      return sendJson(res, 200, usageReport({
+        range: url.searchParams.get('range'), date: url.searchParams.get('date'),
+        departmentId: url.searchParams.get('department'),
+      }));
+    } catch {
+      return sendJson(res, 400, { error: 'invalid' });
+    }
+  }
+
+  // RP-52: host CPU, memory and per-worker load for the administrator. Anything
+  // not measurable or stale is reported as unknown, and no machine details
+  // (host name, address, path, process id) are included.
+  if (path === '/api/admin/resources' && method === 'GET') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    return sendJson(res, 200, resourceReport(hostResources, sfu.workerReports()));
+  }
+
+  // RP-51: recording storage headroom for the administrator. Read-only: it
+  // measures and warns, it never deletes, and an unmeasurable store is reported
+  // as unmeasured rather than as safe.
+  if (path === '/api/admin/storage' && method === 'GET') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+    return sendJson(res, 200, await storageReport(config.recordingsDir));
+  }
+
   if (path === '/api/admin/ai') {
     const s = validateSession(sessionCookie(req));
     if (s?.role !== 'admin') return sendJson(res,401,{error:'unauthorized'});
@@ -682,6 +1231,18 @@ export async function handleApi(
       pruneSummaries();
       return sendJson(res,200,settings);
     } catch (err) { return aiFailure(res,err); }
+  }
+
+  if (path === '/api/admin/summary-gateway') {
+    const s = validateSession(sessionCookie(req));
+    if (s?.role !== 'admin') return sendJson(res, 401, { error: 'unauthorized' });
+    try {
+      if (method === 'GET') return sendJson(res, 200, summaryGatewaySettings());
+      if (method !== 'PUT') return sendJson(res, 405, { error: 'invalid' });
+      const input = await body(req);
+      if (!s.active()) return sendJson(res, 401, { error: 'unauthorized' });
+      return sendJson(res, 200, saveSummaryGateway(input));
+    } catch (err) { return aiFailure(res, err); }
   }
 
   const summary = /^\/api\/admin\/summaries\/([a-f0-9]{16})(\/cancel)?$/.exec(path);
@@ -991,8 +1552,33 @@ export async function handleApi(
     const size = fs.statSync(filePath).size;
     const uploadedAt = Date.now();
     const day = recordingDay(url.searchParams.get('day'), uploadedAt);
-    try { saveRecording({...metadata.fields, id, roomName, fileName, size, uploadedAt}, day, sha256, intent, driveInitialized); }
-    catch { return sendJson(res, 503, { error:'storage-unavailable' }); }
+    // A retried part keeps its identity: same content returns the stored part,
+    // different content is a conflict. Permission was checked above on every try.
+    const part = partIdentity(s.email, metadata.fields ?? {});
+    try {
+      if (part) {
+        const outcome = await withPartLock(partKey(part), () => {
+          const existing = storedPart(part);
+          if (existing) return compareContent(existing, sha256, size);
+          saveRecording({...metadata.fields, id, recorder: part.recorder, roomName, fileName, size, uploadedAt}, day, sha256, intent, driveInitialized);
+          return { kind: 'stored' as const, id, size };
+        });
+        if (outcome.kind !== 'stored') {
+          await fs.promises.rm(filePath, { force: true });
+          if (outcome.kind === 'same') {
+            logger.info(`[recording] ${s.email} re-sent ${fileName}; already stored as ${outcome.id}`);
+            return sendJson(res, 200, { ok: true, id: outcome.id, size: outcome.size, duplicate: true });
+          }
+          logger.warn(`[recording] ${s.email} sent different bytes for ${fileName}; kept ${outcome.id}`);
+          return sendJson(res, 409, { error: 'part-conflict', id: outcome.id });
+        }
+      } else {
+        saveRecording({...metadata.fields, id, roomName, fileName, size, uploadedAt}, day, sha256, intent, driveInitialized);
+      }
+    } catch {
+      await fs.promises.rm(filePath, { force: true });
+      return sendJson(res, 503, { error:'storage-unavailable' });
+    }
     pruneSummaries();
     logger.info(`[recording] ${s.email} uploaded ${fileName} (${size} bytes)`);
     return sendJson(res, 200, { ok: true, id, size });

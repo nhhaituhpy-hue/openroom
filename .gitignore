@@ -24,3 +24,8 @@ data/
 
 # Test artifacts
 coverage/
+
+# Downloaded TinyASR WASM and language model packs
+client/public/asr/*.wasm
+client/public/asr/*.gz
+client/public/asr/manifest.json

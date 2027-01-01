@@ -41,6 +41,17 @@ export function groupRecordings(rows: Recording[]): Group[] {
 }
 
 // Old records predate local cleanup. An exported file isn't verified merely because it has an ID.
+// Only gaps between numbered parts of one session are reported. The last
+// part is never guessed, and rows without part numbers are left alone.
+export function missingParts(parts: Recording[]): number[] {
+  if (!parts.length || !parts.every((r) => Number.isInteger(r.part))) return [];
+  const seen = new Set(parts.map((r) => r.part!));
+  const low = Math.min(...seen), high = Math.max(...seen);
+  const out: number[] = [];
+  for (let n = low + 1; n < high; n++) if (!seen.has(n)) out.push(n);
+  return out;
+}
+
 export const local = (r: Recording) => r.local !== false;
 export const status = (r: Recording) => r.sync ?? (r.driveId ? 'unverified' : 'server');
 export const validDriveId = (value: unknown): value is string =>

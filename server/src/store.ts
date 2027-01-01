@@ -26,6 +26,8 @@ export interface AdminConfig {
 }
 
 export interface RoomRecord {
+  seriesId?: string;
+  seriesDay?: string;
   departmentId?: string;
   ownerId?: string;
   e2ee?: string; // Public key commitment only; never the room key.
@@ -45,6 +47,8 @@ export interface RoomRecord {
   audience?: string;
   important?: boolean;
   publicSchedule?: boolean; // Only literal true opts in.
+  reminder?: { enabled: boolean; leadMinutes: number }; // RP-32, opt-in per room.
+  reminderSent?: string[]; // Keys already sent, capped.
 }
 
 export interface MeetingEvent {
@@ -68,6 +72,11 @@ export interface MeetingRecord {
   joins: number;
   uniqueNames: string[];
   events: MeetingEvent[];
+  attendance?: { id: string; name: string; role: string; email?: string; from: number; to?: number }[];
+  agenda?: { id: string; title: string; presenter: string; minutes: number }[];
+  links?: { id: string; title: string; url: string }[];
+  documents?: { id: string; name: string; type: string; size: number; uploadedAt: number; grants?: { id: string; to: string; tokenHash: string; expiresAt: number; createdAt: number; revokedAt?: number }[] }[];
+  breaks?: { from: number; to?: number }[];
   clock?: {
     elapsed: number;
     since: number | null;
@@ -92,6 +101,10 @@ export interface RecordingRecord {
   part?: number;
   startedAt?: number;
   durationMs?: number;
+  /** Account that uploaded the part; scopes duplicate matching. */
+  recorder?: string;
+  /** Content hash of the stored bytes; absent on rows written before it existed. */
+  sha256?: string;
   id: string;
   roomName: string;
   fileName: string;
@@ -122,6 +135,20 @@ interface StateShape {
   rooms: Record<string, RoomRecord>; // keyed by inviteCode
   meetings: Record<string, MeetingRecord>; // keyed by roomId
   recordings: Record<string, RecordingRecord>; // keyed by recording id
+  templates?: Record<string, RoomTemplate>; // RP-30 saved room settings, keyed by template id
+}
+
+// Only ordinary room settings: never a guest, a secret, an invite code, a
+// public flag or a recording.
+export interface RoomTemplate {
+  id: string;
+  name: string;
+  waitingRoom: boolean;
+  durationMinutes: number;
+  audience?: string;
+  description?: string;
+  important?: boolean;
+  createdAt: number;
 }
 
 const DEFAULT_STATE: StateShape = {
@@ -159,7 +186,7 @@ function snapshot(raw: Partial<StateShape>): StateShape {
       (raw.retentionDays !== undefined && (!Number.isInteger(raw.retentionDays) || raw.retentionDays < 0 || raw.retentionDays > 3650)) ||
       (raw.downloads !== undefined && (!Array.isArray(raw.downloads) || raw.downloads.some(d =>
         !record(d) || !Number.isSafeInteger(d.ts) || typeof d.email !== 'string' || typeof d.recordingId !== 'string'))) ||
-      [raw.rooms, raw.meetings, raw.recordings].some(v => v !== undefined && !record(v))) {
+      [raw.rooms, raw.meetings, raw.recordings, raw.templates].some(v => v !== undefined && !record(v))) {
     throw new Error('Invalid openroom.json structure; restore a protected backup');
   }
   return {
@@ -175,6 +202,7 @@ function snapshot(raw: Partial<StateShape>): StateShape {
     ...(raw.storage && {storage: raw.storage}),
     downloads: raw.downloads ?? [], retentionDays: raw.retentionDays ?? 0,
     rooms: raw.rooms ?? {}, meetings: raw.meetings ?? {}, recordings: raw.recordings ?? {},
+    ...(raw.templates && Object.keys(raw.templates).length ? { templates: raw.templates } : {}),
   };
 }
 

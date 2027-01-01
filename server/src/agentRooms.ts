@@ -5,6 +5,8 @@ import { activeInvite, expiry, freshCode, inviteEvents, replaceInvite } from './
 import { closeMeeting, createMeeting } from './sessions.js';
 import type { SfuManager } from './sfu/SfuManager.js';
 import { store, type RoomRecord } from './store.js';
+import { dailyOccurrences, monthlyOccurrences, parseDay, seriesKey, weeklyOccurrences } from './scheduleSeries.js';
+import { deleteTemplate, listTemplates, saveTemplate, templateArgs } from './templates.js';
 
 // Require matching open records in both indexes, including for web-created rooms.
 function managed(roomId: string): RoomRecord | undefined {
@@ -144,6 +146,21 @@ function invitation(room: RoomRecord) {
 export function runRoomTool(name: string, args: Record<string, unknown>, sfu: SfuManager, canPublish = false): Record<string, unknown> {
   if (!store.data.admin.configured || !store.data.admin.email) throw new Error('not-found');
   if (name === 'rooms_create') return summary(create(args, canPublish), sfu);
+  if (name === 'rooms_series_create') return createSeries(args, sfu, canPublish);
+  if (name === 'rooms_series_edit') return editSeriesOccurrence(args, sfu, canPublish);
+  if (name === 'templates_list') return { templates: listTemplates() };
+  if (name === 'templates_save') {
+    const room = Object.values(store.data.rooms).find((r) => r.roomId === String(args.roomId ?? ''));
+    if (!room) throw new Error('not-found');
+    return { template: saveTemplate(room, typeof args.name === 'string' ? args.name : undefined) };
+  }
+  if (name === 'templates_delete') return { deleted: deleteTemplate(String(args.id ?? '')) };
+  if (name === 'templates_create') {
+    const template = (store.data.templates ?? {})[String(args.id ?? '')];
+    if (!template) throw new Error('not-found');
+    const roomName = typeof args.name === 'string' && args.name.trim() ? args.name.trim() : template.name;
+    return summary(create(templateArgs(template, roomName), canPublish), sfu);
+  }
   if (name === 'rooms_list') {
     const offset = integer(args.offset, 0, Number.MAX_SAFE_INTEGER, 0);
     const limit = integer(args.limit, 1, 100, 25);
@@ -170,6 +187,83 @@ export function runRoomTool(name: string, args: Record<string, unknown>, sfu: Sf
     const next = { ...room, inviteCode: allocateInvite(), inviteExpiresAt, inviteRevoked: false };
     try { replaceInvite(room, next); } catch { throw new Error('storage'); }
     return invitation(next);
+  }
+  throw new Error('invalid-input');
+}
+
+// RP-25: create the rooms of a weekly series. Every occurrence is an ordinary
+// private room; a retry with the same seriesId finds the rooms it already made
+// (same seriesId and start time) and leaves them alone, so nothing duplicates
+// and no older room is modified.
+export function createSeries(args: Record<string, unknown>, sfu: SfuManager, canPublish = false): Record<string, unknown> {
+  const { rooms } = store.data;
+  const seriesId = typeof args.seriesId === 'string' ? args.seriesId.trim() : '';
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(seriesId)) throw new Error('invalid-input');
+  const startDay = parseDay(args.startDay);
+  const time = typeof args.timeOfDay === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(args.timeOfDay) ? args.timeOfDay : undefined;
+  if (!startDay || !time) throw new Error('invalid-input');
+  if (typeof args.name !== 'string' || !args.name.trim()) throw new Error('invalid-input');
+  const skip = Array.isArray(args.skip)
+    ? args.skip.filter((d): d is string => typeof d === 'string' && !!parseDay(d))
+    : [];
+  const repeat = args.repeat === undefined ? 'weekly' : args.repeat;
+  const count = Number(args.count ?? 4);
+  let days: string[];
+  if (repeat === 'daily') {
+    days = dailyOccurrences({ startDay, count, every: args.every === undefined ? 1 : Number(args.every), skip });
+  } else if (repeat === 'monthly') {
+    days = monthlyOccurrences({
+      startDay, count, dayOfMonth: args.dayOfMonth === undefined ? undefined : Number(args.dayOfMonth), skip,
+    });
+  } else if (repeat === 'weekly') {
+    days = weeklyOccurrences({ startDay, weekday: Number(args.weekday), count, skip });
+  } else {
+    throw new Error('invalid-input');
+  }
+  if (!days.length) throw new Error('invalid-input');
+  const base = args.name.trim().slice(0, 100);
+  const created: string[] = [];
+  const skipped: string[] = [];
+  for (const day of days) {
+    const scheduledAt = Date.parse(`${day}T${time}:00Z`);
+    const already = Object.values(rooms).find((r) => r.seriesId === seriesId && r.scheduledAt === scheduledAt);
+    if (already) { skipped.push(day); continue; }
+    if (!(scheduledAt > Date.now())) { skipped.push(day); continue; } // a past day is never booked
+    const room = create({ ...args, name: `${base} · ${day}`, scheduledAt: new Date(scheduledAt).toISOString() }, canPublish);
+    room.seriesId = seriesId;
+    room.seriesDay = day;
+    created.push(room.roomId);
+  }
+  store.save();
+  return { seriesId, days, created, skipped, keys: days.map((d) => seriesKey(seriesId, d)) };
+}
+
+// RP-26: change one occurrence of a series. Only that room is touched: a
+// reschedule moves its start time, a cancel closes it like any other room.
+// A room that is running (or on a break) is refused by the shared guards, so
+// an edit can never cut into a live session.
+export function editSeriesOccurrence(args: Record<string, unknown>, sfu: SfuManager, canPublish = false): Record<string, unknown> {
+  const { rooms } = store.data;
+  const seriesId = typeof args.seriesId === 'string' ? args.seriesId.trim() : '';
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(seriesId)) throw new Error('invalid-input');
+  const day = parseDay(args.day);
+  if (!day) throw new Error('invalid-input');
+  const room = Object.values(rooms).find((r) => r.seriesId === seriesId && r.seriesDay === day);
+  if (!room) throw new Error('not-found');
+  if (args.action === 'cancel') {
+    return { seriesId, day, action: 'cancel', ...cancel(room, sfu) };
+  }
+  if (args.action === 'reschedule') {
+    const time = typeof args.timeOfDay === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(args.timeOfDay) ? args.timeOfDay : undefined;
+    if (!time) throw new Error('invalid-input');
+    if (room.publicSchedule === true && !canPublish) throw new Error('forbidden');
+    const scheduledAt = Date.parse(`${day}T${time}:00Z`);
+    if (!(scheduledAt > Date.now())) throw new Error('invalid-input');
+    reschedule(room, {
+      scheduledAt: new Date(scheduledAt).toISOString(),
+      durationMinutes: args.durationMinutes ?? room.durationMinutes,
+    }, sfu);
+    return { seriesId, day, action: 'reschedule', ...summary(room, sfu) };
   }
   throw new Error('invalid-input');
 }

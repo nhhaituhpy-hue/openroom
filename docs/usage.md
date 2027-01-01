@@ -11,12 +11,15 @@ Use the addresses below **on your own OpenRoom server**, not on the project webs
 | Plan a course | [Schedule privately or publish a timetable](#schedule) · [Protect media (beta)](#e2ee) |
 | Save a lesson | [Record and respond to warnings](#record) · [Choose storage](#drive) · [Play, download or delete](#library) |
 | Manage the server | [Accounts and email](#accounts) · [Reports and retention](#privacy) · [Agent access](#mcp) · [Other networks](#network) |
+| Use the room tools | [Reactions, questions, poll, agenda, whiteboard, groups, captions](#room-tools) |
+| After a session | [Attendance, documents, templates, reminders](#reports) · [Calendar tools](#calendar-tools) |
+| Run the server | [Administrator tools](#admin-tools) |
 
 <a id="join"></a>
 ## Join as a guest
 
 1. Open the private guest link, scan the invitation QR, or enter the code at `/`. You need a display name, **not** an account. If you only have a public schedule, ask the host for an invitation. For a protected meeting, also get the [media key](#e2ee) separately.
-2. Choose **Join room**. If the waiting room is on, wait for the host (up to five minutes) or cancel. Your devices stay off. If the link no longer works, ask for the current one. A `localhost` invitation works only on the computer running OpenRoom.
+2. Choose **Join room**. If the waiting room is on, wait for the host (up to five minutes) or cancel. Your devices stay off. If the link no longer works, ask for the current one. A `localhost` invitation works only on the computer running OpenRoom. Before joining, the optional **Test devices** button plays a short sound to check the speaker and shows a microphone level when you choose **Check microphone**. The microphone opens only on that click; its sound is not played back or sent to the room. You can also preview the camera; the picture stays on your computer. **Check connection** only confirms that the server answers; it does not measure sound or picture quality. Closing the dialog stops every test.
 3. You enter as a listener. If sound is blocked, use the playback prompt. Check the recording notice; if you don’t agree, ask the host to stop or leave. Reconnecting requires a valid invite and fresh admission when enabled.
 
 <a id="rooms"></a>
@@ -60,6 +63,8 @@ In **People**, turn on **Stop admitting guests** to clear the queue and silence 
 | Share a screen | A guest who can speak selects **Request to share screen**. The guest can cancel while waiting. After approval, click **Share screen** and select the window or screen. The host can decline or stop a share. Ask again for a new share. This controls screen tracks, not virtual camera content. |
 | End a turn | **Finish speaking** stops guest mic, camera and sharing but keeps you listening. Muting alone does not return the floor. The host can revoke permission; you can raise your hand again. |
 | Follow the lesson | Switch between grid and **Spotlight**, or pin a tile. Hosts can page through admitted guests in **All participants** (up to six per page by default). Names stand in for missing cameras. This doesn’t turn on devices or show others’ desktops. |
+| Listen only | Choose **Listen only** to stop receiving camera video on your device on a weak link. Audio and screen sharing keep arriving; other participants and recording are unchanged. Choose it again to receive camera video. While you are on **All participants**, it closes that page because no cameras remain. |
+| My connection | Open **Connection** to see the round-trip time and audio packet loss of the link in use. Loss is the difference between two samples of the same inbound source; a new speaker or a new connection starts a fresh baseline. Before any sample it reads **No data yet**, never 0 ms or 0 %. It is measured on this device and not sent to the server. After three samples in a row at 5 % loss or more, a hint appears with a **Turn on Listen only** button; it clears after three good samples (2 % or less). Nothing changes mode by itself. |
 | Chat or remove someone | Chat isn’t archived; late arrivals won’t see earlier messages. In **People**, check the name and confirm **Remove from room** to disconnect one guest. This is not a ban: they can request entry again with a valid invite. |
 
 A thin line opens into the camera picture and closes when the camera turns off. A brief outline highlights the active speaker. During reconnection, follow the connection message, not the animation. These effects are local to the viewer and require no extra installation.
@@ -77,6 +82,12 @@ The return time displays locally; it does not reopen the room. A signed-in host 
 In an ordinary room, obtain everyone’s consent for audio, video and shared screens. As host, select **Record** and confirm. The notice also appears for late arrivals; stop to check their consent. The banner is not a consent form and cannot detect external recorders.
 
 Each recording browser mixes the media it receives and its own microphone, not every participant separately. It saves numbered WebM parts (roughly two minutes or 12 MiB, whichever comes first). Use a browser with WebM MediaRecorder support. **Stop** and wait for confirmation before leaving, signing out or closing the tab.
+
+While parts are being saved, the recorder lists each part and its state: **Sending**, **Saved on server**, **No answer yet** or **Refused by server**. A missing answer is never shown as saved or as lost, and the list only covers the server copy — Drive export is shown separately in the library. Parts that are unclear or refused keep a download link in the tab. A host may also choose **Keep unsent parts on this device** in the parts panel: unconfirmed parts are then stored in this browser for 7 days, up to 500 MB with the oldest deleted first, and only the signed-in account that recorded them can see, resend or delete them. This is off by default and nothing is sent until you choose **Send again**.
+
+A part whose answer never arrived or was refused keeps its copy in the tab and shows **Send again**. Choose it to resend that exact part, even if the server already stored it — the server then returns the stored part instead of a copy. Nothing is resent on its own, and the download link stays until the part is confirmed. If access has ended, the server refuses the resend.
+
+If a part is sent again, the server matches it by recorder, room, session and part number. Identical bytes return the part already stored without a second copy; different bytes are refused as a conflict and never overwrite it.
 
 | Warning | What to do |
 | --- | --- |
@@ -143,3 +154,56 @@ Use [HTTPS and reachable media ports](deployment.md), then copy a fresh invitati
 ## OpenAI API summaries (optional)
 
 OpenRoom works without OpenAI. With consent for external audio processing, enter your own key in `/admin`, set a duration limit and choose a lesson or meeting in the **Recording library**. Off by default; API charges apply. [Configure, use and delete summaries](ai-summary.md).
+
+While your microphone is on, a picker appears next to the mic button when the browser reports more than one input. Choosing another input publishes it at once and stops the old one, and a microphone that is unplugged or loses permission is closed instead of staying published.
+
+An **Audio processing** panel appears when the browser offers audio constraints (echo cancellation, noise suppression, automatic gain). Each row is shown only if `getSupportedConstraints()` reports it, ticking one republishes a live, unmuted microphone with the new constraints, and nothing there turns a microphone on.
+
+<a id="room-tools"></a>
+## Tools in the room
+
+Choose **Room tools** in the bottom bar for reactions, questions, polls, the whiteboard, the agenda, pinned links and device settings. Find **Breakout groups** in **People**. These controls are optional; nothing starts on its own.
+
+| Tool | How it works |
+| --- | --- |
+| Quick reactions | Choose an icon in **Room tools → Reactions**. One reaction per connection per ~1.5 s, broadcast to the room and never stored; it does not touch the raise-hand queue. |
+| Questions and upvotes | Anyone admitted can ask; the list stays in memory for the room, so people still waiting see nothing and late joiners see only what is there. A host marks a question answered; guests can upvote once per connection. A refused question keeps the typed text. |
+| Quick poll | A host opens one question with up to a few choices, everyone votes once and may change the ballot, the host closes it. After closing no vote is accepted; the summary never shows who chose what. |
+| Host assistant | A host can make an admitted guest an assistant: they may admit people and coordinate speaking, but stay a guest — no settings, polls, recording or invitations. The role ends when they leave. |
+| Agenda | A host keeps a list of items (title, presenter, minutes). The item running now is derived from the clock; the agenda never controls the real meeting clock. |
+| Whiteboard | The host draws with the pointer, inserts a JPEG and clears the board; everyone admitted watches. A late joiner gets the current board, other rooms never see it. **Export PDF** saves the board as it is shown, with no outside service. |
+| Presenter pointer and notes | While a screen is shared, the presenter can point at a spot and draw or erase notes on a layer over the shared picture. The shared source itself is not modified; the layer is cleared when the share ends or the source changes. |
+| Breakout groups | A host splits guests into groups (manually or evenly at random), each group is its own media room with its own chat. Screen share is refused inside a group; a return timer warns before the end and brings everyone back. Mic and camera start off after a move. |
+| Live captions | Off by default. A speaker turns captions on for themselves and sees what is sent; the server keeps consent per speaker per session and stops the request when they stop or leave. An optional English translation adds a line and always keeps the source. |
+| Device pickers and audio processing | Microphone, camera and (where the browser supports it) speaker pickers appear only when the browser reports more than one device. The audio panel shows only the processing the browser really offers; nothing is switched on for you. |
+
+<a id="reports"></a>
+## Attendance, documents and templates
+
+| Task | How it works |
+| --- | --- |
+| Attendance report | **Admin → Attendance** on a room row lists every person by account or by connection, with the verified level, time present (min:sec, never rounded up), connection count and whether they are still in the room. Two guests with the same name stay two rows; break time is not counted. **Download .xlsx** exports the same rows. |
+| Private documents | **Admin → Documents** uploads PDF, PNG, JPEG or plain text (5 MB each, 10 files per room), lists them, downloads them as attachments and creates time-limited links (1, 7, 30 or 90 days). A link is shown once when created and can be revoked; an expired or revoked link stops working. The room invite code is never a document credential. |
+| Room templates | **Save template** on a room row keeps only its ordinary settings (waiting room, planned length, audience, description, importance). **Use template** creates a fresh private room with its own invite code; **Delete** removes the template and leaves existing rooms alone. |
+| E-mail reminders | A room with a scheduled time has **Reminder**: opt in, choose 5 minutes to 24 hours before the start. The mail goes only to the host's mailbox, needs mail set up, is sent at most once per start time and never after a cancel or a new time. |
+
+<a id="calendar-tools"></a>
+## Calendar tools
+
+| Task | How it works |
+| --- | --- |
+| Add to calendar | Each calendar row offers **Add to calendar (.ics)**: UTC times, the room name and planned length only — no invite code or guest link. |
+| This occurrence | On a calendar row that belongs to a series, **This occurrence** moves that one day to another time or cancels just it. The other days keep their time; a room that is running or on a break is refused. |
+
+<a id="admin-tools"></a>
+## Administrator tools
+
+| Tool | What it shows and what it never does |
+| --- | --- |
+| Recording storage | Free and total space, recordings size and a low-space state. It deletes nothing; an unmeasurable state is shown as unmeasured, never as safe. |
+| Server load | CPU and memory of the host plus per-worker rooms, peers and CPU with the scope stated. A stale or missing sample reads unknown; no host name, address or path is shown. |
+| Usage statistics | Off until the administrator approves a policy. Then daily/monthly totals per department (joins, bytes, round-trip samples) with units and coverage; a join is a join, not a unique person, and turning the policy off deletes what was collected. |
+| Configuration backup and restore | A JSON package with a manifest of what is included and what is not. Secrets and personal data are listed as excluded and cannot be restored from it. Restore previews first, rejects a wrong or unknown package without changing anything, keeps the previous configuration for one undo, and skips credential sections as manual. |
+| Name, logo and accent colour | The organisation's name, a PNG/JPEG/WebP logo (256 KB, SVG refused) and one accent colour from which the whole palette is derived. A colour that cannot keep contrast is refused, never adjusted; reset returns everything to the default. |
+| Install as an app | Supported browsers can install OpenRoom from the home page. Only the shell is kept offline — the offline page says meetings need a connection. Invite links and API responses are never cached or replayed. |
+| Webhook for n8n | One event, `meeting.ended`, to an address the administrator sets (https, or http only on a private/loopback address) and can test. The payload holds ids, times and counts only — no names, e-mails, invite code, room name or secret. Each delivery carries an event id for dedupe; the webhook can be switched off. |

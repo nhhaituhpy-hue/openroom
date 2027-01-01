@@ -30,7 +30,7 @@
   opacity: 0;
 }
 
-/* Pinned paper slips over the stage. Only the action button can act. */
+/* Short-lived notices over the stage. Only the action button can act. */
 .toast[data-cue] {
   --stamp: var(--accent-ink);
   --wash: var(--accent-soft);
@@ -39,7 +39,7 @@
   border-radius: var(--r-md);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 3px 0 var(--line), var(--shadow-2);
+  box-shadow: var(--shadow-2);
 }
 .toast[data-cue='hand'] { --stamp: var(--warn); --wash: var(--warn-soft); }
 .toast:is([data-cue='share'], [data-cue='admitted'], [data-cue='speak']) {
@@ -78,7 +78,6 @@
   #toggle-people .notify-badge { padding-inline: 5px; gap: 2px; }
   .toast[data-cue] { gap: 6px; padding-left: 8px; font-size: 13px; }
   .toast[data-cue] .toast-action { padding-inline: 10px; }
-  .meeting-body:has(#people-panel:not(.hidden)) .toasts { top: auto; bottom: 10px; }
 }
 @media (max-width: 480px) {
   .meeting-screen .topbar:has(#toggle-people .notify-badge:not([hidden])) { flex-wrap: wrap; }

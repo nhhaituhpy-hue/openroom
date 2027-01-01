@@ -1,4 +1,6 @@
 import { bindReschedule } from './host-reschedule';
+import { showBranding } from './branding';
+import { registerPwa } from './pwa';
 import { extractCode, takeActivation, roomScope, canReschedule, type HostAccount, type RoomOwnership } from './host-model';
 import { hostText, translateHost } from './host-copy';
 import { bindPassword } from './host-password';
@@ -7,6 +9,7 @@ import { api } from './api';
 import { bindLogout } from './logout';
 import { localDate, type ScheduleRoom } from './schedule-form';
 import { bindSchedule } from './schedule-form-dialog';
+import { dailyDays, monthlyDays, newSeriesId, weeklyDays } from './series-form';
 import { scheduleText } from './schedule-form-copy';
 import { t, lang, initI18n } from './i18n';
 import { icon } from './icons';
@@ -32,6 +35,7 @@ interface Room extends ScheduleRoom, RoomOwnership {
 }
 
 type Status = 'paused' | 'live' | 'upcoming' | 'past';
+const statusIcon: Record<Status, string> = { live: 'radio', paused: 'pause', upcoming: 'calendar', past: 'clock' };
 
 let email = '';
 let admin = false;
@@ -129,20 +133,20 @@ function agendaItem(r: Room, status: Status): string {
         ${owner ? `<div class="host-owner" data-owner="${ownership}">${esc(owner)}</div>` : ''}
         <div class="room-meta">
           <span class="ico">${icon(r.scheduledAt ? 'clock' : 'video', 14)}${esc(when)}</span>
-          <span class="code-chip" title="${t('home.code')}">${active ? esc(r.inviteCode) : t('access.closed')}</span>
+          <span class="${active ? 'code-chip' : 'inactive-invite'}" title="${t('home.code')}">${active ? esc(r.inviteCode) : t('access.closed')}</span>
           ${active ? `<span>${expiration}</span>` : ''}
           ${r.waitingRoom ? `<span>${t('waiting.title')}</span>` : ''}
         </div>
         ${r.description ? `<p class="room-desc">${esc(r.description)}</p>` : ''}
       </div>
       <div class="room-actions">
-        <button class="${joinClass} compact" data-join="${esc(r.roomId)}">${icon(joinIcon, 16)}<span>${joinLabel}</span></button>
+        <button class="${joinClass} compact" data-join="${esc(r.roomId)}" aria-label="${joinLabel}: ${name}">${icon(joinIcon, 16)}<span>${joinLabel}</span></button>
         ${canReschedule(account, r) ? `<button class="ghost icon-only" data-reschedule="${esc(r.roomId)}" aria-haspopup="dialog" title="${hostText('reschedule')}" aria-label="${hostText('reschedule')}: ${name}">${icon('edit', 18)}</button>` : ''}
         ${admin && r.scheduledAt ? `<button class="ghost icon-only" data-edit="${esc(r.roomId)}" aria-haspopup="dialog" title="${scheduleText('edit')}" aria-label="${scheduleText('edit')}: ${name}">${icon('edit', 18)}</button>` : ''}
         <button class="ghost icon-only" ${active ? '' : 'disabled'} data-qr="${esc(r.roomId)}" title="${t('qr.title')}" aria-label="${t('qr.title')}: ${name}" aria-haspopup="dialog">${icon('qr', 19)}</button>
-        <button class="ghost icon-only" data-access="${esc(r.roomId)}" title="${t('access.title')}" aria-label="${t('access.title')}: ${name}">${icon('settings', 18)}</button>
+        <button class="ghost icon-only" data-access="${esc(r.roomId)}" aria-haspopup="dialog" title="${t('access.title')}" aria-label="${t('access.title')}: ${name}">${icon('settings', 18)}</button>
         <button class="ghost icon-only" ${active ? '' : 'disabled'} data-copy="${esc(r.inviteCode)}" title="${t('home.copy')}" aria-label="${t('home.copy')}: ${name}">${icon('copy', 18)}</button>
-        <button class="ghost icon-only quiet-danger" data-del="${esc(r.roomId)}" title="${t('home.delete')}" aria-label="${t('home.delete')}: ${name}">${icon('trash-2', 18)}</button>
+        <button class="ghost icon-only quiet-danger" data-del="${esc(r.roomId)}" aria-haspopup="dialog" title="${t('home.delete')}" aria-label="${t('home.delete')}: ${name}">${icon('trash-2', 18)}</button>
       </div>
     </article>`;
 }
@@ -204,8 +208,14 @@ function render(): void {
 
   const section = (title: string, items: Room[], status: Status): string =>
     items.length
-      ? `<div class="section-head-row"><h2 class="section-title">${title}</h2><span class="section-count">${items.length}</span></div>
-         <div class="agenda">${items.map((r) => agendaItem(r, status)).join('')}</div>`
+      ? `<section class="room-group" data-status="${status}" aria-labelledby="rooms-${status}">
+           <div class="section-head-row">
+             ${icon(statusIcon[status], 19)}
+             <h2 id="rooms-${status}" class="section-title">${title}</h2>
+             <span class="section-count">${items.length}</span>
+           </div>
+           <div class="agenda">${items.map((r) => agendaItem(r, status)).join('')}</div>
+         </section>`
       : '';
 
   let html =
@@ -293,12 +303,13 @@ function render(): void {
     $<HTMLInputElement>('#search').value = '';
     query = '';
     render();
+    $('#search').focus();
   });
 }
 
 async function loadRooms(): Promise<void> {
   const container = $('#rooms-container');
-  container.innerHTML = `<div class="loading"><span class="spinner"></span>${t('home.loading')}</div>`;
+  container.innerHTML = `<div class="loading" role="status"><span class="spinner" aria-hidden="true"></span>${t('home.loading')}</div>`;
   try {
     const r = await api<{ rooms?: Room[]; error?: string }>('/api/rooms');
     if (activating) return;
@@ -324,7 +335,7 @@ async function loadRooms(): Promise<void> {
     }
   } catch {
     container.innerHTML = `
-      <div class="error-widget">
+      <div class="error-widget" role="alert">
         <div class="empty-icon">${icon('alert-triangle', 28)}</div>
         <p>${t('home.load.error')}</p>
         <button id="retry" class="primary">${icon('refresh-cw', 18)}<span>${t('home.retry')}</span></button>
@@ -484,6 +495,94 @@ function bind(): void {
     (button || $('#schedule')).focus();
   });
   $('#schedule').addEventListener('click', () => openSchedule());
+
+  // RP-25: preview the days of a weekly series, untick the ones to skip, book.
+  const seriesDialog = $<HTMLDialogElement>('#series-dialog');
+  const seriesList = $('#series-days');
+  const seriesWeekday = $<HTMLSelectElement>('#series-weekday');
+  const seriesStatus = $('#series-status');
+  let seriesId = newSeriesId();
+  const seriesStart = $<HTMLInputElement>('#series-start');
+  const seriesCount = $<HTMLInputElement>('#series-count');
+  // The weekday list is built once when the dialog opens: rebuilding it on
+  // every preview would reset the chosen weekday.
+  const fillWeekdays = () => {
+    const chosen = seriesWeekday.value || '1';
+    const names = new Intl.DateTimeFormat(lang() === 'vi' ? 'vi-VN' : 'en-US', { weekday: 'long', timeZone: 'UTC' });
+    seriesWeekday.replaceChildren();
+    for (let d = 0; d < 7; d++) {
+      const option = document.createElement('option');
+      option.value = String(d);
+      option.textContent = names.format(new Date(Date.UTC(2024, 0, 7 + d)));
+      seriesWeekday.append(option);
+    }
+    seriesWeekday.value = chosen;
+  };
+  const renderSeries = () => {
+    const repeat = $<HTMLSelectElement>('#series-repeat').value;
+    $('#series-dom-field').hidden = repeat !== 'monthly';
+    const dom = Number($<HTMLInputElement>('#series-dom').value);
+    const days = repeat === 'daily'
+      ? dailyDays(seriesStart.value, Number(seriesCount.value))
+      : repeat === 'monthly'
+        ? monthlyDays(seriesStart.value, Number(seriesCount.value), dom >= 1 && dom <= 31 ? dom : undefined)
+        : weeklyDays(seriesStart.value, Number(seriesWeekday.value), Number(seriesCount.value));
+    seriesList.replaceChildren();
+    for (const day of days) {
+      const item = document.createElement('li');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = true;
+      box.value = day;
+      box.id = `series-day-${day}`;
+      const label = document.createElement('label');
+      label.htmlFor = box.id;
+      label.textContent = day;
+      item.append(box, label);
+      seriesList.append(item);
+    }
+    seriesStatus.textContent = days.length ? '' : t('series.none');
+  };
+  const openSeries = () => {
+    seriesId = newSeriesId();
+    seriesStatus.textContent = '';
+    fillWeekdays();
+    renderSeries();
+    seriesDialog.showModal();
+  };
+  $('#series').addEventListener('click', openSeries);
+  $('#series-cancel').addEventListener('click', () => seriesDialog.close());
+  $('#series-close').addEventListener('click', () => seriesDialog.close());
+  for (const input of [seriesStart, seriesCount, seriesWeekday, $('#series-repeat'), $('#series-dom')]) input.addEventListener('change', renderSeries);
+  $('#series-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const repeat = $<HTMLSelectElement>('#series-repeat').value;
+    const dom = Number($<HTMLInputElement>('#series-dom').value);
+    const days = repeat === 'daily'
+      ? dailyDays(seriesStart.value, Number(seriesCount.value))
+      : repeat === 'monthly'
+        ? monthlyDays(seriesStart.value, Number(seriesCount.value), dom >= 1 && dom <= 31 ? dom : undefined)
+        : weeklyDays(seriesStart.value, Number(seriesWeekday.value), Number(seriesCount.value));
+    const skip = days.filter(day => {
+      const box = document.querySelector<HTMLInputElement>(`#series-day-${day}`);
+      return box && !box.checked;
+    });
+    const name = $<HTMLInputElement>('#series-name').value.trim();
+    const keep = days.length - skip.length;
+    if (!name || keep < 1) { seriesStatus.textContent = t('series.none'); return; }
+    void api<{ created?: string[]; error?: string }>('/api/series', {
+      method: 'POST',
+      body: {
+        seriesId, name, repeat, ...(repeat === 'monthly' ? { dayOfMonth: dom } : {}),
+        weekday: Number(seriesWeekday.value), startDay: seriesStart.value,
+        timeOfDay: $<HTMLInputElement>('#series-time').value, count: days.length - skip.length,
+        skip, durationMinutes: 60, waitingRoom: true,
+      },
+    }).then((res) => {
+      if (res.error) { seriesStatus.textContent = t(res.error === 'forbidden' ? 'series.adminOnly' : 'series.failed'); return; }
+      seriesStatus.textContent = `${t('series.saved')} (${res.created?.length ?? 0})`;
+    });
+  });
   $('#confirm-cancel').addEventListener('click', () => $<HTMLDialogElement>('#confirm-dialog').close());
   $('#confirm-ok').addEventListener('click', () => void confirmDelete());
   closeOnBackdrop($<HTMLDialogElement>('#confirm-dialog'));
@@ -543,3 +642,5 @@ async function init(): Promise<void> {
 }
 
 void init();
+void showBranding();
+registerPwa();

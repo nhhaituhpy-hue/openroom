@@ -32,6 +32,7 @@ function setup() {
   const nodes = new Map();
   const get = id => {
     if (!nodes.has(id)) nodes.set(id, { dataset: {}, classList: { toggle() {}, add() {}, remove() {} },
+      setAttribute(key, value) { this[key] = String(value); },
       focus() { document.activeElement = this; }, scrollIntoView() {} });
     return nodes.get(id);
   };
@@ -186,10 +187,14 @@ test('Host loads sign-in options once after a rejected invite is cleared, withou
     assert.equal(location.search, '');
     assert.ok(!get('#guest-code').value);
     app.showTab('guest');
+    assert.equal(get('#tab-guest')['aria-pressed'], 'true');
+    assert.equal(get('#tab-host')['aria-pressed'], 'false');
     assert.deepEqual(requests, []);
     app.showTab('host');
     app.showTab('guest');
     app.showTab('host');
+    assert.equal(get('#tab-host')['aria-pressed'], 'true');
+    assert.equal(get('#tab-guest')['aria-pressed'], 'false');
     await setImmediate();
     assert.deepEqual(requests.splice(0), [['/api/admin/status', '']]);
     for (const control of [password, oidc]) assert.deepEqual(control.mock.calls.map(c => c.arguments), [['hidden']]);
