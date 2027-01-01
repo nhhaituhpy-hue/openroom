@@ -63,6 +63,14 @@ OpenRoom instead does **selective forwarding**:
 
 With `FORWARD_POLICY=all` this collapses to "everyone gets everyone" (mesh-like) — correct but only safe for small rooms (≤ ~12).
 
+### Microphone levels and stale samples
+
+`audioLevelObserver` observations are accepted only for the peer's current, open and unpaused microphone. Pausing or closing a microphone clears its last level, hold and 3 dB preference immediately, and a late observation for an inactive or replaced producer is ignored. A microphone that is muted and switched on again therefore needs new speech before it can take a slot back; its previous level alone does not win one.
+
+### Playing forwarded voices in the browser
+
+Each forwarded microphone is played through its own `HTMLAudioElement`, because Chromium may play only the first audio track attached to one element. The recorder keeps receiving the combined remote stream, and the chosen speaker device is applied to every playback element, one switch at a time.
+
 ### Active speaker & dominant speaker
 
 - `activeSpeakerObserver` picks the single **dominant speaker** (relayed to clients to highlight the tile).

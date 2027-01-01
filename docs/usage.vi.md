@@ -60,6 +60,7 @@ Trong **Mọi người**, bật **Ngưng nhận thêm người vào** để hủ
 | --- | --- |
 | Duyệt khách | Chủ phòng mở **Mọi người → Phòng chờ** rồi chọn **Cho vào** hoặc **Từ chối**. Tên hiển thị không chứng minh danh tính. Khách được vào chỉ có quyền nghe, xem và trò chuyện. |
 | Phát biểu | Khách chọn **Xin phát biểu** hoặc **Hạ tay** để rút yêu cầu. Chủ phòng duyệt trong **Mọi người**. Khách tự bật mic hoặc camera và cấp quyền cho trình duyệt. Duyệt không tự bật thiết bị. |
+| Nghe nhiều người nói | Khi phòng chuyển tiếp nhiều micro, mỗi giọng phát riêng và cùng lúc; danh sách loa đổi đầu ra cho tất cả. Nếu nhiều micro cùng bật hơn mức phòng chuyển tiếp, micro vừa tắt rồi bật lại phải có tiếng nói mới thì mới được chuyển tiếp trở lại. |
 | Chia sẻ màn hình | Khách đã có quyền phát biểu chọn **Xin chia sẻ màn hình** và có thể hủy yêu cầu trong lúc chờ. Sau khi được duyệt, bấm **Chia sẻ màn hình** rồi chọn cửa sổ hoặc màn hình. Chủ phòng có thể từ chối hoặc dừng chia sẻ. Mỗi lần chia sẻ mới cần xin lại. Quyền này không kiểm soát nội dung camera ảo. |
 | Trả lời xong | Chọn **Kết thúc phát biểu** để tắt mic, camera và chia sẻ nhưng vẫn ở lại nghe. Chỉ tắt mic chưa kết thúc lượt. Chủ phòng có thể thu quyền; khách có thể giơ tay lại. |
 | Theo dõi bài học | Chuyển giữa lưới và **Tiêu điểm** hoặc ghim một ô. Chủ phòng chọn **Tất cả** để xem khách đã vào theo trang (mặc định tối đa sáu người mỗi trang). Ai chưa bật camera sẽ có ô tên. Chế độ này không bật thiết bị hay xem màn hình máy của khách. |

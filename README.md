@@ -128,7 +128,7 @@ Follow the [deployment guide](docs/deployment.md). Configure HTTPS and reachable
 
 A [controlled test](docs/distributed-qa.md) used one host and 30 separate Chromium guests with synthetic microphones and cameras. All 30 received the host's audio and video. The server received media from all 31 publishers, but the guest machines hit their CPU limits when everyone spoke at once. The three-speaker test was much more consistent. These are test clients, not usage or adoption figures.
 
-OpenRoom runs on one server. By default, the mediasoup selective forwarding unit (SFU) forwards up to three active microphones and six cameras per viewer, plus screen shares. `MAX_PEERS_PER_ROOM=500` is a configurable admission limit, **not** a verified capacity. [Measure your own deployment](docs/load-testing.md) before inviting a large audience.
+OpenRoom runs on one server. By default, the mediasoup selective forwarding unit (SFU) forwards up to three active microphones and six cameras per viewer, plus screen shares. Each forwarded microphone plays as a separate voice, so several people can be heard at the same time. `MAX_PEERS_PER_ROOM=500` is a configurable admission limit, **not** a verified capacity. [Measure your own deployment](docs/load-testing.md) before inviting a large audience.
 
 ## Where data goes
 
