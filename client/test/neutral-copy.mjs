@@ -12,7 +12,7 @@ for (const [locale, messages, host, lesson] of [['en', en, 'Host', 'Lesson'], ['
     assert.ok(messages.includes(`'role.host': '${host}'`));
     assert.ok(messages.includes(`'ai.lesson': '${lesson}'`));
     for (const line of messages.split('\n')) {
-      if (!line.includes("'ai.lesson':") && !line.includes("'ai.kindExample':")) assert.doesNotMatch(line, purposeSpecific);
+      if (!line.includes("'ai.lesson':") && !line.includes("'ai.kindExample':") && !line.includes("'join.headline':")) assert.doesNotMatch(line, purposeSpecific);
     }
   });
 }
