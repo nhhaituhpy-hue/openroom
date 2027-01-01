@@ -271,13 +271,24 @@ export class Room extends EventEmitter {
       this.activeSpeakerObserver.addProducer({ producerId: producer.id }).catch(() => {});
     }
 
-    // Muting changes who counts as speaking and who needs the audio forwarded.
-    producer.observer.on('pause', () => this.scheduleRecompute());
+    // A resumed or replacement mic must not reclaim a slot on an old sample.
+    const forgetLevel = () => {
+      if (kind !== 'audio' || peer.audioProducer !== producer) return;
+      peer.lastAudioLevel = -127;
+      peer.lastVolumeAt = 0;
+      this.speakerHold.delete(peer.id);
+      this.forwardedMics.delete(producer.id);
+    };
+    producer.observer.on('pause', () => {
+      forgetLevel();
+      this.scheduleRecompute();
+    });
     producer.observer.on('resume', () => this.scheduleRecompute());
 
     // Includes transport closure as well as explicit producer.close().
     producer.observer.on('close', () => {
       if (guestScreen) peer.clearShare();
+      forgetLevel();
       peer.producers.delete(producer.id);
       this.producerPeer.delete(producer.id);
       if (kind === 'audio') {
@@ -306,7 +317,7 @@ export class Room extends EventEmitter {
       const peerId = this.producerPeer.get(producer.id);
       if (!peerId) continue;
       const peer = this.peers.get(peerId);
-      if (!peer) continue;
+      if (!peer || producer.closed || producer.paused || peer.audioProducer !== producer) continue;
       peer.lastAudioLevel = volume;
       peer.lastVolumeAt = now;
       if (volume >= config.audioLevelThreshold) {
