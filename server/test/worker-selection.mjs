@@ -146,3 +146,42 @@ test('invalid WORKER_SCHEDULER is rejected at startup', async () => {
     "process.env.WORKER_SCHEDULER='bogus'; await import('./dist/config.js')",
   ], { cwd: new URL('..', import.meta.url).pathname, stdio: 'pipe' }), /Invalid WORKER_SCHEDULER/);
 });
+
+test('UDP and TCP candidates use the announced address and configured RTC range', async () => {
+  const manager = new SfuManager();
+  await manager.init();
+  try {
+    const room = await manager.getOrCreateRoom('ice');
+    const peer = new Peer('publisher', 'Publisher');
+    room.addPeer(peer);
+    const transport = await room.createTransport(peer, 'send');
+    const candidates = transport.iceCandidates;
+    assert.deepEqual(candidates.map(c => c.protocol).sort(), ['tcp', 'udp']);
+    for (const candidate of candidates) {
+      assert.equal(candidate.address, '127.0.0.1');
+      assert.ok(candidate.port >= 54100 && candidate.port <= 54163);
+    }
+  } finally {
+    for (const room of manager.listRooms()) room.close();
+    for (const worker of manager.workers) worker.close();
+  }
+});
+
+test('room traffic takes only transport counters and converts RTCP seconds to milliseconds', async () => {
+  const manager = new SfuManager();
+  const transport = rows => ({ getStats: async () => rows });
+  const peer = {
+    sendTransport: transport([
+      { type: 'sctp-transport', bytesSent: 91, bytesReceived: 81 },
+      { type: 'transport', bytesSent: 10, bytesReceived: 20, roundTripTime: 0.025 },
+    ]),
+    recvTransport: transport([
+      { type: 'transport', bytesSent: 3, bytesReceived: 6, roundTripTime: 0.036 },
+    ]),
+  };
+  manager.rooms.set('traffic', { listPeers: () => [peer] });
+  assert.deepEqual(await manager.roomTraffic('traffic'), { sentBytes: 13, receivedBytes: 26, rttMs: 30.5 });
+  peer.sendTransport = transport([{ type: 'transport', bytesSent: 4, bytesReceived: 5 }]);
+  peer.recvTransport = null;
+  assert.deepEqual(await manager.roomTraffic('traffic'), { sentBytes: 4, receivedBytes: 5, rttMs: null });
+});
