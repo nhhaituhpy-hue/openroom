@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events';
+import { setImmediate as flush } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -65,6 +67,7 @@ function setup() {
   }
   for (const id of ['#raise-hand-btn', '#share-btn']) get(id).innerHTML = '<span class="cue-symbol"></span><span class="cue-label"></span>';
   get('#mic-btn').innerHTML = '<span class="mic-symbol"></span><span class="mic-halo"></span>';
+  get('#leave-btn').previousElementSibling = get('#break-open');
   const pending = Promise.withResolvers();
   const app = Object.assign(Object.create(App.prototype), {
     selfId: 'self', selfRole: 'host', peers: new Map(), requests: new Map(), rest: { paused: false },
@@ -339,4 +342,292 @@ test('protection alert is aggregated, scoped to hosts and quiet during an admiss
   assert.equal(get('#toasts').children.length, 0);
   events['protection:state']({ active: false, revision: 0, allowed: true });
   assert.equal(get('#protect-room')['aria-pressed'], 'true');
+});
+
+test('compact speaker dock keeps Leave beside the camera, restoring tab order and focus on rotation', () => {
+  const { app, get } = setup();
+  const leave = get('#leave-btn'), camera = get('#cam-btn'), end = get('#break-open');
+  let moves = 0;
+  for (const item of [camera, end]) item.after = el => {
+    moves++;
+    assert.equal(el, leave);
+    el.previousElementSibling = item;
+    if (document.activeElement === el) document.activeElement = null;
+  };
+  Object.assign(app, { selfRole: 'guest', selfCanSpeak: true, narrowDock: true });
+  camera.focus();
+  app.placeLeaveButton();
+  assert.equal(leave.previousElementSibling, camera);
+  assert.equal(document.activeElement, camera);
+  app.placeLeaveButton();
+  assert.equal(moves, 1);
+  leave.focus();
+  app.narrowDock = false;
+  app.placeLeaveButton();
+  assert.equal(leave.previousElementSibling, end);
+  assert.equal(document.activeElement, leave);
+  app.narrowDock = true;
+  app.placeLeaveButton();
+  app.selfCanSpeak = false;
+  app.placeLeaveButton();
+  assert.equal(leave.previousElementSibling, end);
+  Object.assign(app, { selfRole: 'host', selfCanSpeak: true });
+  app.placeLeaveButton();
+  assert.equal(leave.previousElementSibling, end);
+});
+
+function mediaFixture() {
+  const { app, writes, pending, events } = setup();
+  let rejoined = 0;
+  const transport = Object.assign(new EventEmitter(), {
+    observer: new EventEmitter(), closed: false, id: 'own', connectionState: 'new',
+    restartIce: async data => { transport.restarts.push(data); }, restarts: [],
+    change(state) { this.connectionState = state; this.emit('connectionstatechange', state); },
+    close() { this.closed = true; this.observer.emit('close'); },
+  });
+  Object.assign(app, { selfRole: 'guest', selfCanSpeak: true, epoch: 7, speakEpoch: 3,
+    reconnect() { rejoined++; }, device: { createSendTransport: () => transport, createRecvTransport: () => transport },
+  });
+  const emit = app.socket.emit;
+  app.socket.emit = (name, data, cb) => {
+    if (name === 'createTransport') cb(null, { id: 'own', ok: true });
+    else emit(name, data, cb);
+  };
+  return { app, transport, writes, pending, events, rejoined: () => rejoined };
+}
+
+test('one bad send path does not drop an admitted guest or the working receiver', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { app, transport, pending, writes, rejoined } = mediaFixture();
+  const receiver = app.recvTransport = { closed: false };
+  const mic = app.micProducer = { paused: true };
+  await app.createTransport('send');
+  transport.change('failed');
+  transport.change('failed');
+  await flush();
+  assert.equal(rejoined(), 0, 'a media fault must not close signaling or re-enter the lobby');
+  assert.deepEqual(writes, [['restartIce', { transportId: 'own' }]]);
+  const iceParameters = { usernameFragment: 'new-ufrag', password: crypto.randomUUID() };
+  pending.resolve({ ok: true, iceParameters });
+  await flush();
+  assert.deepEqual(transport.restarts, [{ iceParameters }]);
+  transport.change('connected');
+  t.mock.timers.tick(60000);
+  assert.equal(rejoined(), 0);
+  assert.equal(writes.length, 1);
+  assert.equal(app.recvTransport, receiver);
+  assert.equal(app.micProducer, mic);
+  assert.ok(mic.paused && app.selfCanSpeak && !receiver.closed);
+});
+
+test('a receive fault is independent of speak permission; a brief disconnect heals on its own', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { app, transport, pending, writes, rejoined } = mediaFixture();
+  app.selfCanSpeak = false;
+  await app.createTransport('recv');
+  transport.change('disconnected');
+  t.mock.timers.tick(3000);
+  transport.change('connected');
+  t.mock.timers.tick(12000);
+  assert.equal(writes.length, 0);
+  transport.change('disconnected');
+  t.mock.timers.tick(4000);
+  assert.deepEqual(writes, [['restartIce', { transportId: 'own' }]]);
+  app.epoch++;
+  app.rest.paused = true;
+  pending.resolve({ ok: true, iceParameters: {} });
+  await flush();
+  t.mock.timers.tick(60000);
+  assert.deepEqual(transport.restarts, []);
+  assert.equal(rejoined(), 0);
+});
+
+test('closing the meeting cancels recovery even while the server is replying', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { app, transport, pending, writes, rejoined } = mediaFixture();
+  await app.createTransport('send');
+  transport.change('failed');
+  transport.close();
+  pending.resolve({ ok: true, iceParameters: {} });
+  await flush();
+  t.mock.timers.tick(60000);
+  assert.equal(writes.length, 1);
+  assert.equal(rejoined(), 0);
+  assert.equal(transport.restarts.length, 0);
+});
+
+test('an exhausted transport is replaced in the same room, never by joining again', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { app, transport, pending, writes, rejoined } = mediaFixture();
+  const resets = [];
+  app.rebuildTransport = async (direction, failed) => resets.push([direction, failed.id]);
+  await app.createTransport('send');
+  transport.change('failed');
+  pending.reject(Error('timed out'));
+  await flush();
+  for (let i = 0; i < 5; i++) { t.mock.timers.tick(10000); await flush(); }
+  assert.equal(rejoined(), 0);
+  assert.equal(writes.length, 2);
+  assert.deepEqual(resets, [['send', 'own']]);
+});
+
+
+test('long-lived receiver failure permits only one automatic rebuild per outage', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { app, transport, writes, rejoined } = mediaFixture();
+  Object.assign(app, { render() {}, clearReceivedMedia() {} });
+  app.socket.emitWithAck = async (name, data) => {
+    writes.push([name, data]);
+    return name === 'resetMedia' ? { ok: true } : { error: 'ice-restart-failed' };
+  };
+  const replacement = Object.assign(new EventEmitter(), {
+    observer: new EventEmitter(), id: 'replacement', closed: false, connectionState: 'failed',
+    close() { this.closed = true; this.observer.emit('close'); },
+  });
+  await app.createTransport('recv');
+  app.device.createRecvTransport = () => replacement;
+  transport.change('failed');
+  for (let i = 0; i < 4; i++) { await flush(); t.mock.timers.tick(10000); }
+  await flush();
+  assert.equal(app.recvTransport, replacement);
+  replacement.emit('connectionstatechange', 'failed');
+  for (let i = 0; i < 4; i++) { await flush(); t.mock.timers.tick(10000); }
+  await flush();
+  assert.equal(writes.filter(([name]) => name === 'resetMedia').length, 1);
+  assert.equal(rejoined(), 0);
+});
+
+test('a late sender failure after revocation must not drop a listener or rotate obsolete ICE', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { app, transport, writes, pending, rejoined } = mediaFixture();
+  app.selfCanSpeak = false;
+  await app.createTransport('send');
+  transport.change('failed');
+  pending.resolve({ ok: true, iceParameters: {} });
+  await flush();
+  assert.equal(writes.filter(([name]) => name === 'restartIce').length, 0);
+  assert.equal(rejoined(), 0);
+});
+
+test('stale approval failure cannot rejoin a fresh post-break session', async () => {
+  const { app, rejoined } = mediaFixture();
+  const grant = Promise.withResolvers();
+  Object.assign(app, { selfCanSpeak: false, renderControls() {}, render() {}, ensureSendTransport: () => grant.promise });
+  const pending = app.onSpeakApproved();
+  app.epoch++;
+  grant.reject(Error('cancelled'));
+  await pending;
+  assert.equal(rejoined(), 0);
+});
+
+test('post-break transport allocation retries the same request without a new join', async () => {
+  const { app, transport, rejoined } = mediaFixture();
+  const requests = [];
+  app.socket.emit = (event, data, cb) => {
+    assert.equal(event, 'createTransport');
+    requests.push(data.requestId);
+    if (requests.length === 1) cb(Error('lost ack'));
+    else cb(null, { ok: true, id: 'own' });
+  };
+  await app.setupRecvTransport();
+  assert.equal(requests.length, 2);
+  assert.ok(requests[0] && requests[0] === requests[1]);
+  assert.equal(app.recvTransport, transport);
+  assert.equal(rejoined(), 0);
+});
+
+test('rebuilding a sender releases capture and never reacquires it on a stale acknowledgement', async () => {
+  const { app, transport, writes, rejoined, pending } = mediaFixture();
+  const receiving = app.recvTransport = {};
+  let stops = 0;
+  Object.assign(app, { stopCaptions() {}, stopLocalMedia() { stops++; }, render() {} });
+  await app.createTransport('send');
+  const done = app.rebuildTransport('send', transport);
+  assert.ok(transport.closed);
+  assert.equal(stops, 1);
+  assert.equal(app.recvTransport, receiving);
+  app.rest.paused = true;
+  app.epoch++;
+  pending.resolve({ ok: true });
+  await done;
+  assert.equal(app.sendTransport, null);
+  assert.equal(rejoined(), 0);
+  assert.deepEqual(writes, [['resetMedia', { direction: 'send', transportId: 'own' }]]);
+});
+
+test('regrant repairs a failed idle sender without starting a device', async () => {
+  const { app, transport, pending, writes, rejoined } = mediaFixture();
+  Object.assign(app, { render() {}, stopCaptions() {}, stopLocalMedia() {}, renderControls() {} });
+  await app.createTransport('send');
+  app.selfCanSpeak = false;
+  transport.change('failed');
+  const fresh = Object.assign(new EventEmitter(), { id: 'new-send', observer: new EventEmitter() });
+  app.device.createSendTransport = () => fresh;
+  pending.resolve({ ok: true });
+  await app.onSpeakApproved();
+  assert.ok(transport.closed, 'regrant repairs the stale sender instead of publishing on it');
+  assert.equal(app.sendTransport, fresh);
+  assert.equal(rejoined(), 0);
+  assert.deepEqual(writes.map(([name]) => name), ['resetMedia']);
+});
+
+test('pending local ICE operation cannot suspend recovery indefinitely', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { app, transport, pending, rejoined } = mediaFixture();
+  let rebuilds = 0;
+  app.rebuildTransport = () => { rebuilds++; };
+  transport.restartIce = () => new Promise(() => {});
+  await app.createTransport('recv');
+  transport.change('failed');
+  pending.resolve({ ok: true, iceParameters: {} });
+  await flush();
+  t.mock.timers.tick(30000);
+  await flush();
+  assert.equal(rebuilds, 1);
+  assert.equal(rejoined(), 0);
+});
+
+test('a replayed allocation drains live consumers, not ones already closed', async () => {
+  const { app, transport } = mediaFixture();
+  const seen = [];
+  Object.assign(app, { consumers: new Map(), pendingConsumers: new Set(), remoteAudioTracks: new Map(),
+    remoteVideos: new Map(), layerByConsumer: new Map(), visibleVideoWidths: new Map(), render() {} });
+  transport.consume = async ({ id }) => { seen.push(id); return { track: {}, close() {} }; };
+  let ack;
+  app.socket.emit = (_name, _payload, callback) => { ack = callback; };
+  const done = app.setupRecvTransport();
+  await app.onNewConsumer({ consumerId: 'one', kind: 'video' });
+  await app.onNewConsumer({ consumerId: 'two', kind: 'video' });
+  app.onConsumerClosed('one');
+  app.onConsumerPaused('two', true);
+  ack(null, { ok: true, id: 'own' });
+  await done;
+  assert.deepEqual(seen, ['two']);
+  assert.equal(app.remoteVideos.get('two').paused, true);
+});
+
+test('a stalled restart past its watchdog deadline cannot mask the next failure', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { app, transport, pending, writes, rejoined } = mediaFixture();
+  const local = Promise.withResolvers();
+  const replacements = [];
+  app.rebuildTransport = (direction, failed) => replacements.push([direction, failed.id]);
+  transport.restartIce = () => local.promise;
+  await app.createTransport('send');
+  transport.change('failed');
+  pending.resolve({ ok: true, iceParameters: {} });
+  await flush();
+  transport.change('connected');
+  t.mock.timers.tick(16000);
+  assert.equal(replacements.length, 0, 'no teardown while connected');
+  transport.change('failed');
+  t.mock.timers.tick(20000);
+  await flush();
+  assert.deepEqual(replacements, [['send', 'own']], 'the expired restart must not block recovery');
+  local.resolve();
+  await flush();
+  t.mock.timers.tick(60000);
+  assert.equal(writes.length, 1);
+  assert.equal(replacements.length, 1);
+  assert.equal(rejoined(), 0);
 });

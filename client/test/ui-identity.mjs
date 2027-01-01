@@ -49,6 +49,15 @@ test('the approval queue precedes the collapsed breakout controls', () => {
   assert.ok(!read('client/src/session.css').includes('.board-panel {position:fixed'));
 });
 
+test('in-flow notices use the space left by the drawer even when the filmstrip clips a share', () => {
+  const css = read('client/src/style.css');
+  const slot = css.match(/\.meeting-body:not\(\.resting\):has\(([^{}]+)\)\s*>\s*\.toasts:not\(:empty\)\s*\{([^}]*)\}/);
+  assert.ok(slot);
+  assert.deepEqual(slot[1].split(/,\s*/), ['#gallery-controls:not([hidden])', '.tile.screen']);
+  assert.match(slot[2], /position:\s*static/);
+  assert.match(slot[2], /^\s*width:\s*min\(440px,\s*calc\(100% - 24px\)\)/m);
+});
+
 test('mobile drawers leave a scrollable slot for notices instead of hiding them', () => {
   const css = read('client/src/style.css');
   assert.ok(!/\.has-panel[^{}]*\.toasts[^{}]*\{[^}]*(?:visibility:\s*hidden|display:\s*none)/.test(css));

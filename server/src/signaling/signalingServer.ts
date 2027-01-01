@@ -3,6 +3,7 @@ import { RoomShield } from '../roomShield.js';
 import { admissionEvents } from '../verifyGuest.js';
 import { refreshAdmission, requiresCheck, syncAdmission, verifyGuest } from '../verifyGuest.js';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type http from 'node:http';
 import { Server } from 'socket.io';
 import type * as mediasoup from 'mediasoup';
@@ -588,18 +589,50 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
       });
     }
 
+    // An acknowledgement can be delayed while the SFU already owns the port.
+    // Scope retries to this peer, direction and media generation, never a new join.
+    type Allocation = {
+      requestId?: string;
+      owner: Peer;
+      epoch: number;
+      pending: Promise<mediasoup.types.WebRtcTransport>;
+    };
+    const allocations = new Map<'send' | 'recv', Allocation>();
     socket.on('createTransport', async (data: any, ack: Ack) => {
-      if (!peer || !roomId) return ackErr(ack, 'not-joined');
+      if (typeof ack !== 'function') return;
+      if (!peer || !roomId || peer.closed) return ackErr(ack, 'not-joined');
       if (onBreak()) return ackErr(ack, 'on-break');
       const direction = data?.direction;
       if (direction !== 'send' && direction !== 'recv') return ackErr(ack, 'invalid-direction');
+      const requestId = data?.requestId;
+      if (requestId !== undefined && (typeof requestId !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(requestId))) {
+        return ackErr(ack, 'invalid-request');
+      }
       const room = sfu.getRoom(roomId);
-      if (!room) return ackErr(ack, 'room-not-found');
-      try {
-        if (direction === 'recv') {
-          peer.rtpCapabilities = data?.rtpCapabilities as mediasoup.types.RtpCapabilities;
+      const owner = peer;
+      if (!room || room.getPeer(socket.id) !== owner) return ackErr(ack, 'room-not-found');
+      const slot = () => direction === 'send' ? owner.sendTransport : owner.recvTransport;
+      let existing = allocations.get(direction);
+      if (existing && (existing.owner !== owner || existing.epoch !== owner.mediaEpoch)) existing = undefined;
+      if (existing && (!requestId || existing.requestId !== requestId) || !existing && slot()) {
+        return ackErr(ack, 'transport no longer needed');
+      }
+      if (direction === 'recv') {
+        if (existing && !isDeepStrictEqual(owner.rtpCapabilities, data?.rtpCapabilities)) {
+          return ackErr(ack, 'invalid-request');
         }
-        const transport = await room.createTransport(peer, direction);
+        if (!existing) owner.rtpCapabilities = data?.rtpCapabilities;
+      }
+      const allocation = existing ?? {
+        requestId, owner, epoch: owner.mediaEpoch, pending: room.createTransport(owner, direction),
+      };
+      allocations.set(direction, allocation);
+      try {
+        const transport = await allocation.pending;
+        if (!socket.connected || owner !== peer || onBreak() || owner.closed ||
+            room.getPeer(socket.id) !== owner || transport.closed || slot() !== transport) {
+          return ackErr(ack, 'transport-not-found');
+        }
         ack?.({
           ok: true,
           id: transport.id,
@@ -611,8 +644,80 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
           iceTransportPolicy: config.iceTransportPolicy,
         });
       } catch (err) {
+        if (allocations.get(direction) === allocation) allocations.delete(direction);
         ackErr(ack, (err as Error).message);
       }
+    });
+
+    // Recovery is scoped to one live transport on this socket. Never create a
+    // new peer, reuse an invitation as proof of identity, or grant permission.
+    const restarting = new WeakSet<mediasoup.types.WebRtcTransport>();
+    const lastRestart = new WeakMap<mediasoup.types.WebRtcTransport, number>();
+    socket.on('restartIce', async (data: { transportId?: string } | null, ack: Ack) => {
+      if (typeof ack !== 'function') return;
+      const owner = peer;
+      if (!owner || owner.closed || !roomId || sfu.getRoom(roomId)?.getPeer(socket.id) !== owner) {
+        return ackErr(ack, 'not-joined');
+      }
+      if (onBreak()) return ackErr(ack, 'on-break');
+      const transport = [owner.sendTransport, owner.recvTransport].find(t => t && t.id === data?.transportId);
+      if (!transport || transport.closed) return ackErr(ack, 'transport-not-found');
+      const sending = owner.sendTransport === transport;
+      if (sending && !owner.canSpeak) return ackErr(ack, 'not-authorized');
+      const speakEpoch = owner.speakEpoch;
+      const now = Date.now();
+      if (restarting.has(transport) || now - (lastRestart.get(transport) ?? -Infinity) < 3000) {
+        return ackErr(ack, 'rate-limited');
+      }
+      restarting.add(transport);
+      lastRestart.set(transport, now);
+      try {
+        const iceParameters = await transport.restartIce();
+        if (!socket.connected || !roomId || owner !== peer || owner.closed || onBreak() ||
+            sfu.getRoom(roomId)?.getPeer(socket.id) !== owner || transport.closed ||
+            (sending ? owner.sendTransport : owner.recvTransport) !== transport ||
+            (sending && (!owner.canSpeak || speakEpoch !== owner.speakEpoch))) {
+          return ackErr(ack, 'transport-not-found');
+        }
+        ack({ ok: true, iceParameters });
+      } catch {
+        ackErr(ack, 'ice-restart-failed');
+      } finally {
+        restarting.delete(transport);
+      }
+    });
+
+    // A failed port may stay unreachable even with fresh ICE credentials.
+    // Drop just this direction; normal createTransport allocates the next one.
+    const lastReset = new Map<'send' | 'recv', number>();
+    socket.on('resetMedia', (data: { transportId?: string; direction?: string } | null, ack: Ack) => {
+      if (typeof ack !== 'function') return;
+      if (!peer || peer.closed || !roomId || sfu.getRoom(roomId)?.getPeer(socket.id) !== peer) {
+        return ackErr(ack, 'not-joined');
+      }
+      if (onBreak()) return ackErr(ack, 'on-break');
+      const direction = data?.direction;
+      if (direction !== 'send' && direction !== 'recv') return ackErr(ack, 'invalid-direction');
+      const transport = direction === 'send' ? peer.sendTransport : peer.recvTransport;
+      if (!transport || transport.id !== data?.transportId) return ackErr(ack, 'transport-not-found');
+      const now = Date.now();
+      if (now - (lastReset.get(direction) ?? -Infinity) < 5000) return ackErr(ack, 'rate-limited');
+      lastReset.set(direction, now);
+      allocations.delete(direction);
+      if (direction === 'send') {
+        const hadShare = !!peer.shareId;
+        peer.clearShare();
+        peer.lastAudioActiveAt = 0;
+        for (const producer of [...peer.producers.values()]) producer.close();
+        peer.sendTransport = null;
+        roomTranscripts.dropPeer(peer.id);
+        if (hadShare) announce(peer);
+      } else {
+        for (const consumer of [...peer.consumers.values()]) consumer.close();
+        peer.recvTransport = null;
+      }
+      transport.close();
+      ack({ ok: true });
     });
 
     socket.on('refreshIceServers', (data: { transportId?: string }, ack: Ack) => {
@@ -1489,6 +1594,7 @@ export function createSignalingServer(httpServer: http.Server, sfu: SfuManager):
 
     const onLeave = (): void => {
       generation++;
+      allocations.clear();
       discardCaptcha(socket);
       cancelWaiting?.();
       unwatch?.();

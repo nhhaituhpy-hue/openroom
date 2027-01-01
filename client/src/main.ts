@@ -4,7 +4,8 @@ import { partDay } from './record-day';
 import { inviteCode } from './host-model';
 import { copyCode } from './invite-copy';
 import { renewTurn } from './turn';
-import { Device } from 'mediasoup-client';
+import { recoverIce } from './ice-recovery';
+import { Device, type types } from 'mediasoup-client';
 import { ProtectedMedia } from './protected-media';
 import { io, type Socket } from 'socket.io-client';
 import { showInviteQR, closeInviteQR } from './invite-qr-dialog';
@@ -117,6 +118,9 @@ const collator = new Intl.Collator('vi', { sensitivity: 'base', numeric: true })
 class App {
   private socket!: Socket;
   private epoch = 0;
+  private mediaRebuilt?: Partial<Record<'send' | 'recv', boolean>>;
+  private allocationIds?: Partial<Record<'send' | 'recv', string>>;
+  private earlyConsumers?: Map<string, any>;
   private joining = false;
   private cancelWait?: () => void;
   private inviteTimer?: number;
@@ -251,7 +255,7 @@ class App {
   private captionState: CaptionState = { entries: [], partials: new Map() };
   private asrEnabled = false;
   private asrLang = 'vi';
-  private asrStatusText = '';
+  private asrStatusCode = '';
   private asrSyncEpoch = 0;
   private liveSummaryAbort: AbortController | null = null;
   private liveSummaryText = '';
@@ -290,6 +294,7 @@ class App {
         item.title = t(`react.${item.dataset.icon}`);
         item.setAttribute('aria-label', item.title);
       }
+      this.setAsrStatus(this.asrStatusCode);
       this.resetRoster();
       this.renderWaiting();
       this.requestNotice('hand');
@@ -427,6 +432,16 @@ class App {
       void this.toggleRecording(true);
     };
     $<HTMLButtonElement>('#leave-btn').addEventListener('click', () => this.leave());
+    // Observe the content box: a desktop drawer also narrows the stage.
+    new ResizeObserver(([entry]) => {
+      // A wide viewport exposes longer text on Tools and Receive even if
+      // the panel consumes some of that width. Allow space for both labels.
+      const narrow = entry.contentRect.width < 760 ||
+        (entry.contentRect.width < 940 && window.matchMedia('(min-width: 1024px)').matches);
+      if (this.narrowDock === narrow) return;
+      this.narrowDock = narrow;
+      this.placeLeaveButton();
+    }).observe($('#meeting-body'));
     $('#invite-qr').addEventListener('click', () => {
       if (this.selfRole === 'host' && this.socket?.connected) showInviteQR(this.hostRoomId, this.inviteCode);
     });
@@ -1081,7 +1096,7 @@ class App {
       if (this.receiveMode === 'listen') {
         socket.timeout(5000).emit('receive-mode:set', { mode: 'listen' }, () => {});
       }
-      if (!this.rest.paused) await this.openMedia();
+      if (!this.rest.paused) await this.resumeMedia();
       if (this.socket!==socket || !socket.connected) return;
       this.retryCount=0;
       dismissToast('conn');
@@ -1354,16 +1369,16 @@ class App {
     $<HTMLDialogElement>('#remove-dialog').close();
     $<HTMLDialogElement>('#record-consent').close();
     this.epoch++;
+    this.mediaRebuilt = undefined;
+    this.allocationIds = undefined;
+    this.earlyConsumers?.clear();
     if (this.recStatus==='recording') void this.stopRecording();
     this.stopLocalMedia();
     this.sendTransport?.close(); this.recvTransport?.close();
     this.sendTransport=this.recvTransport=null;
     this.sendTransportPromise=null;
-    this.consumers.clear(); this.pendingConsumers.clear();
-    for (const track of this.remoteAudioStream.getTracks()) this.remoteAudioStream.removeTrack(track);
-    $<HTMLAudioElement>('#remote-audio').srcObject=null;
-    this.remoteVideos.clear();this.remoteAudioTracks.clear();this.layerByConsumer.clear();
-    this.visibleVideoWidths.clear();
+    dismissToast('media-send'); dismissToast('media-recv');
+    this.clearReceivedMedia();
     if (this.resizeFrame !== null) { cancelAnimationFrame(this.resizeFrame); this.resizeFrame = null; }
     this.speakerIds=[]; this.dominantId=null;
     this.galleryIndex = null;
@@ -1643,8 +1658,7 @@ class App {
         if (this.selfRole==='host') $('#break-resume').focus({preventScroll:true});
       } else if (wasPaused) {
         toast(t('break.restart'),{key:'speak',tone:'ok'});
-        const epoch=this.epoch;
-        void this.openMedia().catch(()=>{ if (epoch===this.epoch) this.reconnect(); });
+        void this.resumeMedia();
       }
       this.render();
     });
@@ -1691,17 +1705,25 @@ class App {
     toast(t('toast.approved'), { key: 'speak', messageKey: 'toast.approved', tone: 'ok', cue: 'speak' });
     this.renderControls();
     micHalo($('#mic-btn'));
+    const epoch = this.epoch;
     try {
-      await this.ensureSendTransport();
+      if (['failed', 'disconnected'].includes(this.sendTransport?.connectionState)) {
+        await this.rebuildTransport('send', this.sendTransport);
+      } else {
+        await this.ensureSendTransport();
+      }
       // Granting permission never starts capture for another participant.
     } catch (err) {
-      if (!this.rest.paused && this.socket.connected) this.reconnect();
+      if (epoch === this.epoch && !this.rest.paused && this.selfCanSpeak && this.socket.connected) {
+        this.mediaRetry('send', () => this.ensureSendTransport());
+      }
     }
     this.render();
   }
 
   private onSpeakRevoked(voluntary: boolean): void {
     dismissToast('share');
+    dismissToast('media-send');
     this.selfCanSpeak = false;
     this.stopLocalMedia();
     if (voluntary) dismissToast('speak');
@@ -1710,7 +1732,12 @@ class App {
   }
 
   private async onNewConsumer(data: any): Promise<void> {
-    if (!this.recvTransport || this.rest.paused) return;
+    if (this.rest.paused) return;
+    // Notifications may precede a retried createTransport acknowledgement.
+    if (!this.recvTransport) {
+      if (this.allocationIds?.recv) (this.earlyConsumers ??= new Map()).set(data.consumerId, data);
+      return;
+    }
     const epoch=this.epoch;
     this.pendingConsumers.add(data.consumerId);
     try {
@@ -1746,6 +1773,7 @@ class App {
   }
 
   private onConsumerClosed(consumerId: string): void {
+    this.earlyConsumers?.delete(consumerId);
     this.pendingConsumers.delete(consumerId);
     this.consumers.get(consumerId)?.close(); this.consumers.delete(consumerId);
     const audio = this.remoteAudioTracks.get(consumerId);
@@ -1759,6 +1787,8 @@ class App {
   }
 
   private onConsumerPaused(consumerId: string, paused: boolean): void {
+    const pending = this.earlyConsumers?.get(consumerId);
+    if (pending) pending.producerPaused = paused;
     const v = this.remoteVideos.get(consumerId);
     if (v) {
       v.paused = paused;
@@ -1768,8 +1798,87 @@ class App {
 
   // ---- transports --------------------------------------------------------
 
+  private async resumeMedia(): Promise<void> {
+    const epoch = this.epoch;
+    try {
+      await this.openMedia();
+    } catch {
+      if (epoch !== this.epoch || this.rest.paused || !this.socket.connected) return;
+      if (!this.recvTransport) this.mediaRetry('recv', () => this.resumeMedia());
+      else if (this.selfCanSpeak) this.mediaRetry('send', () => this.ensureSendTransport());
+    }
+  }
+
+  private mediaRetry(direction: 'send' | 'recv', repair: () => Promise<void>): void {
+    const epoch = this.epoch;
+    const key = `media-${direction}`;
+    const current = () => epoch === this.epoch && this.socket.connected && !this.rest.paused &&
+      (direction === 'recv' || this.selfCanSpeak);
+    toast(t('rtc.failed'), { key, messageKey: 'rtc.failed', sticky: true, tone: 'warn',
+      action: { label: t('home.retry'), run: () => {
+        if (!current()) return;
+        void repair().then(() => { if (current()) this.render(); }, () => {
+          if (current()) this.mediaRetry(direction, repair);
+        });
+      } },
+    });
+  }
+
+  private clearReceivedMedia(): void {
+    this.consumers.clear(); this.pendingConsumers.clear();
+    for (const track of this.remoteAudioStream.getTracks()) this.remoteAudioStream.removeTrack(track);
+    $<HTMLAudioElement>('#remote-audio').srcObject=null;
+    this.remoteVideos.clear();this.remoteAudioTracks.clear();this.layerByConsumer.clear();
+    this.visibleVideoWidths.clear();
+  }
+
+  // A new port is the last resort. Never acquire devices here: a full sender
+  // replacement stops the old captures and leaves the restart to the user.
+  private async rebuildTransport(direction: 'send' | 'recv', failed: types.Transport): Promise<void> {
+    const epoch = this.epoch;
+    const socket = this.socket;
+    const sending = direction === 'send';
+    const current = () => epoch === this.epoch && this.socket === socket && socket.connected && !this.rest.paused;
+    const slot = () => sending ? this.sendTransport : this.recvTransport;
+    if (!current() || slot() !== failed) return;
+    const key = `media-${direction}`;
+    const automatic = sending || !this.mediaRebuilt?.[direction];
+    (this.mediaRebuilt ??= {})[direction] = true;
+    if (this.allocationIds) delete this.allocationIds[direction];
+    if (sending) {
+      this.stopCaptions();
+      this.stopLocalMedia();
+      this.sendTransport = null;
+    } else {
+      this.recvTransport = null;
+      this.clearReceivedMedia();
+    }
+    failed.close();
+    this.render();
+    const repair = async () => {
+      if (!current() || slot()) return;
+      try {
+        const reply = await socket.timeout(5000).emitWithAck('resetMedia', { direction, transportId: failed.id });
+        if (!current() || slot()) return;
+        // A lost reset acknowledgement can leave the slot already empty.
+        if (!reply?.ok && reply?.error !== 'transport-not-found') throw Error('reset failed');
+        if (sending && !this.selfCanSpeak) return;
+        if (sending) await this.ensureSendTransport();
+        else await this.setupRecvTransport();
+        if (!current()) return;
+        if (sending && this.selfCanSpeak) toast(t('rtc.off'), { key, messageKey: 'rtc.off', tone: 'warn' });
+        this.render();
+      } catch {
+        if (!current() || slot() || (sending && !this.selfCanSpeak)) return;
+        this.mediaRetry(direction, repair);
+      }
+    };
+    if (automatic) await repair();
+    else this.mediaRetry(direction, repair);
+  }
+
   private async setupRecvTransport(): Promise<void> {
-    this.recvTransport = await this.createTransport('recv');
+    await this.createTransport('recv');
   }
 
   private async ensureSendTransport(): Promise<void> {
@@ -1777,9 +1886,10 @@ class App {
     if (!this.sendTransportPromise) {
       const pending = this.createTransport('send');
       this.sendTransportPromise = pending;
-      void pending.finally(() => {
+      const clear = () => {
         if (this.sendTransportPromise === pending) this.sendTransportPromise = null;
-      });
+      };
+      void pending.then(clear, clear);
     }
     await this.sendTransportPromise;
   }
@@ -1787,56 +1897,75 @@ class App {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private createTransport(direction: 'send' | 'recv'): Promise<any> {
     return new Promise((resolve, reject) => {
-      const payload: any = { direction };
+      const requests = this.allocationIds ??= {};
+      const requestId = requests[direction] ??= crypto.getRandomValues(new Uint32Array(3)).join('-');
+      const payload: any = { direction, requestId };
       if (direction === 'recv') payload.rtpCapabilities = this.device.rtpCapabilities;
       const epoch=this.epoch;
-      this.socket.timeout(10000).emit('createTransport', payload, (err:Error|null,resp: any) => {
-        if (err || epoch!==this.epoch) return reject(err || new Error('cancelled'));
-        if (resp?.error) return reject(new Error(resp.error));
-        const options = {
-          id: resp.id,
-          iceParameters: resp.iceParameters,
-          iceCandidates: resp.iceCandidates,
-          dtlsParameters: resp.dtlsParameters,
-          sctpParameters: resp.sctpParameters,
-          // Only servers the operator configured (ideally their own TURN);
-          // undefined by default so no third party sees participant IPs.
-          iceServers: resp.iceServers,
-          iceTransportPolicy: resp.iceTransportPolicy,
-        };
-        const transport =
-          direction === 'send'
-            ? this.device.createSendTransport(options)
-            : this.device.createRecvTransport(options);
+      const socket = this.socket;
+      const allocate = (retry: boolean): void => {
+        socket.timeout(10000).emit('createTransport', payload, (err: Error | null, resp: any) => {
+          if (err && retry && epoch === this.epoch && socket.connected) return allocate(false);
+          if (err || epoch!==this.epoch) return reject(err || new Error('cancelled'));
+          try {
+            if (resp?.error) return reject(new Error(resp.error));
+            const options = {
+              id: resp.id,
+              iceParameters: resp.iceParameters,
+              iceCandidates: resp.iceCandidates,
+              dtlsParameters: resp.dtlsParameters,
+              sctpParameters: resp.sctpParameters,
+              // Only servers the operator configured (ideally their own TURN);
+              // undefined by default so no third party sees participant IPs.
+              iceServers: resp.iceServers,
+              iceTransportPolicy: resp.iceTransportPolicy,
+            };
+            const transport =
+              direction === 'send'
+                ? this.device.createSendTransport(options)
+                : this.device.createRecvTransport(options);
 
-        renewTurn(transport, this.socket, resp.turnRefreshMs);
-        transport.on('connect', ({ dtlsParameters }: any, cb: any, errback: any) => {
-          this.socket.emit(
-            'connectTransport',
-            { transportId: resp.id, dtlsParameters },
-            (r: any) => (r?.error ? errback(new Error(r.error)) : cb()),
-          );
-        });
+            renewTurn(transport, this.socket, resp.turnRefreshMs);
+            transport.on('connect', ({ dtlsParameters }: any, cb: any, errback: any) => {
+              this.socket.emit(
+                'connectTransport',
+                { transportId: resp.id, dtlsParameters },
+                (r: any) => (r?.error ? errback(new Error(r.error)) : cb()),
+              );
+            });
 
-        if (direction === 'send') {
-          transport.on('produce', ({ kind, rtpParameters, appData }: any, cb: any, errback: any) => {
-            this.socket.emit(
-              'produce',
-              { transportId: resp.id, kind, rtpParameters, appData },
-              (r: any) => (r?.error ? errback(new Error(r.error)) : cb({ id: r.id })),
+            if (direction === 'send') {
+              transport.on('produce', ({ kind, rtpParameters, appData }: any, cb: any, errback: any) => {
+                this.socket.emit(
+                  'produce',
+                  { transportId: resp.id, kind, rtpParameters, appData },
+                  (r: any) => (r?.error ? errback(new Error(r.error)) : cb({ id: r.id })),
+                );
+              });
+            }
+
+            recoverIce(transport, this.socket,
+              () => epoch === this.epoch && !this.rest.paused &&
+                (direction === 'send' ? this.selfCanSpeak && this.sendTransport === transport : this.recvTransport === transport),
+              () => void this.rebuildTransport(direction, transport),
             );
-          });
-        }
-
-        transport.on('connectionstatechange',state=>{
-          if (state==='failed' && epoch===this.epoch) this.reconnect(true);
+            transport.on('connectionstatechange', state => {
+              if (state === 'connected' && epoch === this.epoch && this.mediaRebuilt) delete this.mediaRebuilt[direction];
+            });
+            // Assign synchronously before resolve so queued newConsumer events in the
+            // same packet batch immediately observe this.recvTransport.
+            if (direction === 'send') this.sendTransport = transport;
+            else {
+              this.recvTransport = transport;
+              this.earlyConsumers?.forEach(data => void this.onNewConsumer(data));
+              this.earlyConsumers?.clear();
+            }
+            dismissToast(`media-${direction}`);
+            resolve(transport);
+          } catch (error) { reject(error); }
         });
-        // Assign synchronously before resolve so queued newConsumer events in the
-        // same packet batch immediately observe this.recvTransport.
-        if (direction === 'send') this.sendTransport = transport;
-        else this.recvTransport = transport;
-        resolve(transport);
-      });
+      };
+      allocate(true);
     });
   }
 
@@ -2093,6 +2222,8 @@ class App {
   private pointers = new Map<string, { x: number; y: number }>();
   // RP-39: notes drawn over a shared screen, keyed by the screen producer.
   private annotations = new Map<string, { id: string; color: string; width: number; points: [number, number][] }[]>();
+  private screenTools?: HTMLElement;
+  private readonly inkObservers = new WeakMap<HTMLElement, ResizeObserver>();
   private annotDraft: { color: string; width: number; points: [number, number][] } | null = null;
   private annotErase = false;
   // RP-40: breakout groups (a guest sits in at most one).
@@ -2225,18 +2356,24 @@ class App {
   // tile — nothing is written to the shared source. Only the peer who is
   // sharing can draw; the strokes are kept per screen producer, so a new share
   // starts with a blank layer.
-  private syncAnnotLayer(el: HTMLElement, m: TileModel): void {
+  private syncAnnotLayer(el: HTMLElement, picture: HTMLElement, m: TileModel): void {
     const producerId = m.producerId ?? '';
     el.dataset.annotProducer = producerId;
     let layer = el.querySelector<HTMLCanvasElement>('.screen-annot');
     if (!layer) {
       layer = document.createElement('canvas');
       layer.className = 'screen-annot';
-      el.append(layer);
+      picture.append(layer);
+      // New shares and returning gallery tiles start at zero size. Repaint
+      // cached strokes once the picture is laid out, also after a rotation.
+      const canvas = layer;
+      const observer = new ResizeObserver(() => this.paintInk(el, canvas));
+      observer.observe(picture);
+      this.inkObservers.set(el, observer);
     }
     const mine = m.peerId === this.selfId;
     layer.classList.toggle('drawing', mine);
-    if (mine && !el.querySelector('.screen-annot-tools')) {
+    if (mine && !this.screenTools) {
       const tools = document.createElement('div');
       tools.className = 'screen-annot-tools';
       const make = (label: string, act: string) => {
@@ -2269,7 +2406,10 @@ class App {
       });
       tools.append(pen, eraser, clear);
       syncTools();
-      el.append(tools);
+      // A filmstrip thumbnail may be narrower than even the three buttons.
+      // Keep one toolbar for the local share, outside every video rectangle.
+      this.screenTools = tools;
+      $('#video-grid').after(tools);
     }
     if (!layer.dataset.bound) {
       layer.dataset.bound = '1';
@@ -2315,15 +2455,21 @@ class App {
       layer.addEventListener('pointerup', finish);
       layer.addEventListener('pointercancel', finish);
     }
-    const w = el.clientWidth;
-    const h = el.clientHeight;
+    this.paintInk(el, layer);
+  }
+
+  private paintInk(el: HTMLElement, layer: HTMLCanvasElement): void {
+    const producerId = el.dataset.annotProducer;
+    if (!producerId) return;
+    const w = layer.clientWidth;
+    const h = layer.clientHeight;
     if (!w || !h) return;
     if (layer.width !== w || layer.height !== h) { layer.width = w; layer.height = h; }
     const ctx = layer.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, w, h);
     const strokes = [...(this.annotations.get(producerId) ?? [])];
-    if (this.annotDraft) strokes.push({ id: 'draft', ...this.annotDraft });
+    if (layer.classList.contains('drawing') && this.annotDraft) strokes.push({ id: 'draft', ...this.annotDraft });
     const scale = Math.max(0.6, w / 700);
     for (const stroke of strokes) {
       if (stroke.points.length < 2) continue;
@@ -3602,7 +3748,7 @@ class App {
     this.asr.dispose();
     this.captionTranslator?.dispose();
     this.asrEnabled = false;
-    this.asrStatusText = '';
+    this.asrStatusCode = '';
     this.captionsAllowed = false;
     this.summaryGatewayReady = false;
     this.captionState = { entries: [], partials: new Map() };
@@ -3630,17 +3776,19 @@ class App {
   }
 
   private setAsrStatus(code: string): void {
-    if (code === 'idle' || !code) this.asrStatusText = t('captions.status.idle');
-    else if (code === 'loading-engine') this.asrStatusText = t('captions.status.loadingEngine');
-    else if (code === 'listening') this.asrStatusText = t('captions.status.listening');
-    else if (code === 'missing-assets') this.asrStatusText = t('captions.status.missingAssets');
-    else if (code === 'missing-pack') this.asrStatusText = t('captions.status.missingPack');
-    else if (code.startsWith('downloading:')) this.asrStatusText = t('captions.status.downloading', { lang: code.slice(12) });
-    else if (code.startsWith('loading:')) this.asrStatusText = t('captions.status.loading', { lang: code.slice(8) });
-    else if (code.startsWith('error:')) this.asrStatusText = t('captions.status.error', { msg: code.slice(6) });
-    else this.asrStatusText = code;
+    this.asrStatusCode = code || 'idle';
+    let text: string;
+    if (code === 'idle' || !code) text = t('captions.status.idle');
+    else if (code === 'loading-engine') text = t('captions.status.loadingEngine');
+    else if (code === 'listening') text = t('captions.status.listening');
+    else if (code === 'missing-assets') text = t('captions.status.missingAssets');
+    else if (code === 'missing-pack') text = t('captions.status.missingPack');
+    else if (code.startsWith('downloading:')) text = t('captions.status.downloading', { lang: code.slice(12) });
+    else if (code.startsWith('loading:')) text = t('captions.status.loading', { lang: code.slice(8) });
+    else if (code.startsWith('error:')) text = t('captions.status.error', { msg: code.slice(6) });
+    else text = code;
     const statusEl = document.getElementById('asr-status');
-    if (statusEl) statusEl.textContent = this.asrStatusText;
+    if (statusEl) statusEl.textContent = text;
   }
 
   // Starts/stops TinyASR strictly from the existing live mic track. Never calls getUserMedia().
@@ -3672,7 +3820,7 @@ class App {
     $<HTMLButtonElement>('#captions-clear').classList.toggle('hidden', !allowed || this.selfRole !== 'host');
     $<HTMLButtonElement>('#live-notes-btn').classList.toggle('hidden', !allowed || this.selfRole !== 'host' || !this.summaryGatewayReady);
     const statusEl = document.getElementById('asr-status');
-    if (statusEl && !this.asrStatusText) this.setAsrStatus('idle');
+    if (statusEl && !this.asrStatusCode) this.setAsrStatus('idle');
 
     const trState = this.captionTranslator?.getState();
     const trStatusEl = document.getElementById('asr-translate-status');
@@ -4140,11 +4288,27 @@ class App {
     await this.loadQueue();
   }
 
+  private narrowDock = false;
+
+  // Keep keyboard order in sync with the two short rows. Move only Leave,
+  // not the device buttons, when permission changes or the phone rotates.
+  private placeLeaveButton(): void {
+    const compact = this.selfRole === 'guest' && this.selfCanSpeak && this.narrowDock;
+    $('.controls').classList.toggle('compact-speaker', compact);
+    const after = $(compact ? '#cam-btn' : '#break-open');
+    const leave = $('#leave-btn');
+    if (leave.previousElementSibling === after) return;
+    const focused = document.activeElement === leave;
+    after.after(leave);
+    if (focused) leave.focus({ preventScroll: true });
+  }
+
   private renderControls(): void {
     const isListener = this.selfRole === 'guest' && !this.selfCanSpeak;
     const guestSpeaker = this.selfRole === 'guest' && this.selfCanSpeak;
     const self = this.peers.get(this.selfId);
     $('#finish-speaking-btn').classList.toggle('hidden', !guestSpeaker);
+    this.placeLeaveButton();
     const raiseBtn = $<HTMLButtonElement>('#raise-hand-btn');
     raiseBtn.classList.toggle('hidden', !isListener);
     raiseBtn.classList.toggle('waiting', this.selfHandRaised);
@@ -4471,8 +4635,11 @@ class App {
         el.className = 'tile is-new';
         el.dataset.key = m.key;
         el.innerHTML =
-          `<div class="tile-name"><span class="tile-mic">${icon('mic-off', 14)}</span><span class="tile-label"></span><span class="tile-role">${t('role.host')}</span></div>` +
+          `<div class="tile-name"><span class="tile-mic">${icon('mic-off', 14)}</span><span class="tile-label"></span><span class="tile-role" data-i18n="role.host">${t('role.host')}</span></div>` +
           `<button type="button" class="tile-pin" data-pin>${icon('pin', 16)}</button>`;
+        if (m.kind === 'screen') {
+          el.insertAdjacentHTML('afterbegin', '<div class="screen-viewport"><div class="screen-picture"></div></div>');
+        }
         this.tiles.set(m.key, el);
         grid.appendChild(el);
       }
@@ -4509,13 +4676,16 @@ class App {
       label.title = m.label;
     }
 
+    // Pointer, ink and decoded picture use the very same coordinate space,
+    // including when a grid cell and the shared window have different shapes.
+    const picture = m.kind === 'screen' ? el.querySelector<HTMLElement>('.screen-picture')! : el;
     if (m.kind === 'screen') {
       let dot = el.querySelector<HTMLElement>('.screen-pointer');
       if (!dot) {
         dot = document.createElement('div');
         dot.className = 'screen-pointer';
         dot.hidden = true;
-        el.append(dot);
+        picture.append(dot);
       }
       const at = this.pointers.get(m.peerId);
       dot.hidden = !at;
@@ -4526,12 +4696,12 @@ class App {
       if (m.peerId === this.selfId && el.dataset.pointerBound !== '1') {
         el.dataset.pointerBound = '1';
         let lastSent = 0;
-        el.addEventListener('pointermove', (event) => {
+        picture.addEventListener('pointermove', (event) => {
           if (!this.socket?.connected) return;
           const now = Date.now();
           if (now - lastSent < 50) return;
           lastSent = now;
-          const box = el.getBoundingClientRect();
+          const box = picture.getBoundingClientRect();
           if (!box.width || !box.height) return;
           const x = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
           const y = Math.min(1, Math.max(0, (event.clientY - box.top) / box.height));
@@ -4540,7 +4710,7 @@ class App {
       }
     }
 
-    if (m.kind === 'screen') this.syncAnnotLayer(el, m);
+    if (m.kind === 'screen') this.syncAnnotLayer(el, picture, m);
 
     const trackId = m.track?.id ?? '';
     if (el.dataset.track !== trackId) {
@@ -4556,8 +4726,15 @@ class App {
           video.muted = true; // audio is played by the shared <audio> element
           if (m.kind === 'self') video.className = 'mirror';
           // A shared window can change size mid-call; the stage follows it.
-          if (m.kind === 'screen') video.addEventListener('resize', () => this.layoutStage());
-          el.prepend(video);
+          if (m.kind === 'screen') {
+            const source = video;
+            source.addEventListener('resize', () => {
+              if (!source.isConnected || !source.videoWidth || !source.videoHeight) return;
+              picture.style.setProperty('--slide-aspect', String(source.videoWidth / source.videoHeight));
+              this.layoutStage();
+            });
+          }
+          picture.prepend(video);
         }
         video.srcObject = new MediaStream([m.track]);
         if (m.kind !== 'self') {
@@ -4584,6 +4761,13 @@ class App {
   }
 
   private dropTile(el: HTMLElement): void {
+    this.inkObservers.get(el)?.disconnect();
+    this.inkObservers.delete(el);
+    if (el.dataset.key === 's:self') {
+      this.screenTools?.remove();
+      this.screenTools = undefined;
+      this.annotDraft = null;
+    }
     this.tileTrackCleanup.get(el)?.();
     this.tileTrackCleanup.delete(el);
     this.motion.drop(el);
@@ -4681,6 +4865,9 @@ class App {
       const el = this.tiles.get(m.key)!;
       const r = placed.get(m.key);
       el.hidden = !r;
+      // A clipped filmstrip can hide the presenter. Keep the rail's height
+      // stable to avoid a resize loop as the last slot appears/disappears.
+      if (m.key === 's:self' && this.screenTools) this.screenTools.style.visibility = r ? '' : 'hidden';
       this.motion.camera(el, m.kind, !!this.peers.get(m.peerId)?.hasVideo, m.track);
       const pinned = !gallery && this.pinnedKey === m.key;
       el.classList.toggle('main', m.key === mainKey);
