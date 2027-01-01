@@ -255,3 +255,39 @@ test('camera stage is unchanged by adaptive audio selection', (t) => {
   assert.equal(stage[0], 'host');
   assert.ok(guests.some((g) => stage.includes(g.id)));
 });
+
+test('a muted loud microphone cannot take a slot back without fresh speech', async t => {
+  const room = setup(t, { policy: 'fixed' });
+  const { EventEmitter } = await import('node:events');
+  const observer = { addProducer: async () => {}, removeProducer: async () => {} };
+  room.audioLevelObserver = room.activeSpeakerObserver = observer;
+  for (const id of ['first', 'second', 'third']) addPeer(room, id, { level: -24 });
+  const peer = addPeer(room, 'fourth', { mic: false, volumeAt: 0 });
+  peer.sendTransport = {
+    id: 'sender', close() {},
+    produce: async () => ({ ...fakeProducer('audio', 'mic'), observer: new EventEmitter() }),
+  };
+  const mic = await room.produce(peer, 'sender', 'audio', {}, { mediaType: 'mic' });
+  room.onVolumes([{ producer: mic, volume: -10 }]);
+  assert.deepEqual(selected(room), ['fourth', 'first', 'second']);
+  mic.paused = true;
+  mic.observer.emit('pause');
+  assert.deepEqual(selected(room), ['first', 'second', 'third']);
+  // A queued observer event can arrive after the pause.
+  room.onVolumes([{ producer: mic, volume: -9 }]);
+  mic.paused = false;
+  mic.observer.emit('resume');
+  assert.deepEqual(selected(room), ['first', 'second', 'third'], 'do not evict an active speaker on unmute alone');
+  room.onVolumes([{ producer: mic, volume: -10 }]);
+  assert.deepEqual(selected(room), ['fourth', 'first', 'second']);
+  // Revocation closes the old producer. A newly granted microphone must start clean.
+  peer.canSpeak = false;
+  mic.close();
+  mic.observer.emit('close');
+  assert.deepEqual(selected(room), ['first', 'second', 'third']);
+  peer.canSpeak = true;
+  const replacement = await room.produce(peer, 'sender', 'audio', {}, { mediaType: 'mic' });
+  assert.deepEqual(selected(room), ['first', 'second', 'third'], 'do not reuse the old mic level');
+  room.onVolumes([{ producer: replacement, volume: -8 }]);
+  assert.deepEqual(selected(room), ['fourth', 'first', 'second']);
+});

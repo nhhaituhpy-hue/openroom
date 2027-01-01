@@ -607,29 +607,57 @@ class App {
     this.bindLiveSummaryDialog();
   }
 
-  /**
-   * Remote audio plays through one element. The stream is attached only once
-   * it has a track: an element whose stream is empty never finishes loading,
-   * which keeps the browser tab spinning for the whole meeting.
-   */
-  private playRemoteAudio(): void {
-    const audio = $<HTMLAudioElement>('#remote-audio');
-    if (audio.srcObject !== this.remoteAudioStream) audio.srcObject = this.remoteAudioStream;
+  // Chromium may play only the first audio track attached to an element.
+  // Keep the full stream for the recorder, but play each consumer separately.
+  private readonly outputs = new Map<string, HTMLAudioElement>();
+  private readonly blockedOutputs = new Set<HTMLAudioElement>();
+
+  private addPlayback(id: string, track: MediaStreamTrack): void {
+    const primary = $<HTMLAudioElement>('#remote-audio');
+    const audio = primary.srcObject ? new Audio() : primary;
+    this.outputs.set(id, audio);
+    audio.autoplay = false;
+    audio.srcObject = new MediaStream([track]);
     void this.fillSpeakerSelect();
-    audio.play().then(
-      () => dismissToast('audio'),
-      (err: Error) => {
-        // Joined without a click on this page (bookmark, reload): the browser
-        // blocks sound until the person interacts.
-        if (err.name !== 'NotAllowedError') return;
+    if (this.switchingSpeaker) return;
+    if ((audio.sinkId ?? '') !== this.speakerId) void this.setSpeaker(this.speakerId);
+    else this.playRemoteAudio();
+  }
+
+  private removePlayback(id: string): void {
+    const audio = this.outputs.get(id);
+    if (!audio) return;
+    this.outputs.delete(id);
+    audio.pause();
+    audio.srcObject = null;
+    this.clearPlaybackBlock(audio);
+  }
+
+  private clearPlaybackBlock(audio: HTMLAudioElement): void {
+    if (this.blockedOutputs.delete(audio) && !this.blockedOutputs.size) dismissToast('audio');
+  }
+
+  // Serialize sink changes so a consumer that arrives during a switch cannot
+  // start on the default speaker. Retry blocked playback inside the user click.
+  private switchingSpeaker = false;
+  private pendingSpeaker?: string;
+
+  private playRemoteAudio(): void {
+    if (this.switchingSpeaker) return;
+    for (const audio of this.outputs.values()) {
+      if (!audio.paused || (audio.sinkId ?? '') !== this.speakerId) continue;
+      const stream = audio.srcObject;
+      audio.play().then(() => {
+        if (audio.srcObject === stream) this.clearPlaybackBlock(audio);
+      }, (err: Error) => {
+        if (err.name !== 'NotAllowedError' || audio.srcObject !== stream) return;
+        this.blockedOutputs.add(audio);
         toast(t('toast.audio'), {
-          key: 'audio',
-          tone: 'warn',
-          sticky: true,
+          key: 'audio', tone: 'warn', sticky: true,
           action: { label: t('toast.audio.on'), run: () => this.playRemoteAudio() },
         });
-      },
-    );
+      });
+    }
   }
 
   // One side panel at a time; the stage reserves room for it so nothing is covered.
@@ -1753,7 +1781,7 @@ class App {
       if (data.kind === 'audio') {
         this.remoteAudioTracks.set(data.consumerId, consumer.track);
         this.remoteAudioStream.addTrack(consumer.track);
-        this.playRemoteAudio();
+        this.addPlayback(data.consumerId, consumer.track);
       } else {
         this.remoteVideos.set(data.consumerId, {
           consumerId: data.consumerId,
@@ -1778,6 +1806,7 @@ class App {
     this.consumers.get(consumerId)?.close(); this.consumers.delete(consumerId);
     const audio = this.remoteAudioTracks.get(consumerId);
     if (audio) {
+      this.removePlayback(consumerId);
       this.remoteAudioStream.removeTrack(audio);
       this.remoteAudioTracks.delete(consumerId);
     }
@@ -1827,7 +1856,7 @@ class App {
   private clearReceivedMedia(): void {
     this.consumers.clear(); this.pendingConsumers.clear();
     for (const track of this.remoteAudioStream.getTracks()) this.remoteAudioStream.removeTrack(track);
-    $<HTMLAudioElement>('#remote-audio').srcObject=null;
+    for (const id of this.outputs.keys()) this.removePlayback(id);
     this.remoteVideos.clear();this.remoteAudioTracks.clear();this.layerByConsumer.clear();
     this.visibleVideoWidths.clear();
   }
@@ -3273,15 +3302,45 @@ class App {
     } catch { select.classList.add('hidden'); }
   }
 
+  // Iterate live: a voice may join while either a switch or a rollback awaits setSinkId.
+  private *speakerPlayers(primary: HTMLAudioElement) {
+    yield primary;
+    for (const audio of this.outputs.values()) if (audio !== primary) yield audio;
+  }
+
   private async setSpeaker(deviceId: string): Promise<void> {
-    const audio = $<HTMLAudioElement>('#remote-audio');
-    if (!audio || typeof audio.setSinkId !== 'function') return;
-    try {
-      await audio.setSinkId(deviceId);
-      this.speakerId = deviceId;
-    } catch {
-      toast(t('speaker.failed'), { key: 'media', tone: 'warn' });
+    const primary = $<HTMLAudioElement>('#remote-audio');
+    if (!primary || typeof primary.setSinkId !== 'function') return;
+    if (this.switchingSpeaker) { this.pendingSpeaker = deviceId; return; }
+    this.switchingSpeaker = true;
+    if (deviceId !== this.speakerId) {
+      for (const audio of this.outputs.values()) audio.pause();
     }
+    try {
+      for (const audio of this.speakerPlayers(primary)) {
+        if (audio.sinkId !== deviceId) await audio.setSinkId(deviceId);
+      }
+      this.speakerId = deviceId;
+      // An earlier refresh may have restored the old selection while this switch waited.
+      const select = $<HTMLSelectElement>('#speaker-select');
+      if (select && deviceId) select.value = deviceId;
+    } catch {
+      // Restore the old output on partial failure. Never start a new voice
+      // on the default speaker when the selected device cannot be used.
+      for (const audio of this.speakerPlayers(primary)) {
+        if (audio.sinkId === this.speakerId) continue;
+        audio.pause();
+        try { await audio.setSinkId(this.speakerId); } catch { /* keep this output silent */ }
+      }
+      void this.fillSpeakerSelect();
+      toast(t('speaker.failed'), { key: 'media', tone: 'warn' });
+    } finally {
+      this.switchingSpeaker = false;
+      const next = this.pendingSpeaker;
+      this.pendingSpeaker = undefined;
+      if (next !== undefined) void this.setSpeaker(next);
+    }
+    this.playRemoteAudio();
   }
 
   // The camera picker only exists while a webcam is live, so choosing an input

@@ -631,3 +631,243 @@ test('a stalled restart past its watchdog deadline cannot mask the next failure'
   assert.equal(replacements.length, 1);
   assert.equal(rejoined(), 0);
 });
+
+function playbackFixture(t) {
+  const { get, app } = setup();
+  class Stream {
+    constructor(tracks = []) { this.tracks = [...tracks]; }
+    addTrack(track) { this.tracks.push(track); }
+    removeTrack(track) { this.tracks = this.tracks.filter(x => x !== track); }
+    getTracks() { return this.tracks; }
+  }
+  const outputs = [];
+  function player(el) {
+    outputs.push(el);
+    return Object.assign(el, { srcObject: null, paused: true, sinkId: '',
+      playSinks: [], async play() { this.playSinks.push(this.sinkId); this.paused = false; },
+      pause() { this.paused = true; },
+      async setSinkId(id) { this.sinkId = id; } });
+  }
+  player(get('#remote-audio'));
+  const prior = { Audio: globalThis.Audio, MediaStream: globalThis.MediaStream };
+  globalThis.Audio = class { constructor() { player(this); } };
+  globalThis.MediaStream = Stream;
+  t.after(() => Object.assign(globalThis, prior));
+  Object.assign(app, { consumers: new Map(), pendingConsumers: new Set(), remoteAudioTracks: new Map(),
+    remoteAudioStream: new Stream(), outputs: new Map(), blockedOutputs: new Set(),
+    remoteVideos: new Map(), layerByConsumer: new Map(),
+    visibleVideoWidths: new Map(), speakerId: '', fillSpeakerSelect() {},
+    recvTransport: { consume: async ({ id }) => ({ track: { id }, close() {} }) } });
+  const receive = async id => { await app.onNewConsumer({ consumerId: id, kind: 'audio' }); await flush(); };
+  return { app, outputs, receive, get };
+}
+
+test('simultaneous speakers have independent playback and one copy per track for recording', async t => {
+  const { app, outputs, receive } = playbackFixture(t);
+  await receive('a'); await receive('b'); await receive('c');
+  // A browser may play only the first audio track in each element.
+  const voices = () => outputs.filter(o => o.srcObject && !o.paused).map(o => o.srcObject.getTracks()[0].id).sort();
+  assert.deepEqual(voices(), ['a', 'b', 'c']);
+  assert.deepEqual(app.remoteAudioStream.getTracks().map(t => t.id), ['a', 'b', 'c']);
+  app.onConsumerClosed('b');
+  app.onConsumerClosed('a');
+  assert.deepEqual(voices(), ['c']);
+  await receive('d');
+  assert.deepEqual(voices(), ['c', 'd']);
+  assert.deepEqual(app.remoteAudioStream.getTracks().map(t => t.id), ['c', 'd']);
+  app.clearReceivedMedia();
+  assert.ok(outputs.every(o => o.paused && o.srcObject === null));
+  assert.equal(app.remoteAudioStream.getTracks().length, 0);
+});
+
+test('the chosen speaker follows current and future playback without changing the recorder', async t => {
+  const { app, outputs, receive } = playbackFixture(t);
+  await receive('a'); await receive('b');
+  await app.setSpeaker('headset');
+  await receive('c');
+  assert.deepEqual(outputs.map(o => o.sinkId), ['headset', 'headset', 'headset']);
+  assert.deepEqual(app.remoteAudioStream.getTracks().map(t => t.id), ['a', 'b', 'c']);
+  app.clearReceivedMedia();
+});
+
+test('a refused partial speaker change keeps all tracks on the prior output', async t => {
+  const { app, outputs, receive } = playbackFixture(t);
+  await receive('a'); await receive('b');
+  const previous = outputs[1].setSinkId;
+  outputs[1].setSinkId = async function(id) {
+    if (id === 'unavailable') throw new Error('missing output');
+    return previous.call(this, id);
+  };
+  await app.setSpeaker('unavailable');
+  await receive('c');
+  assert.ok(outputs.every(el => el.sinkId === '' && !el.paused));
+  assert.equal(app.speakerId, '');
+  app.clearReceivedMedia();
+});
+
+test('autoplay retry starts every blocked voice and ignores one that left', async t => {
+  const { app, outputs, get, receive } = playbackFixture(t);
+  const first = outputs[0];
+  const normal = first.play;
+  first.play = async () => { throw Object.assign(new Error(), { name: 'NotAllowedError' }); };
+  await receive('a'); await receive('b');
+  assert.ok(first.paused && !outputs[1].paused);
+  assert.equal(get('#toasts').children.length, 1, 'one playing voice must not dismiss the prompt');
+  first.play = normal;
+  app.playRemoteAudio();
+  await flush();
+  assert.ok(outputs.every(o => !o.paused));
+  assert.equal(get('#toasts').children.length, 0);
+  app.clearReceivedMedia();
+  const late = Promise.withResolvers();
+  first.play = () => late.promise;
+  await receive('c');
+  app.onConsumerClosed('c');
+  late.reject(Object.assign(new Error(), { name: 'NotAllowedError' }));
+  await flush();
+  assert.equal(get('#toasts').children.length, 0);
+});
+
+test('a voice joining during speaker selection waits for the right destination', async t => {
+  const { app, outputs, receive } = playbackFixture(t);
+  await receive('a');
+  const change = Promise.withResolvers();
+  outputs[0].setSinkId = async function(id) { await change.promise; this.sinkId = id; };
+  const selecting = app.setSpeaker('headset');
+  await receive('b');
+  assert.ok(outputs[1].paused);
+  change.resolve();
+  await selecting; await flush();
+  assert.ok(outputs.every(el => el.sinkId === 'headset' && !el.paused));
+  app.clearReceivedMedia();
+});
+
+test('failed routing of a new voice does not interrupt others or leak to the default speaker', async t => {
+  const { app, outputs, receive } = playbackFixture(t);
+  await receive('a');
+  await app.setSpeaker('private');
+  const Player = globalThis.Audio;
+  globalThis.Audio = class extends Player {
+    constructor() {
+      super();
+      this.setSinkId = async () => { throw new Error('unavailable'); };
+    }
+  };
+  await receive('b');
+  assert.ok(outputs[0].sinkId === 'private' && !outputs[0].paused);
+  assert.ok(outputs[1].paused);
+  await receive('c');
+  assert.ok(outputs[2].paused);
+  app.clearReceivedMedia();
+});
+
+test('an unsuccessful destination change must not send any sound to a partially switched output', async t => {
+  const { app, outputs, receive } = playbackFixture(t);
+  await receive('a'); await receive('b');
+  const states = [];
+  outputs[1].setSinkId = async function() {
+    states.push(outputs[0].paused);
+    throw new Error('blocked');
+  };
+  await app.setSpeaker('other');
+  assert.deepEqual(states, [true]);
+  assert.ok(outputs.every(el => !el.paused && el.sinkId === ''));
+  app.clearReceivedMedia();
+});
+
+test('a voice joining during rollback starts only on the restored speaker', async t => {
+  const { app, outputs, receive } = playbackFixture(t);
+  await app.setSpeaker('headset');
+  await receive('a'); await receive('b');
+  const restore = Promise.withResolvers();
+  outputs[0].setSinkId = async function(id) {
+    if (id === 'headset') await restore.promise;
+    this.sinkId = id;
+  };
+  outputs[1].setSinkId = async () => { throw new Error('missing output'); };
+  const selecting = app.setSpeaker('other');
+  await flush();
+  assert.equal(outputs[0].sinkId, 'other');
+  await receive('c');
+  assert.deepEqual(outputs[2].playSinks, []);
+  restore.resolve();
+  await selecting; await flush();
+  assert.deepEqual(outputs.map(o => o.playSinks), [['headset', 'headset'], ['headset', 'headset'], ['headset']]);
+  assert.ok(outputs.every(o => !o.paused && o.sinkId === 'headset'));
+  app.clearReceivedMedia();
+});
+
+test('one failed rollback stays silent without blocking other voices or retrying forever', async t => {
+  const { app, outputs, receive } = playbackFixture(t);
+  await app.setSpeaker('headset');
+  await receive('a'); await receive('b'); await receive('c');
+  const routes = [];
+  outputs[0].setSinkId = async function(id) {
+    routes.push(id);
+    if (id === 'headset') throw new Error('cannot restore');
+    this.sinkId = id;
+  };
+  outputs[2].setSinkId = async () => { throw new Error('cannot switch'); };
+  await app.setSpeaker('other'); await flush();
+  assert.deepEqual(routes, ['other', 'headset']);
+  assert.deepEqual(outputs.map(o => [o.sinkId, o.paused]), [['other', true], ['headset', false], ['headset', false]]);
+  assert.deepEqual(outputs[0].playSinks, ['headset']);
+  app.clearReceivedMedia();
+});
+
+test('the picker matches the queued speaker after a failed switch', async t => {
+  const { app, outputs, receive, get } = playbackFixture(t);
+  const select = get('#speaker-select');
+  select.replaceChildren = (...options) => {
+    select.value = (options.find(o => o.selected) ?? options[0])?.value ?? '';
+  };
+  navigator.mediaDevices = { enumerateDevices: async () =>
+    ['desk', 'missing', 'headset'].map(deviceId => ({ kind: 'audiooutput', deviceId })) };
+  t.after(() => { delete navigator.mediaDevices; });
+  delete app.fillSpeakerSelect; // Exercise the real asynchronous picker refresh.
+  await app.setSpeaker('desk');
+  await receive('a');
+  assert.equal(select.value, 'desk');
+  const queued = Promise.withResolvers();
+  outputs[0].setSinkId = async function(id) {
+    if (id === 'missing') throw new Error('unavailable');
+    await queued.promise;
+    this.sinkId = id;
+  };
+  select.value = 'missing';
+  const first = app.setSpeaker(select.value);
+  select.value = 'headset';
+  const next = app.setSpeaker(select.value);
+  await flush(); // Let the failure refresh finish while setSinkId is pending.
+  assert.ok(outputs[0].paused);
+  queued.resolve();
+  await Promise.all([first, next]); await flush();
+  assert.equal(outputs[0].sinkId, 'headset');
+  assert.ok(!outputs[0].paused);
+  assert.equal(select.value, outputs[0].sinkId);
+  app.clearReceivedMedia();
+});
+
+test('the retry prompt follows the last autoplay-blocked voice, not the last consumer', async t => {
+  const { app, outputs, receive, get } = playbackFixture(t);
+  const stack = get('#toasts');
+  const late = Promise.withResolvers();
+  outputs[0].play = () => late.promise;
+  await receive('gone');
+  app.onConsumerClosed('gone');
+  const blocked = async () => { throw Object.assign(new Error(), { name: 'NotAllowedError' }); };
+  outputs[0].play = blocked;
+  await receive('a'); await receive('b'); await receive('playing');
+  outputs[1].play = blocked;
+  await app.setSpeaker('headset'); await flush();
+  assert.ok(outputs[0].paused && outputs[1].paused && !outputs[2].paused);
+  assert.equal(stack.children.length, 1);
+  app.onConsumerClosed('b');
+  late.resolve(); // The primary player has since been reused for blocked voice a.
+  await flush();
+  assert.equal(stack.children.length, 1, 'a still needs a click');
+  app.onConsumerClosed('a');
+  assert.ok(!outputs[2].paused);
+  assert.equal(stack.children.length, 0);
+  app.clearReceivedMedia();
+});
