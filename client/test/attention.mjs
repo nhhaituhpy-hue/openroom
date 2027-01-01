@@ -16,7 +16,11 @@ const [bundle] = await build({
     resolveId(id) { if (id === 'socket.io-client') return 'test-socket'; },
     load(id) { if (id === 'test-socket') return 'export const io = () => globalThis.testSocket;'; },
   }],
-  build: { write: false, lib: { entry: 'src/main.ts', formats: ['es'] } },
+  build: {
+    write: false, lib: { entry: 'src/main.ts', formats: ['es'] },
+    // The test imports a data URL, so it cannot resolve relative chunk URLs.
+    rollupOptions: { output: { inlineDynamicImports: true } },
+  },
 });
 globalThis.localStorage = { getItem: () => 'en', removeItem() {}, setItem() {} };
 const { App, initI18n } = await import(`data:text/javascript;base64,${Buffer.from(bundle.output[0].code).toString('base64')}`);
