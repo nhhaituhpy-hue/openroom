@@ -68,17 +68,25 @@ export interface SpotlightPlan {
  * and always spans exactly the main tile's edge.
  *
  * `aspect` is the main tile's shape. A shared screen passes its real aspect so
- * it is never letterboxed or cropped; a camera passes nothing and gets 16:9 on
+ * the picture fits above its name rail; a camera passes nothing and gets 16:9 on
  * wide stages and up to 3:4 on a phone held upright.
  */
 export function spotlightPlan(W: number, H: number, gap: number, withStrip: boolean, aspect?: number): SpotlightPlan {
   const shape = Math.min(2.4, Math.max(0.45, aspect ?? WIDE));
   if (!withStrip) return { main: fitRect({ x: 0, y: 0, w: W, h: H }, shape), slots: [] };
 
+  // When width limits the slide, spend spare vertical space on the name
+  // rail (44px) and top inset (4px), not on shrinking the picture twice.
+  const shareHeight = (height: number, available: number) =>
+    aspect ? Math.min(available, height + 48) : height;
   const slots: Rect[] = [];
-  if (W >= 760 && W > H * 1.1) {
-    const tileW = Math.round(Math.min(248, Math.max(168, W * 0.2)));
+  // A bottom strip can swallow a short landscape slide, especially with a
+  // request or the dock open. Let the preview sit alongside it instead.
+  if ((W >= 760 && W > H * 1.1) || (aspect && W >= 300 && W > H * 1.8)) {
+    const tileW = Math.round(Math.min(248, Math.max(W < 760 ? 96 : 168, W * 0.2)));
     const fit = fitRect({ x: 0, y: 0, w: W - tileW - gap, h: H }, shape);
+    fit.h = shareHeight(fit.h, H);
+    fit.y = (H - fit.h) / 2;
     const n = Math.max(1, Math.floor((fit.h + gap) / (tileW / WIDE + gap)));
     const tileH = (fit.h - gap * (n - 1)) / n;
     const x0 = (W - (fit.w + gap + tileW)) / 2;
@@ -92,7 +100,7 @@ export function spotlightPlan(W: number, H: number, gap: number, withStrip: bool
   if (aspect) {
     const fit = fitRect({ x: 0, y: 0, w: W, h: H - base - gap }, shape);
     mainW = fit.w;
-    mainH = fit.h;
+    mainH = shareHeight(fit.h, H - base - gap);
   } else {
     const areaH = H - base - gap;
     mainH = Math.min(areaH, Math.max(W / WIDE, Math.min(areaH, W / (3 / 4))));

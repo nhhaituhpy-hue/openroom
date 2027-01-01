@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { galleryPage } from '../src/stage.ts';
+import { galleryPage, spotlightPlan } from '../src/stage.ts';
 
 const peers = [
   { id: 'host', role: 'host', joinedAt: 1 },
@@ -58,4 +58,23 @@ test('gallery controls start hidden, expose toggle state and have EN and VI labe
   }
   assert.ok(labels.includes("'gallery.all': 'All participants'"));
   assert.ok(labels.includes("'gallery.all': 'Tất cả'"));
+});
+
+test('a short landscape stage keeps the shared slide and filmstrip side by side', () => {
+  for (const [w, h] of [[548, 145], [647, 200], [460, 68]]) {
+    const { main, slots } = spotlightPlan(w, h, 8, true, 16 / 9);
+    assert.ok(main.w > 0 && main.h >= h - 1, 'do not spend the last 84 pixels on a row below');
+    assert.ok(slots.length > 0);
+    for (const slot of slots) {
+      assert.ok(slot.x >= main.x + main.w && slot.x + slot.w <= w + 0.01);
+      assert.ok(slot.y >= 0 && slot.y + slot.h <= h + 0.01);
+    }
+  }
+});
+
+test('a portrait viewer uses the full slide width and still has room for the name and pin', () => {
+  const { main, slots } = spotlightPlan(370, 638, 8, true, 16 / 9);
+  assert.equal(main.w, 370);
+  assert.ok(main.h >= (main.w - 8) * 9 / 16 + 48);
+  assert.ok(slots.every(r => r.y >= main.y + main.h && r.y + r.h <= 638));
 });

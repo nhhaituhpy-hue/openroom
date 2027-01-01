@@ -1,5 +1,6 @@
 /* Reserve a row above the host stage, not in the crowded meeting header. */
 #gallery-controls {
+  grid-area: 1 / 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7,7 +8,8 @@
   padding: 6px 8px 0;
   container-type: inline-size;
 }
-#gallery-controls:not([hidden]) + .video-grid { top: 58px; }
+#gallery-controls:not([hidden]) + .video-grid,
+.stage:has(.screen-annot-tools:not([hidden])) .video-grid { margin-top: 8px; }
 #gallery-controls button { min-height: 44px; }
 #toggle-gallery { background-color: var(--surface); border-color: var(--line-strong); }
 #toggle-gallery:hover { background-color: var(--surface-2); }

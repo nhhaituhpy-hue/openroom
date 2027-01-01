@@ -1384,7 +1384,13 @@ dialog h2 {
   max-width: min(32vw, 32rem);
 }
 
-.meeting-screen .brand-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Let the room title give way first. Bound long organization names too. */
+.meeting-screen .brand-name {
+  flex: none;
+  max-inline-size: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 @media (min-width: 901px) {
   .meeting-screen .topbar { flex-wrap: nowrap; }
   .meeting-screen .topbar .brand { flex: 1 1 auto; }
@@ -1534,11 +1540,16 @@ dialog h2 {
   position: relative;
   flex: 1;
   min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .video-grid {
-  position: absolute;
-  inset: 16px 20px 12px;
+  grid-area: 2 / 1 / 3 / -1;
+  position: relative;
+  min-height: 0;
+  margin: 16px 20px 12px;
 }
 
 .tile {
@@ -1861,6 +1872,21 @@ dialog h2 {
   width: min(440px, calc(100% - 24px));
   transform: translateX(-50%);
   pointer-events: none;
+}
+
+/* Keep the gallery row stationary and shared slides unobstructed. Put the
+   notice stack after the stage, before the dock, even with a drawer open. */
+.meeting-body:not(.resting):has(#gallery-controls:not([hidden]), .tile.screen) > .toasts:not(:empty) {
+  position: static;
+  width: min(440px, calc(100% - 24px));
+  transform: none;
+  align-self: center;
+  flex: none;
+  margin-block-end: 6px;
+  grid-auto-rows: max-content;
+  max-block-size: min(25%, 13rem);
+  overflow-y: auto;
+  pointer-events: auto;
 }
 
 .toast {
@@ -2955,7 +2981,7 @@ dialog h2 {
     box-shadow: 0 0 0 2px var(--paper);
   }
   .video-grid {
-    inset: 10px 10px 8px;
+    margin: 10px 10px 8px;
   }
   .controls {
     gap: 8px;
@@ -3099,7 +3125,9 @@ dialog h2 {
   border: 1px solid var(--field-line); border-radius: var(--r-sm);
   color: var(--ink); background: var(--surface); font: inherit;
 }
-.asr-lang-row select { flex: 1 1 120px; max-width: 100%; }
+/* Reserve room for the full selected option and the native picker arrow.
+   Wrap below the label when the transcript drawer is too narrow. */
+.asr-lang-row select { flex: 1 1 auto; max-width: 100%; }
 #transcript-panel { overflow-y: auto; overscroll-behavior: contain; }
 #transcript-panel > :not(.transcript-log) { flex-shrink: 0; }
 #transcript-panel .transcript-log { min-height: 6rem; }
@@ -3133,7 +3161,8 @@ dialog h2 {
   .asr-lang-row select { font-size: 1rem; }
 }
 @media (max-width: 540px) {
-  .meeting-screen .topbar .brand { flex: 1 1 36%; }
+  /* A percentage basis can push People onto its own line before flex shrinks. */
+  .meeting-screen .topbar .brand { flex: 1 1 0; min-inline-size: 3rem; }
   .meeting-screen .topbar:has(.invite-bar:not(.hidden)) .brand { flex-basis: calc(100% - 184px); }
   .meeting-screen .topbar:has(.invite-bar:not(.hidden)) #conn-btn { margin-left: auto; }
   .meeting-screen .topbar { justify-content: flex-end; row-gap: 2px; }
